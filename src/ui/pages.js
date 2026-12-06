@@ -24,7 +24,7 @@ export function landing({ models }) {
   const body = `
   <section class="hero">
     <span class="pill">بوابة موديلات — ${escapeHtml(BRAND)}</span>
-    <h1>وصول للموديلات<br>بمفتاح واحد ورصيد واضح</h1>
+    <h1>وصول للموديلات<br>بمفاتيحك ورصيد واضح</h1>
     <p class="lead">سجّل بكود الدعوة، خُد مفتاح API، وابدأ تبعت طلباتك على موديلاتنا بأسماء ثابتة. الرصيد بيقل مع كل طلب، ولو خلص بيقف لوحده.</p>
     <div class="cta">
       <a class="btn btn-primary" href="/signup">إنشاء حساب بكود دعوة</a>
@@ -32,7 +32,7 @@ export function landing({ models }) {
     </div>
   </section>
   <section class="grid c3" style="margin-top:26px">
-    <div class="card feature"><div class="ico">${ICONS.key}</div><h3>مفتاح واحد لكل حساب</h3><p class="small muted">مفتاح واحد بيشتغل مع أي مكتبة بتتكلم OpenAI. مش محتاج تدور على مزوّد أو تفتح حساب جديد.</p></div>
+    <div class="card feature"><div class="ico">${ICONS.key}</div><h3>مفاتيح متعددة بتسميات</h3><p class="small muted">كل مفتاح باسمه (production، test، لابتوبي) وبيشتغل مع أي مكتبة بتتكلم OpenAI. مش محتاج تدور على مزوّد أو تفتح حساب جديد.</p></div>
     <div class="card feature"><div class="ico">${ICONS.gauge}</div><h3>رصيد وحد يومي</h3><p class="small muted">الرصيد بيتحدد من الإدارة، والحد اليومي بيحمي حسابك من الاستهلاك المفاجئ.</p></div>
     <div class="card feature"><div class="ico">${ICONS.list}</div><h3>استخدام مكشوف</h3><p class="small muted">كل طلب مسجّل: الموديل، التوكنز، التكلفة، والوقت — آخر ٢٠ طلب ظاهرين على طول.</p></div>
   </section>
@@ -345,7 +345,7 @@ console.log(data.choices[0].message.content);`;
   <div class="card">
     <h2>ملاحظات المرحلة الأولى</h2>
     <ul class="list-reset small muted">
-      <li>مفتاح واحد لكل حساب، ومفيش مفاتيح متعددة.</li>
+      <li>مفاتيح متعددة لكل حساب: كل مفتاح بتسمية، وتقدر توقف أي واحد لوحده من غير ما تأثر على الباقي. المفتاح الكامل بيظهر وقت الإنشاء بس.</li>
       <li>الردود غير متدفقة (non-streaming) في المرحلة دي.</li>
       <li>مفيش دفع داخل الموقع — الرصيد بيتضاف من الإدارة.</li>
     </ul>
