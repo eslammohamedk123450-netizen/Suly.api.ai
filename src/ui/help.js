@@ -233,7 +233,7 @@ const WIDGET_JS = `
       if (!nq || items[i]._n.indexOf(nq) >= 0) out.push(items[i]);
     }
     if (!out.length) {
-      list.innerHTML = '<p class="help-empty">مفيش سؤال مطابق. ابعت لنا من زر «راسل الدعم» تحت.</p>';
+      list.innerHTML = '<p class="help-empty">مفيش سؤال مطابق. ابعت لنا من زر «تواصل الآن» تحت.</p>';
       return;
     }
     var html = '';
@@ -302,7 +302,7 @@ export function helpBubble() {
     <noscript><p class="help-empty">البحث محتاج JavaScript. <a href="/support">صفحة الدعم</a> فيها نفس الأسئلة.</p></noscript>
   </div>
   <div class="help-foot">
-    <a class="help-btn help-btn-primary" href="${escapeHtml(mailtoUrl(SUPPORT_SUBJECT))}">راسل الدعم</a>
+    <a class="help-btn help-btn-primary" href="${escapeHtml(mailtoUrl(SUPPORT_SUBJECT))}">تواصل الآن</a>
     <a class="help-btn" href="/support">صفحة الدعم</a>
   </div>
 </div>

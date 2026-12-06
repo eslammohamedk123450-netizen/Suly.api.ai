@@ -1093,7 +1093,7 @@ export function supportPage({ user = null, flash = "" } = {}) {
     <div class="mail-box">
       <code>${escapeHtml(SUPPORT_EMAIL)}</code>
       <button class="btn btn-sm copy" type="button" data-copy="${escapeHtml(SUPPORT_EMAIL)}">نسخ</button>
-      <a class="btn btn-sm btn-primary" href="${emailHref}">افتح بريد جديد</a>
+      <a class="btn btn-sm btn-primary" href="${emailHref}">تواصل الآن</a>
     </div>
     <p class="small muted" style="margin-top:10px">ابعت من البريد المسجّل عندنا لو عندك حساب، عشان نعرف حسابك على طول. ومتبعتش المفتاح نفسه في أي رسالة — اسم المفتاح بس يكفي.</p>
   </div>
