@@ -3,6 +3,7 @@ import { one, run, newId, nowIso } from "../lib/db.js";
 import { signSession } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie } from "../lib/http.js";
 import * as pages from "../ui/pages.js";
+import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
 
 const SESSION_COOKIE = "suly_session";
 const STATE_COOKIE = "suly_gstate";
@@ -39,6 +40,8 @@ export async function handleGoogle(request, env, url) {
   // ---------- بداية التدفق ----------
   if (path === "/auth/google/start") {
     const state = randHex(16);
+    const mode = url.searchParams.get("mode") === "signup" ? "signup" : "login";
+    const invite = String(url.searchParams.get("code") || "").trim().toUpperCase().slice(0, 24);
     const target = new URL("https://accounts.google.com/o/oauth2/v2/auth");
     target.searchParams.set("client_id", clientId);
     target.searchParams.set("redirect_uri", redirectUri);
@@ -47,13 +50,20 @@ export async function handleGoogle(request, env, url) {
     target.searchParams.set("state", state);
     target.searchParams.set("prompt", "select_account");
     return redirect(target.toString(), {
-      "set-cookie": setCookie(STATE_COOKIE, state, { maxAge: 600 }),
+      "set-cookie": setCookie(STATE_COOKIE, encodeURIComponent(JSON.stringify({ s: state, mode, invite })), { maxAge: 600 }),
     });
   }
 
   // ---------- رجوع جوجل ----------
   const cookies = parseCookies(request);
-  const expectedState = cookies[STATE_COOKIE] || "";
+  let flow = { s: "", mode: "login", invite: "" };
+  try {
+    const parsed = JSON.parse(decodeURIComponent(cookies[STATE_COOKIE] || ""));
+    flow = { s: String(parsed.s || ""), mode: parsed.mode === "signup" ? "signup" : "login", invite: String(parsed.invite || "") };
+  } catch {
+    flow = { s: cookies[STATE_COOKIE] || "", mode: "login", invite: "" };
+  }
+  const expectedState = flow.s;
   const state = url.searchParams.get("state") || "";
   const fail = (msg) =>
     html(pages.errorPage({ title: "دخول جوجل", message: msg }), 400, {
@@ -117,7 +127,29 @@ export async function handleGoogle(request, env, url) {
     }
   }
 
-  // 3) مفيش حساب: البوابة بتقبل التسجيل بكود دعوة بس
+  // 3) مفيش حساب: نعمل واحد لو جاي من صفحة إنشاء الحساب
+  if (!user && flow.mode === "signup") {
+    const open = await signupOpen(env);
+    let usedCode = null;
+    if (!open) {
+      const check = await consumeInvite(env, flow.invite);
+      if (!check.ok) {
+        return fail(`${check.error} ارجع لصفحة "إنشاء حساب" واكتب الكود الصح، وبعدها جرّب جوجل تاني.`);
+      }
+      usedCode = check.code;
+    }
+    const id = newId("usr_");
+    const now = nowIso();
+    await run(
+      env,
+      `INSERT INTO users (id, email, name, password_hash, role, status, balance_micros, daily_cap_micros, invite_code, google_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'user', 'active', 0, 0, ?, ?, ?, ?)`,
+      [id, email, name || email.split("@")[0], `google-only$${sub}`, usedCode, sub, now, now]
+    );
+    user = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
+    await ensureUserInvite(env, user);
+  }
+
   if (!user) {
     return fail(
       `مفيش حساب على البوابة بالبريد ${email}. سجّل الأول بكود دعوة من صفحة "إنشاء حساب"، وبعدها دخول جوجل هيشتغل على نفس الحساب.`

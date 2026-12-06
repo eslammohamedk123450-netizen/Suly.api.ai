@@ -12,6 +12,7 @@ import { html, redirect, parseCookies, setCookie, clearCookie, readForm, escapeH
 import { cairoDay, dollarsToMicros, fmtUsd } from "../lib/money.js";
 import { models, APP_NAME } from "../config.js";
 import * as pages from "../ui/pages.js";
+import { signupOpen, setSignupOpen, ensureUserInvite, consumeInvite } from "../lib/invites.js";
 
 const COOKIE = "suly_session";
 
@@ -75,6 +76,7 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
   const day = cairoDay();
   const { totals, todaySpend } = await userStats(env, user.id, day);
   const recent = await recentRequests(env, user.id, 20);
+  const invite = await ensureUserInvite(env, user);
   const keys = await all(
     env,
     "SELECT * FROM api_keys WHERE user_id = ? ORDER BY (status = 'active') DESC, created_at DESC",
@@ -89,6 +91,8 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
       recent,
       models: models(env),
       baseUrl: baseUrl(url),
+      invite,
+      inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
       newKey,
       flash,
     })
@@ -133,32 +137,38 @@ export async function handleWeb(request, env, url) {
 
   // ---------- التسجيل ----------
   if (path === "/signup") {
-    if (method === "GET") return html(pages.signupPage({}));
+    const openSignup = await signupOpen(env);
+    const googleReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+    if (method === "GET") {
+      return html(pages.signupPage({ values: { invite: (url.searchParams.get("code") || "").trim().toUpperCase() }, google: googleReady, open: openSignup }));
+    }
     const form = await readForm(request);
     const email = String(form.get("email") || "").trim().toLowerCase();
     const password = String(form.get("password") || "");
     const name = String(form.get("name") || "").trim();
     const invite = String(form.get("invite") || "").trim().toUpperCase();
     const values = { email, name, invite };
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return html(pages.signupPage({ error: "بريد إلكتروني غير صالح.", values }), 400);
-    if (password.length < 8) return html(pages.signupPage({ error: "كلمة المرور لازم ٨ أحرف على الأقل.", values }), 400);
-    const code = await one(env, "SELECT * FROM invite_codes WHERE code = ?", [invite]);
-    if (!code) return html(pages.signupPage({ error: "كود الدعوة غير موجود.", values }), 400);
-    if (code.revoked) return html(pages.signupPage({ error: "كود الدعوة ملغي.", values }), 400);
-    if (code.used_count >= code.max_uses) return html(pages.signupPage({ error: "كود الدعوة استُخدم بالفعل.", values }), 400);
+    const fail = (msg) => html(pages.signupPage({ error: msg, values, google: googleReady, open: openSignup }), 400);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("بريد إلكتروني غير صالح.");
+    if (password.length < 8) return fail("كلمة المرور لازم ٨ أحرف على الأقل.");
     const exists = await one(env, "SELECT id FROM users WHERE email = ?", [email]);
-    if (exists) return html(pages.signupPage({ error: "البريد ده مسجّل بالفعل.", values }), 400);
+    if (exists) return fail("البريد ده مسجّل بالفعل.");
+    if (!openSignup) {
+      const check = await consumeInvite(env, invite);
+      if (!check.ok) return fail(check.error);
+    }
     const id = newId("usr_");
     const now = nowIso();
     await run(
       env,
       `INSERT INTO users (id, email, name, password_hash, role, status, balance_micros, daily_cap_micros, invite_code, created_at, updated_at)
        VALUES (?, ?, ?, ?, 'user', 'active', 0, 0, ?, ?, ?)`,
-      [id, email, name, await hashPassword(password), invite, now, now]
+      [id, email, name, await hashPassword(password), openSignup ? null : invite, now, now]
     );
-    await run(env, "UPDATE invite_codes SET used_count = used_count + 1 WHERE code = ?", [invite]);
+    const created = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
+    await ensureUserInvite(env, created);
     const cookie = setCookie(COOKIE, await signSession(secret(env), id));
-    return redirect("/dashboard?ok=" + encodeURIComponent("تم إنشاء حسابك. ولّد مفتاح الـ API عشان تبدأ."), { "set-cookie": cookie });
+    return redirect("/dashboard?ok=" + encodeURIComponent("تم إنشاء حسابك. اعمل مفتاح الـ API عشان تبدأ."), { "set-cookie": cookie });
   }
 
   // ---------- الدخول ----------
@@ -261,7 +271,17 @@ export async function handleWeb(request, env, url) {
     };
     const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
     const newInvite = url.searchParams.get("invite") || null;
-    return html(pages.adminPage({ admin, users, invites, totals, flash, newInvite }));
+    const openSignup = await signupOpen(env);
+    return html(pages.adminPage({ admin, users, invites, totals, flash, newInvite, open: openSignup }));
+  }
+
+  if (path === "/admin/signup-mode" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const open = String(form.get("open") || "") === "1";
+    await setSignupOpen(env, open);
+    return redirect("/admin?ok=" + encodeURIComponent(open ? "التسجيل مفتوح للكل دلوقتي" : "التسجيل رجع بكود دعوة بس"));
   }
 
   const adminAction = path.match(/^\/admin\/(users|invites)\/([^/]+)\/(balance|cap|status|revoke)$/);

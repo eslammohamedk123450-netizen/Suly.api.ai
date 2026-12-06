@@ -24,17 +24,12 @@ export function landing({ models }) {
   const body = `
   <section class="hero">
     <span class="pill">بوابة موديلات — ${escapeHtml(BRAND)}</span>
-    <h1>وصول للموديلات<br>بمفاتيحك ورصيد واضح</h1>
-    <p class="lead">سجّل بكود الدعوة، خُد مفتاح API، وابدأ تبعت طلباتك على موديلاتنا بأسماء ثابتة. الرصيد بيقل مع كل طلب، ولو خلص بيقف لوحده.</p>
+    <h1>وصول للموديلات<br>بمفاتيحك</h1>
+    <p class="lead">سجّل، خُد مفتاح API، وابدأ تبعت طلباتك على موديلاتنا بأسماء ثابتة.</p>
     <div class="cta">
       <a class="btn btn-primary" href="/signup">إنشاء حساب بكود دعوة</a>
       <a class="btn" href="/docs">شوف التوثيق</a>
     </div>
-  </section>
-  <section class="grid c3" style="margin-top:26px">
-    <div class="card feature"><div class="ico">${ICONS.key}</div><h3>مفاتيح متعددة بتسميات</h3><p class="small muted">كل مفتاح باسمه (production، test، لابتوبي) وبيشتغل مع أي مكتبة بتتكلم OpenAI. مش محتاج تدور على مزوّد أو تفتح حساب جديد.</p></div>
-    <div class="card feature"><div class="ico">${ICONS.gauge}</div><h3>رصيد وحد يومي</h3><p class="small muted">الرصيد بيتحدد من الإدارة، والحد اليومي بيحمي حسابك من الاستهلاك المفاجئ.</p></div>
-    <div class="card feature"><div class="ico">${ICONS.list}</div><h3>استخدام مكشوف</h3><p class="small muted">كل طلب مسجّل: الموديل، التوكنز، التكلفة، والوقت — آخر ٢٠ طلب ظاهرين على طول.</p></div>
   </section>
   <section style="margin-top:26px">
     <div class="sec-title"><h2>الموديلات المتاحة</h2><a href="/docs" class="small">التوثيق الكامل</a></div>
@@ -43,12 +38,30 @@ export function landing({ models }) {
   return shell({ title: "الرئيسية", body });
 }
 
-export function signupPage({ error = "", values = {} } = {}) {
+export function signupPage({ error = "", values = {}, google = false, open = false } = {}) {
+  const googleBtn = google
+    ? `<div class="card" style="margin-bottom:14px">
+        <a class="btn btn-primary" id="gbtn" href="/auth/google/start?mode=signup" style="width:100%;text-align:center">إنشاء حساب بجوجل</a>
+        <p class="small muted" style="margin-top:8px">${open ? "من غير كلمة مرور ومن غير كود دعوة." : "من غير كلمة مرور — هتحتاج كود الدعوة اللي في الفورم تحت."}</p>
+      </div>
+      <script>
+        (function () {
+          var b = document.getElementById("gbtn");
+          if (!b) return;
+          b.addEventListener("click", function (e) {
+            var f = document.querySelector('input[name="invite"]');
+            var code = f && f.value ? f.value.trim() : "";
+            if (code) b.href = "/auth/google/start?mode=signup&code=" + encodeURIComponent(code);
+          });
+        })();
+      </script>`
+    : "";
   const body = `
   <div style="max-width:520px;margin:20px auto">
     <h1>إنشاء حساب</h1>
-    <p class="muted">التسجيل بكود دعوة فقط. لو مفيش معاك كود، اطلبه من إدارة ${escapeHtml(BRAND)}.</p>
+    <p class="muted">${open ? "التسجيل مفتوح دلوقتي — اعمل حسابك على طول." : `التسجيل بكود دعوة. لو مفيش معاك كود، اطلبه من أي حد عنده حساب على ${escapeHtml(BRAND)}.`}</p>
     ${error ? `<div class="flash err">${escapeHtml(error)}</div>` : ""}
+    ${googleBtn}
     <div class="card">
       <form method="post" action="/signup">
         <label for="name">الاسم</label>
@@ -57,8 +70,8 @@ export function signupPage({ error = "", values = {} } = {}) {
         <input id="email" name="email" type="email" value="${escapeHtml(values.email || "")}" placeholder="you@example.com" autocomplete="email" required>
         <label for="password">كلمة المرور</label>
         <input id="password" name="password" type="password" placeholder="٨ أحرف على الأقل" autocomplete="new-password" required>
-        <label for="invite">كود الدعوة</label>
-        <input id="invite" name="invite" value="${escapeHtml(values.invite || "")}" placeholder="مثال: ABCD2345" dir="ltr" style="text-align:left" required>
+        <label for="invite">كود الدعوة${open ? " (مش مطلوب)" : ""}</label>
+        <input id="invite" name="invite" value="${escapeHtml(values.invite || "")}" placeholder="مثال: ABCD2345" dir="ltr" style="text-align:left"${open ? "" : " required"}>
         <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">إنشاء الحساب</button></div>
       </form>
     </div>
@@ -111,7 +124,7 @@ export function setupPage({ error = "" } = {}) {
   return shell({ title: "إعداد", body, showNav: false });
 }
 
-export function dashboardPage({ user, keys = [], todaySpend, totals, recent, models, baseUrl, newKey = null, flash = "" }) {
+export function dashboardPage({ user, keys = [], todaySpend, totals, recent, models, baseUrl, invite = null, inviteLink = "", newKey = null, flash = "" }) {
   const activeKeys = keys.filter((k) => k.status === "active");
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
   const keyRows = keys.length
@@ -177,6 +190,13 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
       <tbody>${keyRows}</tbody>
     </table></div>
     <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. كل مفتاح مستقل: إيقاف واحد مش بيأثر على الباقي، والمفتاح الكامل بيظهر وقت الإنشاء بس.</p>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><h2>كود الدعوة بتاعك</h2><span class="muted small">شاركه وخلّي غيرك يعمل حساب</span></div>
+    ${invite ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(invite.code)}">نسخ</button></div>
+      ${inviteLink ? `<div class="keybox" style="margin-top:8px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(inviteLink)}">نسخ الرابط</button></div>` : ""}
+      <p class="small muted" style="margin-top:8px">اللي بيسجّل بكودك بيتحسب هنا: <strong>${invite.used_count || 0}</strong>.</p>` : `<p class="small muted">الكود بيظهر بعد أول تحميل للصفحة.</p>`}
   </div>
 
   <div class="card">
@@ -353,7 +373,7 @@ console.log(data.choices[0].message.content);`;
   return shell({ title: "التوثيق", user, active: "docs", body });
 }
 
-export function adminPage({ admin, users, invites, totals, flash = "", newInvite = null }) {
+export function adminPage({ admin, users, invites, totals, flash = "", newInvite = null, open = false }) {
   const userRows = users.length
     ? users
         .map(
@@ -404,6 +424,14 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
   ${flash}
   ${newInvite ? `<div class="flash ok">كود دعوة جديد: <span class="mono" style="font-size:16px">${escapeHtml(newInvite)}</span></div>` : ""}
   <div class="sec-title"><h1 style="margin:0">لوحة الأدمن</h1><span class="muted small">${escapeHtml(admin.email)}</span></div>
+  <div class="card" style="margin-bottom:18px">
+    <div class="sec-title"><h2>التسجيل</h2><span class="badge ${open ? "ok" : ""}">${open ? "مفتوح للكل" : "بكود دعوة بس"}</span></div>
+    <p class="small muted">${open ? "أي حد يقدر يعمل حساب من غير كود." : "كل مستخدم عنده كود دعوة شخصي بيقدر يشاركه."}</p>
+    <form method="post" action="/admin/signup-mode">
+      <input type="hidden" name="open" value="${open ? "0" : "1"}">
+      <button class="btn ${open ? "" : "btn-primary"}" type="submit">${open ? "رجّعه بكود دعوة بس" : "افتح التسجيل للكل"}</button>
+    </form>
+  </div>
   <div class="grid c4">
     <div class="card stat"><div class="label">المستخدمين</div><div class="value">${totals.users}</div></div>
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.requests}</div></div>
