@@ -1,0 +1,13 @@
+name = "suly-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# يُملأ بعد إنشاء قاعدة البيانات على حساب Cloudflare:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "suly-api"
+# database_id = "..."
+
+[vars]
+APP_NAME = "Suly.Api.Ai"
+BRAND = "Suly Technology"
