@@ -2,9 +2,14 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
 import { html, redirect, readForm, escapeHtml } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie } from "../auth/index.js";
-import { cairoDay, dollarsToMicros, fmtUsd } from "../lib/money.js";
-import { models, APP_NAME } from "../config.js";
+import { cairoDay, dollarsToMicros, egpToMicros, fmtEgp, fmtEgpAuto, usdMicrosToEgp } from "../lib/money.js";
+import { completeForUser } from "../lib/complete.js";
+import { APP_NAME, EGP_PER_USD } from "../config.js";
+import { listModels, getModel, listFamilies, createFamily, createModel } from "../lib/models.js";
+import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey } from "../lib/routing.js";
+import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
+import * as adminUi from "../ui/admin.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 
 async function requireAdmin(env, request) {
@@ -45,11 +50,33 @@ function baseUrl(url) {
   return `${url.protocol}//${url.host}`;
 }
 
+async function dailySpend(env, userId, days = 7) {
+  const since = new Date(Date.now() - (days + 1) * 86400000).toISOString();
+  const rows = await all(
+    env,
+    "SELECT created_at, COALESCE(cost_micros,0) AS cost FROM requests WHERE user_id = ? AND created_at >= ?",
+    [userId, since]
+  );
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
+  const byDay = new Map();
+  for (const r of rows) {
+    const key = fmt.format(new Date(r.created_at));
+    byDay.set(key, (byDay.get(key) || 0) + r.cost);
+  }
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const key = fmt.format(new Date(Date.now() - i * 86400000));
+    out.push({ day: key, spend: byDay.get(key) || 0 });
+  }
+  return out;
+}
+
 async function renderDashboard(env, request, url, { newKey = null, flash = "" } = {}) {
   const { user } = await requireUser(env, request);
   const day = cairoDay();
   const { totals, todaySpend } = await userStats(env, user.id, day);
   const recent = await recentRequests(env, user.id, 20);
+  const daily = await dailySpend(env, user.id);
   const invite = await ensureUserInvite(env, user);
   const keys = await all(
     env,
@@ -63,7 +90,8 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
       todaySpend,
       totals,
       recent,
-      models: models(env),
+      models: await listModels(env),
+      daily,
       baseUrl: baseUrl(url),
       invite,
       inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
@@ -77,7 +105,10 @@ async function renderKeys(env, request, url, { newKey = null, flash = "" } = {})
   const { user } = await requireUser(env, request);
   const keys = await all(
     env,
-    "SELECT * FROM api_keys WHERE user_id = ? ORDER BY (status = 'active') DESC, created_at DESC",
+    `SELECT k.*,
+            (SELECT COUNT(*) FROM requests r WHERE r.key_id = k.id) AS request_count,
+            (SELECT COALESCE(SUM(cost_micros),0) FROM requests r WHERE r.key_id = k.id) AS spend_micros
+       FROM api_keys k WHERE k.user_id = ? ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
     [user.id]
   );
   return html(pages.keysPage({ user, keys, newKey, flash }));
@@ -95,7 +126,7 @@ export async function handleWeb(request, env, url) {
   // ---------- الصفحة الرئيسية ----------
   if (path === "/" && method === "GET") {
     const user = await currentUser(env, request);
-    return html(pages.landing({ models: models(env) }));
+    return html(pages.landing({ models: await listModels(env) }));
   }
 
   // ---------- الإعداد الأول ----------
@@ -120,14 +151,38 @@ export async function handleWeb(request, env, url) {
       [id, email, name, await hashPassword(password), now, now]
     );
     const cookie = await sessionCookie(env, id);
-    return redirect("/admin?ok=" + encodeURIComponent("تم إنشاء حساب الإدارة. اعمل كود دعوة عشان تسجّل مستخدمين."), { "set-cookie": cookie });
+    return redirect("/admin/users?ok=" + encodeURIComponent("تم إنشاء حساب الإدارة. اعمل كود دعوة عشان تسجّل مستخدمين."), { "set-cookie": cookie });
+  }
+
+  const modelPage = path.match(/^\/models\/([^/]+)$/);
+  if (modelPage && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const all = await listModels(env);
+    const wanted = decodeURIComponent(modelPage[1]);
+    const model = all.find((m) => m.name === wanted) || (await getModel(env, wanted));
+    if (!model) return redirect("/models?err=" + encodeURIComponent("الموديل غير موجود"));
+    const siblings = all.filter((m) => m.name !== model.name && m.family === model.family);
+    return html(pages.modelDetailPage({ user, model, siblings, baseUrl: baseUrl(url) }));
+  }
+
+  if (path === "/models" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    return html(pages.modelsPage({ user, families: await listFamilies(env), models: await listModels(env) }));
   }
 
   // ---------- المفاتيح ----------
   if (path === "/keys" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
+    const okMsg = url.searchParams.get("ok");
+    const errMsg = url.searchParams.get("err");
+    const flash = okMsg
+      ? `<div class="flash ok">${escapeHtml(okMsg)}</div>`
+      : errMsg
+        ? `<div class="flash err">${escapeHtml(errMsg)}</div>`
+        : "";
     return await renderKeys(env, request, url, { flash });
   }
 
@@ -145,6 +200,18 @@ export async function handleWeb(request, env, url) {
     return await renderKeys(env, request, url, { newKey: plain });
   }
 
+  if (path === "/keys/rename" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const label = String(form.get("label") || "").trim().slice(0, 40);
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
+    await run(env, "UPDATE api_keys SET label = ? WHERE id = ? AND user_id = ?", [label || "مفتاح", id, user.id]);
+    return redirect("/keys?ok=" + encodeURIComponent("اسم المفتاح اتحدّث."));
+  }
+
   if ((path === "/keys/revoke" || path === "/dashboard/keys/revoke") && method === "POST") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
@@ -154,6 +221,34 @@ export async function handleWeb(request, env, url) {
     if (!target) return redirect("/keys?ok=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
     await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
     return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
+  }
+
+  // ---------- التجربة السريعة ----------
+  if (path === "/playground" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    return html(pages.playgroundPage({ user, models: await listModels(env) }));
+  }
+
+  if (path === "/playground" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return new Response(JSON.stringify({ error: { message: "سجّل دخول الأول." } }), { status: 401, headers: { "content-type": "application/json" } });
+    let body = {};
+    try { body = await request.json(); } catch { body = {}; }
+    const modelName = String(body.model || "");
+    const model = await getModel(env, modelName);
+    if (!model || !model.enabled) return new Response(JSON.stringify({ error: { message: "الموديل غير متاح." } }), { status: 400, headers: { "content-type": "application/json" } });
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
+    if (!messages.length) return new Response(JSON.stringify({ error: { message: "مفيش رسالة." } }), { status: 400, headers: { "content-type": "application/json" } });
+    const out = await completeForUser(env, user, model, messages);
+    if (!out.ok) return new Response(JSON.stringify({ error: { message: out.message } }), { status: out.status, headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify({
+      text: out.text,
+      usage: { prompt_tokens: out.prompt_tokens, completion_tokens: out.completion_tokens },
+      cost_egp: fmtEgpAuto(out.cost),
+      balance_egp: fmtEgp(out.balance),
+      balance_micros: out.balance,
+    }), { headers: { "content-type": "application/json" } });
   }
 
   // ---------- الحساب ----------
@@ -176,7 +271,13 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }), 403);
-    const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
+    const okMsg = url.searchParams.get("ok");
+    const errMsg = url.searchParams.get("err");
+    const flash = okMsg
+      ? `<div class="flash ok">${escapeHtml(okMsg)}</div>`
+      : errMsg
+        ? `<div class="flash err">${escapeHtml(errMsg)}</div>`
+        : "";
     return await renderDashboard(env, request, url, { flash });
   }
 
@@ -197,13 +298,20 @@ export async function handleWeb(request, env, url) {
   // ---------- التوثيق ----------
   if (path === "/docs") {
     const user = await currentUser(env, request);
-    return html(pages.docsPage({ user, models: models(env), baseUrl: baseUrl(url) }));
+    return html(pages.docsPage({ user, models: await listModels(env), baseUrl: baseUrl(url) }));
   }
 
   // ---------- الأدمن ----------
-  if (path === "/admin" && method === "GET") {
+  const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings"];
+  const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)$/);
+  if (method === "GET" && (ADMIN_GETS.includes(path) || adminUserMatch)) {
     const { user: admin, response } = await requireAdmin(env, request);
     if (response) return response;
+    const today = cairoDay();
+    const section = adminUserMatch ? "user" : path === "/admin" ? "overview" : path.split("/")[2];
+    const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : url.searchParams.get("err") ? `<div class="flash err">${escapeHtml(url.searchParams.get("err"))}</div>` : "";
+    const newInvite = url.searchParams.get("invite") || null;
+
     const users = await all(
       env,
       `SELECT u.*,
@@ -211,19 +319,208 @@ export async function handleWeb(request, env, url) {
               (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id) AS total_spend,
               (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id AND r.day = ?) AS today_spend
          FROM users u ORDER BY u.created_at ASC`,
-      [day]
+      [today]
     );
-    const invites = await all(env, "SELECT * FROM invite_codes ORDER BY created_at DESC LIMIT 30");
     const totals = {
       users: users.length,
       requests: users.reduce((a, u) => a + (u.request_count || 0), 0),
       spend: users.reduce((a, u) => a + (u.total_spend || 0), 0),
       balances: users.reduce((a, u) => a + (u.balance_micros || 0), 0),
     };
-    const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
-    const newInvite = url.searchParams.get("invite") || null;
-    const openSignup = await signupOpen(env);
-    return html(pages.adminPage({ admin, users, invites, totals, flash, newInvite, open: openSignup }));
+
+    let familyList = [], modelList = [], providerList = [], providerKeys = {}, invites = [], topups = [], log = [];
+    let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0;
+    const filterUser = url.searchParams.get("user") || "";
+    const filterModel = url.searchParams.get("model") || "";
+
+    if (section === "models") {
+      modelList = await listModels(env, { includeDisabled: true });
+      familyList = await listFamilies(env);
+    }
+    if (section === "providers") {
+      providerList = await listProviders(env);
+      for (const p of providerList) providerKeys[p.id] = await listProviderKeys(env, p.id);
+      modelList = await listModels(env, { includeDisabled: true });
+    }
+    if (section === "codes") {
+      invites = await all(env, "SELECT * FROM invite_codes ORDER BY created_at DESC LIMIT 30");
+      openSignup = await signupOpen(env);
+    }
+    if (section === "topups") {
+      try {
+        topups = await all(env, "SELECT t.*, u.email FROM topups t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
+      } catch (e) { topups = []; }
+    }
+    if (section === "usage") {
+      const clauses = [], params = [];
+      if (filterUser) { clauses.push("u.email LIKE ?"); params.push(`%${filterUser}%`); }
+      if (filterModel) { clauses.push("r.model LIKE ?"); params.push(`%${filterModel}%`); }
+      log = await all(
+        env,
+        `SELECT r.created_at, r.model, r.prompt_tokens, r.completion_tokens, r.cost_micros, r.status, r.user_id, u.email
+           FROM requests r LEFT JOIN users u ON u.id = r.user_id ${clauses.length ? "WHERE " + clauses.join(" AND ") : ""} ORDER BY r.created_at DESC LIMIT 60`,
+        params
+      );
+    }
+    if (section === "overview") {
+      const days = [];
+      const base = new Date(today + "T00:00:00Z");
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(base.getTime() - i * 86400000);
+        days.push(d.toISOString().slice(0, 10));
+      }
+      let rows = [];
+      try {
+        rows = await all(env, "SELECT day, created_at FROM requests ORDER BY created_at DESC LIMIT 500");
+      } catch (e) { rows = []; }
+      const map = new Map();
+      for (const r of rows) {
+        const key = String(r.day || r.created_at || "").slice(0, 10);
+        map.set(key, (map.get(key) || 0) + 1);
+      }
+      for (const d of days) series.push({ label: d.slice(5), requests: map.get(d) || 0 });
+    }
+    if (adminUserMatch) {
+      const id = decodeURIComponent(adminUserMatch[1]);
+      target = await one(
+        env,
+        `SELECT u.*,
+                (SELECT COUNT(*) FROM requests r WHERE r.user_id = u.id) AS request_count,
+                (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id) AS total_spend,
+                (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id AND r.day = ?) AS today_spend
+           FROM users u WHERE u.id = ?`,
+        [today, id]
+      );
+      if (!target) return redirect("/admin/users?err=" + encodeURIComponent("المستخدم غير موجود"));
+      targetRequests = await all(env, "SELECT * FROM requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 20", [id]);
+      const k = await one(env, "SELECT COUNT(*) AS c FROM api_keys WHERE user_id = ?", [id]);
+      targetKeys = k ? k.c : 0;
+    }
+
+    return html(
+      adminUi.adminPage({
+        admin, section, users, invites, totals, flash, newInvite, open: openSignup,
+        families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
+        series, target, targetRequests, targetKeys, filterUser, filterModel,
+      })
+    );
+  }
+
+  if (path === "/admin/schema" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const done = await applySchema(env);
+    return redirect("/admin/settings?ok=" + encodeURIComponent(`تم تحديث قاعدة البيانات (${done.length} خطوة).`));
+  }
+
+  if (path === "/admin/families" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await createFamily(env, {
+      name: form.get("name"),
+      label: String(form.get("label") || "").trim(),
+      description: String(form.get("description") || "").trim().slice(0, 200),
+    });
+    return redirect("/admin/models?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? `تمت إضافة عائلة ${out.name}` : out.error));
+  }
+
+  if (path === "/admin/models/new" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await createModel(env, {
+      family: form.get("family"),
+      level: form.get("level"),
+      label: String(form.get("label") || "").trim(),
+      description: String(form.get("description") || "").trim().slice(0, 200),
+    });
+    return redirect("/admin/models?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? `تمت إضافة الموديل ${out.name}` : out.error));
+  }
+
+  if (path === "/admin/providers" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await addProvider(env, { name: form.get("name"), base_url: form.get("base_url") });
+    return redirect("/admin/providers?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? "تمت إضافة المزوّد" : out.error));
+  }
+
+  const providerKeyAdd = path.match(/^\/admin\/providers\/([^/]+)\/keys$/);
+  if (providerKeyAdd && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await addProviderKey(env, { providerId: providerKeyAdd[1], label: form.get("label"), plain: form.get("key") });
+    return redirect("/admin/providers?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? `تم حفظ المفتاح (${out.hint})` : out.error));
+  }
+
+  const providerKeyAction = path.match(/^\/admin\/providers\/([^/]+)\/keys\/([^/]+)\/(activate|disable|delete)$/);
+  if (providerKeyAction && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const [, providerId, keyId, action] = providerKeyAction;
+    if (action === "delete") await deleteProviderKey(env, providerId, keyId);
+    else await setProviderKeyStatus(env, providerId, keyId, action === "activate" ? "active" : "disabled");
+    const msg = action === "delete" ? "تم حذف المفتاح" : action === "activate" ? "المفتاح بقى فعّال" : "المفتاح اتوقف";
+    return redirect("/admin/providers?ok=" + encodeURIComponent(msg));
+  }
+
+  const modelEdit = path.match(/^\/admin\/models\/([^/]+)$/);
+  if (modelEdit && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(modelEdit[1]);
+    const model = await getModel(env, name);
+    if (!model) return redirect("/admin/models?err=" + encodeURIComponent("الموديل غير موجود"));
+    const form = await readForm(request);
+    const priceOf = (v) => {
+      const raw = String(v || "").replace(/,/g, "").trim();
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const label = String(form.get("label") || "").trim().slice(0, 40) || model.label;
+    const description = String(form.get("description") || "").trim().slice(0, 200);
+    const enabled = form.get("enabled") === "1" ? 1 : 0;
+    const priceIn = priceOf(form.get("price_in_egp"));
+    const priceOut = priceOf(form.get("price_out_egp"));
+    const level = String(form.get("level") || "").trim().slice(0, 10);
+    const upstream = String(form.get("upstream") || "").trim().slice(0, 120) || null;
+    const providerId = String(form.get("provider_id") || "").trim() || null;
+    const caps = form.getAll ? form.getAll("caps") : [String(form.get("caps") || "")].filter(Boolean);
+    await run(
+      env,
+      `UPDATE models SET label = ?, description = ?, enabled = ?, price_in_egp = ?, price_out_egp = ?,
+              level = ?, upstream = ?, provider_id = ?, capabilities = ?, updated_at = ? WHERE name = ?`,
+      [label, description, enabled, priceIn, priceOut, level, upstream, providerId, JSON.stringify(caps), nowIso(), name]
+    );
+    const state = priceIn === null || priceOut === null ? "السعر لسه غير محدد" : `السعر اتحدد: ${priceIn} / ${priceOut} ج.م لكل مليون توكن`;
+    return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ ${name} — ${state}`));
+  }
+
+  const topupAction = path.match(/^\/admin\/topups\/([^/]+)\/(approve|reject)$/);
+  if (topupAction && method === "POST") {
+    const { user: admin, response } = await requireAdmin(env, request);
+    if (response) return response;
+    const [, id, action] = topupAction;
+    const topup = await one(env, "SELECT * FROM topups WHERE id = ?", [id]);
+    if (!topup) return redirect("/admin/topups?err=" + encodeURIComponent("طلب الشحن غير موجود"));
+    if (topup.status !== "pending") return redirect("/admin/topups?err=" + encodeURIComponent("الطلب ده اتحسم قبل كده"));
+    const now = nowIso();
+    if (action === "approve") {
+      const micros = Math.round((Number(topup.amount_egp) / EGP_PER_USD) * 1e6);
+      const target = await one(env, "SELECT * FROM users WHERE id = ?", [topup.user_id]);
+      if (!target) return redirect("/admin/topups?err=" + encodeURIComponent("المستخدم غير موجود"));
+      await run(env, "UPDATE users SET balance_micros = balance_micros + ?, updated_at = ? WHERE id = ?", [micros, now, target.id]);
+      await run(env, "UPDATE topups SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?", [now, admin.id, id]);
+      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+        newId("log_"), admin.id, "topup", target.id, `+${topup.amount_egp} EGP`, now,
+      ]);
+      return redirect("/admin/topups?ok=" + encodeURIComponent(`تم شحن ${topup.amount_egp} ج.م لـ ${target.email}`));
+    }
+    await run(env, "UPDATE topups SET status = 'rejected', decided_at = ?, decided_by = ? WHERE id = ?", [now, admin.id, id]);
+    return redirect("/admin/topups?ok=" + encodeURIComponent("تم رفض طلب الشحن"));
   }
 
   if (path === "/admin/signup-mode" && method === "POST") {
@@ -232,7 +529,7 @@ export async function handleWeb(request, env, url) {
     const form = await readForm(request);
     const open = String(form.get("open") || "") === "1";
     await setSignupOpen(env, open);
-    return redirect("/admin?ok=" + encodeURIComponent(open ? "التسجيل مفتوح للكل دلوقتي" : "التسجيل رجع بكود دعوة بس"));
+    return redirect("/admin/codes?ok=" + encodeURIComponent(open ? "التسجيل مفتوح للكل دلوقتي" : "التسجيل رجع بكود دعوة بس"));
   }
 
   const adminAction = path.match(/^\/admin\/(users|invites)\/([^/]+)\/(balance|cap|status|revoke)$/);
@@ -245,39 +542,39 @@ export async function handleWeb(request, env, url) {
 
     if (kind === "users") {
       const target = await one(env, "SELECT * FROM users WHERE id = ?", [targetId]);
-      if (!target) return redirect("/admin?ok=" + encodeURIComponent("المستخدم غير موجود"));
+      if (!target) return redirect("/admin/users?err=" + encodeURIComponent("المستخدم غير موجود"));
       if (action === "balance") {
-        const delta = dollarsToMicros(form.get("amount"));
-        if (delta === 0) return redirect("/admin?ok=" + encodeURIComponent("المبلغ صفر — مفيش تغيير"));
+        const delta = egpToMicros(form.get("amount"));
+        if (delta === 0) return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("المبلغ صفر — مفيش تغيير"));
         const newBalance = Math.max(0, (target.balance_micros || 0) + delta);
         await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, now, target.id]);
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "balance", target.id, `${delta > 0 ? "+" : ""}${(delta / 1e6).toFixed(4)} USD → ${(newBalance / 1e6).toFixed(4)}`, now,
         ]);
-        return redirect("/admin?ok=" + encodeURIComponent(`تم تحديث رصيد ${target.email}: $${fmtUsd(newBalance, 4)}`));
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم تحديث رصيد ${target.email}: ${fmtEgp(newBalance, 2)}`));
       }
       if (action === "cap") {
-        const cap = Math.max(0, dollarsToMicros(form.get("cap")));
+        const cap = Math.max(0, egpToMicros(form.get("cap")));
         await run(env, "UPDATE users SET daily_cap_micros = ?, updated_at = ? WHERE id = ?", [cap, now, target.id]);
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "cap", target.id, cap ? `${(cap / 1e6).toFixed(2)} USD/day` : "no cap", now,
         ]);
-        return redirect("/admin?ok=" + encodeURIComponent(cap ? `الحد اليومي بقى $${fmtUsd(cap, 2)}` : "تم إلغاء الحد اليومي"));
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(cap ? `الحد اليومي بقى ${fmtEgp(cap, 2)}` : "تم إلغاء الحد اليومي"));
       }
       if (action === "status") {
-        if (target.role === "admin") return redirect("/admin?ok=" + encodeURIComponent("مينفعش توقف حساب أدمن"));
+        if (target.role === "admin") return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("مينفعش توقف حساب أدمن"));
         const status = form.get("status") === "disabled" ? "disabled" : "active";
         await run(env, "UPDATE users SET status = ?, updated_at = ? WHERE id = ?", [status, now, target.id]);
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "status", target.id, status, now,
         ]);
-        return redirect("/admin?ok=" + encodeURIComponent(status === "disabled" ? "تم إيقاف المستخدم" : "تم تشغيل المستخدم"));
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(status === "disabled" ? "تم إيقاف المستخدم" : "تم تشغيل المستخدم"));
       }
     }
 
     if (kind === "invites" && action === "revoke") {
       await run(env, "UPDATE invite_codes SET revoked = 1 WHERE code = ?", [targetId]);
-      return redirect("/admin?ok=" + encodeURIComponent("تم إلغاء الكود"));
+      return redirect("/admin/codes?ok=" + encodeURIComponent("تم إلغاء الكود"));
     }
   }
 
@@ -291,7 +588,7 @@ export async function handleWeb(request, env, url) {
     await run(env, "INSERT INTO invite_codes (code, note, max_uses, used_count, revoked, created_by, created_at) VALUES (?, ?, ?, 0, 0, ?, ?)", [
       code, note, maxUses, admin.id, nowIso(),
     ]);
-    return redirect(`/admin?invite=${encodeURIComponent(code)}&ok=${encodeURIComponent("تم توليد كود الدعوة")}`);
+    return redirect(`/admin/codes?invite=${encodeURIComponent(code)}&ok=${encodeURIComponent("تم توليد كود الدعوة")}`);
   }
 
   return html(pages.errorPage({ title: "الصفحة مش موجودة", message: `المسار ${path} مش موجود.` }), 404);

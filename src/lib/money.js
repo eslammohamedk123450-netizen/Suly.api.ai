@@ -1,4 +1,4 @@
-import { DAY_TIMEZONE } from "../config.js";
+import { DAY_TIMEZONE, EGP_PER_USD } from "../config.js";
 
 const fmt = new Intl.DateTimeFormat("en-CA", {
   timeZone: DAY_TIMEZONE,
@@ -20,18 +20,18 @@ export function fmtUsd(micros, digits = 4) {
   return n.toFixed(digits);
 }
 
-/** تكلفة طلب بالميكرو دولار */
-export function costMicros(model, promptTokens, completionTokens) {
-  const pin = (Number(promptTokens) || 0) * (Number(model.price_in) || 0) / 1e6;
-  const pout = (Number(completionTokens) || 0) * (Number(model.price_out) || 0) / 1e6;
-  return Math.max(0, Math.round(pin + pout));
-}
-
 /** تحويل مدخلات المستخدم (دولار) إلى ميكرو، بحد أدنى */
 export function dollarsToMicros(input) {
   const n = Number(String(input ?? "").replace(/,/g, "").trim());
   if (!Number.isFinite(n) || n === 0) return 0;
   return Math.round(n * 1e6);
+}
+
+/** تحويل مبلغ بالجنيه (مدخلات الأدمن) إلى ميكرو دولار */
+export function egpToMicros(input) {
+  const n = Number(String(input ?? "").replace(/,/g, "").trim());
+  if (!Number.isFinite(n) || n === 0) return 0;
+  return Math.round((n / EGP_PER_USD) * 1e6);
 }
 
 /** تنسيق تلقائي: يبيّن تكاليف الكسور الصغيرة بدقة كافية (الطلب الواحد بيكلّف أجزاء من السنت) */
@@ -41,6 +41,33 @@ export function fmtUsdAuto(micros) {
   const a = Math.abs(n);
   if (a >= 1) return n.toFixed(2);
   return n.toFixed(6);
+}
+
+/** تحويل ميكرو دولار إلى جنيه (عرض فقط؛ الحساب الداخلي بيفضل بالدولار) */
+export function usdMicrosToEgp(micros) {
+  return ((Number(micros) || 0) / 1e6) * EGP_PER_USD;
+}
+
+/** نص بالجنيه المصري، من غير رمز العملة */
+export function fmtEgpNumber(micros, digits = 2) {
+  const n = usdMicrosToEgp(micros);
+  return n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** نص بالجنيه المصري + العملة */
+export function fmtEgp(micros, digits = 2) {
+  return `${fmtEgpNumber(micros, digits)} ج.م`;
+}
+
+/** عرض تلقائي بالجنيه: دقة أكتر للكسور الصغيرة جدًا (تكلفة الطلب الواحد) */
+export function fmtEgpAuto(micros) {
+  const n = usdMicrosToEgp(micros);
+  if (!n) return "0.00 ج.م";
+  const a = Math.abs(n);
+  if (a >= 1000) return `${n.toLocaleString("en-US", { maximumFractionDigits: 0 })} ج.م`;
+  if (a >= 1) return `${n.toFixed(2)} ج.م`;
+  if (a >= 0.01) return `${n.toFixed(4)} ج.م`;
+  return `${n.toFixed(6)} ج.م`;
 }
 
 export function fmtTokens(n) {

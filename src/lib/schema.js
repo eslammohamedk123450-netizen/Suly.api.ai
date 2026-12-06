@@ -1,0 +1,83 @@
+// تحديث هيكل قاعدة البيانات من داخل الـ Worker نفسه (idempotent).
+// بيتنفذ من زرار في لوحة التحكم، عشان مانحتاجش صلاحيات D1 من برّه.
+import { all, run } from "./db.js";
+import { nowIso } from "./db.js";
+
+const DDL = [
+  `CREATE TABLE IF NOT EXISTS families (
+     name TEXT PRIMARY KEY, label TEXT, description TEXT, sort_order INTEGER DEFAULT 0, created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS models (
+     name TEXT PRIMARY KEY, family TEXT, level TEXT, label TEXT, provider TEXT DEFAULT 'gemini',
+     provider_id TEXT, upstream TEXT, description TEXT, capabilities TEXT,
+     enabled INTEGER DEFAULT 1, price_in_egp REAL, price_out_egp REAL, sort_order INTEGER DEFAULT 0, updated_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS providers (
+     id TEXT PRIMARY KEY, name TEXT, base_url TEXT, kind TEXT DEFAULT 'openai', created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS provider_keys (
+     id TEXT PRIMARY KEY, provider_id TEXT, label TEXT, key_enc TEXT, key_hint TEXT,
+     status TEXT DEFAULT 'active', created_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS topups (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, amount_egp REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending',
+     note TEXT, created_at TEXT NOT NULL, decided_at TEXT, decided_by TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_topups_status ON topups(status, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_provider_keys_provider ON provider_keys(provider_id, status)`,
+];
+
+const SEED_FAMILIES = [
+  ["onyx", "Suly Onyx", "العائلة السريعة الاقتصادية: للشات والمهام اليومية والتلخيص.", 1],
+  ["apex", "Suly Apex", "العائلة الأقوى: للتحليل والكتابة الطويلة والكود المعقّد.", 2],
+];
+
+// capability keys: speed, long_context, reasoning, coding, arabic, vision
+const SEED_MODELS = [
+  ["suly-onyx-3.0", "onyx", "3.0", "Suly Onyx 3.0", "gemini", "gemini-3.5-flash-lite",
+    "أرخص وأسرع مستوى: مناسب للشات اليومي والردود القصيرة والتلخيص السريع.",
+    ["speed", "arabic"], 1, 1],
+  ["suly-onyx-4", "onyx", "4", "Suly Onyx 4", "gemini", null,
+    "خطوة أعلى في الفهم والتلخيص، وبيستحمل نص أطول من 3.0.",
+    ["speed", "long_context", "arabic"], 1, 2],
+  ["suly-onyx-4.5", "onyx", "4.5", "Suly Onyx 4.5", "gemini", null,
+    "أدق في الاستدلال والكتابة، ومناسب للمهام اللي فيها خطوات متتابعة.",
+    ["speed", "reasoning", "coding", "arabic"], 1, 3],
+  ["suly-onyx-5", "onyx", "5", "Suly Onyx 5", "gemini", null,
+    "أعلى مستوى في أونيكس: أفضل جودة تحليل وكود مع سرعة مقبولة.",
+    ["reasoning", "coding", "long_context", "arabic"], 1, 4],
+  ["suly-apex-3.0", "apex", "3.0", "Suly Apex 3.0", "gemini", "gemini-3-flash-preview",
+    "بداية عائلة أبكس: كتابة أطول وأدق من أرخص مستوى في أونيكس.",
+    ["speed", "long_context", "arabic"], 1, 5],
+  ["suly-apex-4", "apex", "4", "Suly Apex 4", "gemini", null,
+    "تحليل أعمق وكتابة أطول نفس، مناسب للتقارير والمحتوى.",
+    ["reasoning", "long_context", "arabic"], 1, 6],
+  ["suly-apex-4.5", "apex", "4.5", "Suly Apex 4.5", "gemini", null,
+    "استدلال أقوى وكود أنضف، وبيقرا سياق أطول في المرة الواحدة.",
+    ["reasoning", "coding", "long_context", "arabic"], 1, 7],
+  ["suly-apex-5", "apex", "5", "Suly Apex 5", "gemini", null,
+    "أقوى مستوى عندنا: أعلى جودة في التحليل المعقّد والكود والكتابة الطويلة.",
+    ["reasoning", "coding", "long_context", "arabic", "vision"], 1, 8],
+];
+
+export async function applySchema(env) {
+  const done = [];
+  for (const sql of DDL) {
+    await run(env, sql);
+    done.push(sql.split("\n")[0].slice(0, 40));
+  }
+  for (const [name, label, description, sort] of SEED_FAMILIES) {
+    await run(env, "INSERT OR IGNORE INTO families (name, label, description, sort_order, created_at) VALUES (?, ?, ?, ?, ?)", [
+      name, label, description, sort, nowIso(),
+    ]);
+  }
+  for (const [name, family, level, label, provider, upstream, description, caps, enabled, sort] of SEED_MODELS) {
+    await run(
+      env,
+      `INSERT OR IGNORE INTO models (name, family, level, label, provider, upstream, description, capabilities, enabled, sort_order, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [name, family, level, label, provider, upstream, description, JSON.stringify(caps), enabled, sort, nowIso()]
+    );
+  }
+  return done;
+}
+
+export async function schemaStatus(env) {
+  const rows = await all(env, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
+  return rows.map((r) => r.name);
+}

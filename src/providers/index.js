@@ -27,6 +27,23 @@ function messagesToGemini(messages) {
   return payload;
 }
 
+async function callRoutedProvider(env, provider, key, model, messages) {
+  const res = await fetch(`${String(provider.base_url).replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: model.upstream, messages }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new ProviderError(data?.error?.message || `خطأ من المزوّد (${res.status})`, 502, "upstream_error");
+  }
+  return {
+    text: data?.choices?.[0]?.message?.content ?? "",
+    prompt_tokens: data?.usage?.prompt_tokens ?? 0,
+    completion_tokens: data?.usage?.completion_tokens ?? 0,
+  };
+}
+
 async function callOpenAICompatible(env, model, messages) {
   const base = env.OPENAI_BASE_URL || "https://api.openai.com/v1";
   const key = env.OPENAI_API_KEY;
@@ -101,6 +118,16 @@ export class ProviderError extends Error {
 
 export async function callModel(env, model, messages) {
   if (env.MOCK_UPSTREAM === "1") return callMock(env, model, messages);
+  // لو الموديل مربوط بمزوّد من لوحة التحكم، الطلب بيروح له هو (أي مزوّد متوافق مع OpenAI).
+  if (model.provider_id) {
+    const { providerById, activeProviderKey } = await import("../lib/routing.js");
+    const provider = await providerById(env, model.provider_id);
+    if (!provider) throw new ProviderError("المزوّد المربوط بالموديل غير موجود", 503, "provider_missing");
+    if (!model.upstream) throw new ProviderError("الموديل مش مربوط بموديل عند المزوّد", 503, "upstream_missing");
+    const key = await activeProviderKey(env, provider.id);
+    if (!key) throw new ProviderError("مفيش مفتاح فعّال للمزوّد ده", 503, "provider_key_missing");
+    return callRoutedProvider(env, provider, key, model, messages);
+  }
   switch (model.provider) {
     case "openai":
       return callOpenAICompatible(env, model, messages);

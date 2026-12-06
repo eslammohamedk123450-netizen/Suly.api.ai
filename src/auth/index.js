@@ -3,7 +3,7 @@ import { one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, verifyPassword, signSession, verifySession } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie, readForm } from "../lib/http.js";
 import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
-import { authPage } from "./pages.js";
+import { authPage, forgotPage } from "./pages.js";
 import { handleGoogle } from "./google.js";
 
 const COOKIE = "suly_session";
@@ -40,6 +40,10 @@ export async function handleAuth(request, env, url) {
 
   if (path === "/auth/google/start" || path === "/auth/google/callback") {
     return await handleGoogle(request, env, url);
+  }
+
+  if (path === "/forgot") {
+    return html(forgotPage());
   }
 
   if (path === "/login") {

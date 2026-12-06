@@ -1,0 +1,57 @@
+// تنفيذ طلب موديل لحساب مستخدم — بيستخدمه الـ API والـ playground.
+import { one, run, newId, nowIso } from "./db.js";
+import { cairoDay } from "./money.js";
+import { costMicros, isPriced } from "./models.js";
+import { callModel, ProviderError } from "../providers/index.js";
+
+export async function userTodaySpend(env, userId) {
+  const row = await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS spend FROM requests WHERE user_id = ? AND day = ?", [
+    userId,
+    cairoDay(),
+  ]);
+  return row?.spend || 0;
+}
+
+export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency }) {
+  await run(
+    env,
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso()]
+  );
+}
+
+/** يرجع { ok:true, text, prompt_tokens, completion_tokens, cost, balance } أو { ok:false, status, message }. */
+export async function completeForUser(env, user, model, messages, { keyId = null } = {}) {
+  if (!isPriced(model)) return { ok: false, status: 503, message: "الموديل ده سعره لسه مش متحدد من الإدارة." };
+  if (user.balance_micros <= 0) return { ok: false, status: 402, message: "الرصيد خلص. كلم الإدارة تضيف رصيد." };
+  const spentToday = await userTodaySpend(env, user.id);
+  if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
+    return { ok: false, status: 429, message: "وصلت للحد اليومي. جرّب تاني بكرة." };
+  }
+  const started = Date.now();
+  let out;
+  try {
+    out = await callModel(env, model, messages);
+  } catch (e) {
+    const status = e instanceof ProviderError ? e.status : 502;
+    await recordRequest(env, { userId: user.id, keyId, model: model.name, promptTokens: 0, completionTokens: 0, cost: 0, status, latency: Date.now() - started });
+    return { ok: false, status, message: e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب." };
+  }
+  const latency = Date.now() - started;
+  const cost = costMicros(model, out.prompt_tokens, out.completion_tokens) || 0;
+  const newBalance = Math.max(0, user.balance_micros - cost);
+  await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, nowIso(), user.id]);
+  if (keyId) await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
+  await recordRequest(env, {
+    userId: user.id,
+    keyId,
+    model: model.name,
+    promptTokens: out.prompt_tokens,
+    completionTokens: out.completion_tokens,
+    cost,
+    status: 200,
+    latency,
+  });
+  return { ok: true, text: out.text, prompt_tokens: out.prompt_tokens, completion_tokens: out.completion_tokens, cost, balance: newBalance };
+}

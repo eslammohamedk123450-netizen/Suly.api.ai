@@ -1,8 +1,9 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
-import { cairoDay, costMicros } from "../lib/money.js";
-import { models, findModel, APP_NAME } from "../config.js";
+import { cairoDay, usdMicrosToEgp } from "../lib/money.js";
+import { listModels, getModel, costMicros, isPriced } from "../lib/models.js";
+import { APP_NAME } from "../config.js";
 import { callModel, ProviderError } from "../providers/index.js";
 
 function apiError(status, message, type = "invalid_request_error", code = null) {
@@ -34,12 +35,12 @@ async function todaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-async function record(env, { userId, model, promptTokens, completionTokens, cost, status, latency }) {
+async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso()]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso()]
   );
 }
 
@@ -50,15 +51,21 @@ export async function handleApi(request, env, url) {
   if (path === "/v1/models" && method === "GET") {
     const auth = await authenticate(env, request);
     if (auth.error) return auth.error;
+    const list = await listModels(env);
     return json({
       object: "list",
-      data: models(env).map((m) => ({
+      data: list.map((m) => ({
         id: m.name,
         object: "model",
         created: 0,
         owned_by: APP_NAME,
         description: m.description || "",
-        pricing: { input_per_million_usd: m.price_in / 1e6, output_per_million_usd: m.price_out / 1e6 },
+        pricing: {
+          currency: "EGP",
+          input_per_million_egp: m.price_in_egp,
+          output_per_million_egp: m.price_out_egp,
+          priced: isPriced(m),
+        },
       })),
     });
   }
@@ -69,9 +76,10 @@ export async function handleApi(request, env, url) {
     const spent = await todaySpend(env, auth.user.id);
     return json({
       email: auth.user.email,
-      balance_usd: auth.user.balance_micros / 1e6,
-      daily_cap_usd: auth.user.daily_cap_micros / 1e6,
-      spent_today_usd: spent / 1e6,
+      currency: "EGP",
+      balance_egp: Number(usdMicrosToEgp(auth.user.balance_micros).toFixed(2)),
+      daily_cap_egp: Number(usdMicrosToEgp(auth.user.daily_cap_micros).toFixed(2)),
+      spent_today_egp: Number(usdMicrosToEgp(spent).toFixed(4)),
     });
   }
 
@@ -89,10 +97,14 @@ export async function handleApi(request, env, url) {
 
     const modelName = body?.model;
     if (!modelName) return apiError(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model");
-    const model = findModel(env, modelName);
-    if (!model) {
-      const names = models(env).map((m) => m.name).join(", ");
+    const model = await getModel(env, modelName);
+    const available = await listModels(env);
+    if (!model || !model.enabled) {
+      const names = available.map((m) => m.name).join(", ");
       return apiError(404, `الموديل ${modelName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found");
+    }
+    if (!isPriced(model)) {
+      return apiError(503, "الموديل ده سعره لسه مش متحدد من الإدارة، فمش ممكن نحسب تكلفته دلوقتي.", "service_unavailable", "model_unpriced");
     }
     if (!Array.isArray(body?.messages) || body.messages.length === 0) {
       return apiError(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages");
@@ -118,6 +130,7 @@ export async function handleApi(request, env, url) {
       const status = e instanceof ProviderError ? e.status : 502;
       await record(env, {
         userId: user.id,
+        keyId: auth.keyId,
         model: model.name,
         promptTokens: 0,
         completionTokens: 0,
@@ -137,6 +150,7 @@ export async function handleApi(request, env, url) {
     await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), auth.keyId]);
     await record(env, {
       userId: user.id,
+      keyId: auth.keyId,
       model: model.name,
       promptTokens: out.prompt_tokens,
       completionTokens: out.completion_tokens,
@@ -161,8 +175,9 @@ export async function handleApi(request, env, url) {
         prompt_tokens: out.prompt_tokens,
         completion_tokens: out.completion_tokens,
         total_tokens: out.prompt_tokens + out.completion_tokens,
-        cost_usd: cost / 1e6,
-        balance_remaining_usd: newBalance / 1e6,
+        cost_egp: Number(usdMicrosToEgp(cost).toFixed(4)),
+        balance_remaining_egp: Number(usdMicrosToEgp(newBalance).toFixed(2)),
+        currency: "EGP",
       },
     });
   }

@@ -42,7 +42,10 @@ export async function readForm(request) {
     return new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)]));
   }
   const text = await request.text();
-  return new URLSearchParams(text);
+  const params = new URLSearchParams(text);
+  // نفس الواجهة اللي FormData بيوفرها، عشان الحقول المتكررة (زي caps) تتقرا صح
+  if (!params.getAll) params.getAll = (k) => (params.has(k) ? [params.get(k)] : []);
+  return params;
 }
 
 export function escapeHtml(s) {
