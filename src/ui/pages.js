@@ -153,7 +153,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
     <div style="margin:12px 0">${modelChips}</div>
     <a class="btn btn-sm" href="/docs">أمثلة كود جاهزة</a>
   </div>`;
-  return shell({ title: "لوحتي", user, active: "dashboard", body });
+  return shell({ title: "لوحتي", user, active: "dashboard", body, brand: true });
 }
 
 export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "" }) {
