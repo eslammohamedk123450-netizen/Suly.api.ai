@@ -72,8 +72,8 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
           return `<tr>
             <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
             <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
-            <td class="small">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
-            <td class="small">${escapeHtml(last)}</td>
+            <td class="small hide-sm">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
+            <td class="small hide-sm">${escapeHtml(last)}</td>
             <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
             <td>${active
               ? `<form method="post" action="/dashboard/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟ الطلبات اللي بتستخدمه هتترفض على طول.')">
@@ -398,8 +398,8 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
           return `<tr>
             <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
             <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
-            <td class="small">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
-            <td class="small">${escapeHtml(last)}</td>
+            <td class="small hide-sm">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
+            <td class="small hide-sm">${escapeHtml(last)}</td>
             <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
             <td>${active
               ? `<form method="post" action="/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟ الطلبات اللي بتستخدمه هتترفض على طول.')">
@@ -424,7 +424,7 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
       <button class="btn btn-primary btn-sm" type="submit">إنشاء مفتاح جديد</button>
     </form>
     <div style="overflow-x:auto;margin-top:14px"><table>
-      <thead><tr><th>الاسم</th><th>المفتاح</th><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الاسم</th><th>المفتاح</th><th class="hide-sm">اتعمل</th><th class="hide-sm">آخر استخدام</th><th>الحالة</th><th></th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
     <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. كل مفتاح مستقل، والمفتاح الكامل بيظهر وقت الإنشاء بس.</p>

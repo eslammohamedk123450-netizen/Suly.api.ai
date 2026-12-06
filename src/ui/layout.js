@@ -125,6 +125,7 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .app-main{margin-right:248px;min-height:100vh;display:flex;flex-direction:column}
 .app-main main{padding:30px 0 64px;flex:1 0 auto;width:100%}
 .mobilebar{display:none}
+@media(max-width:640px){.hide-sm{display:none}}
 @media(max-width:900px){
   .sidebar{transform:translateX(100%);transition:transform .18s ease;box-shadow:-24px 0 48px rgba(0,0,0,.45)}
   .sidebar.open{transform:none}
