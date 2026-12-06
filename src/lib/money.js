@@ -43,6 +43,34 @@ export function fmtUsdAuto(micros) {
   return n.toFixed(6);
 }
 
+/** سعر تحويل الدولار للجنيه المصري. الافتراضي من البنك المركزي (بيع ٥٤.٠٠ جنيه للدولار، ٦ ديسمبر ٢٠٢٦). */
+export const DEFAULT_EGP_PER_USD = 54;
+
+export function egpRate(env) {
+  const n = Number(env && env.EGP_PER_USD);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_EGP_PER_USD;
+}
+
+/** ميكرو دولار → جنيه مصري */
+export function microsToEgp(micros, rate = DEFAULT_EGP_PER_USD) {
+  const r = Number(rate) > 0 ? Number(rate) : DEFAULT_EGP_PER_USD;
+  return ((Number(micros) || 0) / 1e6) * r;
+}
+
+function egpDigits(n) {
+  if (!Number.isFinite(n) || n === 0) return "0.00";
+  const a = Math.abs(n);
+  if (a >= 1) return n.toFixed(2);
+  if (a >= 0.01) return n.toFixed(3);
+  if (a >= 0.0001) return n.toFixed(4);
+  return n.toFixed(6);
+}
+
+/** تنسيق مبلغ بالجنيه المصري — دقة كافية لتكلفة الطلب الواحد (أجزاء من القرش) */
+export function fmtEgp(micros, rate = DEFAULT_EGP_PER_USD) {
+  return egpDigits(microsToEgp(micros, rate)) + " ج.م";
+}
+
 export function fmtTokens(n) {
   const v = Number(n) || 0;
   if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";

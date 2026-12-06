@@ -41,4 +41,10 @@ export function findModel(env, name) {
   return models(env).find((m) => m.name === name) || null;
 }
 
+/** الموديل ليه سعر متحدد؟ (صفر أو ناقص = لسه متحددش) */
+export function priced(model) {
+  if (!model) return false;
+  return Number(model.price_in) > 0 || Number(model.price_out) > 0;
+}
+
 export const DAY_TIMEZONE = "Africa/Cairo";

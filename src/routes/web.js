@@ -1,10 +1,12 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
-import { html, redirect, readForm, escapeHtml } from "../lib/http.js";
+import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie } from "../auth/index.js";
-import { cairoDay, dollarsToMicros, fmtUsd } from "../lib/money.js";
-import { models, APP_NAME } from "../config.js";
+import { cairoDay, dollarsToMicros, fmtUsd, fmtEgp, egpRate } from "../lib/money.js";
+import { models, APP_NAME, priced, findModel } from "../config.js";
 import * as pages from "../ui/pages.js";
+import { playgroundPage } from "../ui/playground.js";
+import { runChatCompletion } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 
 async function requireAdmin(env, request) {
@@ -192,6 +194,81 @@ export async function handleWeb(request, env, url) {
       [user.id]
     );
     return html(pages.usagePage({ user, totals, todaySpend, recent, byModel }));
+  }
+
+  // ---------- تجربة النماذج ----------
+  if (path === "/playground" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }), 403);
+    const rate = egpRate(env);
+    const { todaySpend } = await userStats(env, user.id, day);
+    const activeKey = await one(
+      env,
+      "SELECT id FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at ASC LIMIT 1",
+      [user.id]
+    );
+    const list = models(env).map((m) => ({
+      ...m,
+      priced: priced(m),
+      priceInEgp: priced(m) ? fmtEgp(m.price_in, rate) : "",
+      priceOutEgp: priced(m) ? fmtEgp(m.price_out, rate) : "",
+    }));
+    return html(
+      playgroundPage({
+        user,
+        models: list,
+        rate,
+        hasKey: Boolean(activeKey),
+        todaySpend,
+        balanceEgp: fmtEgp(user.balance_micros, rate),
+      })
+    );
+  }
+
+  if (path === "/playground/chat" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return json({ error: { message: "لازم تسجل دخول الأول.", type: "authentication_error", code: "not_logged_in", param: null } }, 401);
+    if (user.status !== "active") return json({ error: { message: "الحساب موقوف. كلم الإدارة.", type: "permission_error", code: "account_disabled", param: null } }, 403);
+    const key = await one(
+      env,
+      "SELECT id FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at ASC LIMIT 1",
+      [user.id]
+    );
+    if (!key) return json({ error: { message: "محتاج تعمل مفتاح API الأول عشان تجرب من هنا.", type: "invalid_request_error", code: "no_api_key", param: null } }, 409);
+
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: { message: "الجسم لازم يكون JSON صالح.", type: "invalid_request_error", code: "invalid_json", param: null } }, 400);
+    }
+    const messages = Array.isArray(body?.messages) ? body.messages : [];
+    if (!messages.length) return json({ error: { message: "اكتب رسالة الأول.", type: "invalid_request_error", code: "invalid_messages", param: null } }, 400);
+    if (messages.length > 40) return json({ error: { message: "المحادثة طويلة أكتر من اللازم — امسح المحادثة وابدأ من جديد.", type: "invalid_request_error", code: "conversation_too_long", param: null } }, 400);
+    for (const m of messages) {
+      if (typeof m?.content === "string" && m.content.length > 8000) {
+        return json({ error: { message: "الرسالة طويلة أكتر من ٨٠٠٠ حرف.", type: "invalid_request_error", code: "message_too_long", param: null } }, 400);
+      }
+    }
+    const clean = messages.map((m) => ({
+      role: m?.role === "assistant" ? "assistant" : "user",
+      content: typeof m?.content === "string" ? m.content : String(m?.content ?? ""),
+    }));
+
+    // نفس مسار /v1/chat/completions بالظبط — بمفتاح المستخدم الشغال، فالاستهلاك بيتسجل عليه.
+    const result = await runChatCompletion(env, user, key.id, { model: body?.model, messages: clean });
+    const payload = result.payload;
+    if (result.status === 200 && result.meta) {
+      const rate = egpRate(env);
+      const hasPrice = priced(findModel(env, body?.model));
+      payload.playground = {
+        unpriced: !hasPrice,
+        cost_egp: hasPrice ? fmtEgp(result.meta.cost, rate) : "",
+        balance_egp: fmtEgp(result.meta.balance, rate),
+      };
+    }
+    return json(payload, result.status);
   }
 
   // ---------- التوثيق ----------
