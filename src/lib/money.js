@@ -124,6 +124,20 @@ const WHEN_FMT = new Intl.DateTimeFormat("en-CA", {
   hourCycle: "h23",
 });
 
+/** ISO (UTC) → "YYYY-MM-DD" بتوقيت القاهرة */
+export function fmtDay(iso) {
+  return fmtWhen(iso).split(" ")[0] || "";
+}
+
+/** ISO (UTC) → "YYYY-MM-DD HH:mm:ss" بتوقيت القاهرة */
+export function fmtWhenSeconds(iso) {
+  const d = new Date(String(iso || ""));
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = WHEN_FMT.formatToParts(d);
+  const g = (t) => parts.find((p) => p.type === t)?.value || "";
+  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}:${g("second")}`;
+}
+
 /** ISO (UTC) → "YYYY-MM-DD HH:mm" بتوقيت القاهرة */
 export function fmtWhen(iso) {
   const d = new Date(String(iso || ""));

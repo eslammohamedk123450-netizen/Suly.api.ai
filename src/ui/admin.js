@@ -1,7 +1,7 @@
 // لوحة التحكم — الموديلات وعائلاتها وأسعارها، المزوّدون ومفاتيحهم، المستخدمون، طلبات الشحن، السجل، والتسجيل.
 import { adminShell } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtEgpAuto, fmtTokens } from "../lib/money.js";
+import { fmtEgpAuto, fmtTokens, fmtWhen, fmtDay } from "../lib/money.js";
 import { CAPABILITIES, isPriced, isRouted } from "../lib/models.js";
 import { EGP_PER_USD } from "../config.js";
 
@@ -116,7 +116,7 @@ export function adminPage({
                   <td class="mono small">${escapeHtml(k.key_hint || "••••")}</td>
                   <td class="small">${escapeHtml(k.label || "—")}</td>
                   <td>${k.status === "active" ? '<span class="badge ok">فعّال</span>' : '<span class="badge bad">موقوف</span>'}</td>
-                  <td class="mono small">${escapeHtml((k.created_at || "").slice(0, 10))}</td>
+                  <td class="mono small">${escapeHtml(fmtDay(k.created_at))}</td>
                   <td><div class="actions">
                     ${k.status === "active"
                       ? `<form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys/${escapeHtml(k.id)}/disable"><button class="btn btn-sm" type="submit">إيقاف</button></form>`
@@ -179,7 +179,7 @@ export function adminPage({
           <td class="mono small">${escapeHtml(t.id.slice(-6))}</td>
           <td class="small mono">${escapeHtml(t.email || t.user_id)}</td>
           <td class="num">${Number(t.amount_egp || 0).toFixed(2)} ج.م</td>
-          <td class="mono small">${escapeHtml((t.created_at || "").replace("T", " ").slice(0, 16))}</td>
+          <td class="mono small">${escapeHtml(fmtWhen(t.created_at))}</td>
           <td>${t.status === "pending" ? '<span class="badge warn">منتظر</span>' : t.status === "approved" ? '<span class="badge ok">تمت الموافقة</span>' : '<span class="badge bad">مرفوض</span>'}</td>
           <td>${t.status === "pending"
             ? `<div class="actions">
@@ -196,7 +196,7 @@ export function adminPage({
     ? log
         .map(
           (r) => `<tr>
-          <td class="mono small">${escapeHtml((r.created_at || "").replace("T", " ").slice(0, 16))}</td>
+          <td class="mono small">${escapeHtml(fmtWhen(r.created_at))}</td>
           <td class="small mono">${escapeHtml(r.email || r.user_id)}</td>
           <td><span class="badge">${escapeHtml(r.model)}</span></td>
           <td class="num hide-sm">${fmtTokens(r.prompt_tokens)}</td>
@@ -216,7 +216,7 @@ export function adminPage({
           <td class="small muted">${escapeHtml(i.note || "—")}</td>
           <td class="num">${i.used_count}/${i.max_uses}</td>
           <td>${i.revoked ? '<span class="badge bad">ملغي</span>' : i.used_count >= i.max_uses ? '<span class="badge warn">مستخدم</span>' : '<span class="badge ok">متاح</span>'}</td>
-          <td class="mono small">${escapeHtml(i.created_at.slice(0, 10))}</td>
+          <td class="mono small">${escapeHtml(fmtDay(i.created_at))}</td>
           <td>${i.revoked ? "" : `<form method="post" action="/admin/invites/${escapeHtml(i.code)}/revoke"><button class="btn btn-sm btn-danger" type="submit">إلغاء</button></form>`}</td>
         </tr>`
         )
@@ -327,7 +327,7 @@ export function adminPage({
           <div class="card stat"><div class="label">الحد اليومي</div><div class="value">${target.daily_cap_micros > 0 ? fmtEgpAuto(target.daily_cap_micros) : "بدون"}</div></div>
           <div class="card stat"><div class="label">الطلبات</div><div class="value">${target.request_count || 0}</div><div class="hint">${fmtEgpAuto(target.total_spend || 0)} إجمالي</div></div>
         </div>
-        <p class="small muted">${escapeHtml(target.name || "—")} · ${escapeHtml(target.email)} · ${targetKeys} مفتاح · اتسجل ${escapeHtml((target.created_at || "").slice(0, 10))}</p>
+        <p class="small muted">${escapeHtml(target.name || "—")} · ${escapeHtml(target.email)} · ${targetKeys} مفتاح · اتسجل ${escapeHtml(fmtDay(target.created_at))}</p>
         <div class="actions" style="gap:10px;flex-wrap:wrap">
           <form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/balance">
             <input name="amount" placeholder="١٠٠" dir="ltr" required><button class="btn-ok" type="submit">إضافة رصيد</button>
@@ -347,7 +347,7 @@ export function adminPage({
         <tbody>${targetRequests.length
           ? targetRequests
               .map(
-                (r) => `<tr><td class="mono small">${escapeHtml((r.created_at || "").replace("T", " ").slice(0, 16))}</td><td><span class="badge">${escapeHtml(r.model)}</span></td><td class="num">${fmtTokens(r.prompt_tokens)}</td><td class="num">${fmtTokens(r.completion_tokens)}</td><td class="num">${fmtEgpAuto(r.cost_micros)}</td><td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td></tr>`
+                (r) => `<tr><td class="mono small">${escapeHtml(fmtWhen(r.created_at))}</td><td><span class="badge">${escapeHtml(r.model)}</span></td><td class="num">${fmtTokens(r.prompt_tokens)}</td><td class="num">${fmtTokens(r.completion_tokens)}</td><td class="num">${fmtEgpAuto(r.cost_micros)}</td><td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td></tr>`
               )
               .join("")
           : '<tr><td colspan="6" class="muted center">مفيش طلبات.</td></tr>'}</tbody></table></div>

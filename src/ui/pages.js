@@ -1,6 +1,6 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtTokens } from "../lib/money.js";
+import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtWhenSeconds, fmtDay, fmtTokens } from "../lib/money.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 
@@ -74,11 +74,11 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
     ? keys
         .map((k) => {
           const active = k.status === "active";
-          const last = k.last_used_at ? k.last_used_at.replace("T", " ").slice(0, 16) : "لسه مستخدمش";
+          const last = k.last_used_at ? fmtWhen(k.last_used_at) : "لسه مستخدمش";
           return `<tr>
             <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
             <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
-            <td class="small hide-sm">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
+            <td class="small hide-sm">${escapeHtml(fmtDay(k.created_at))}</td>
             <td class="small hide-sm">${escapeHtml(last)}</td>
             <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
             <td>${active
@@ -96,7 +96,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
     ? recent
         .map(
           (r) => `<tr>
-            <td class="mono small">${escapeHtml(r.created_at.replace("T", " ").slice(0, 16))}</td>
+            <td class="mono small">${escapeHtml(fmtWhen(r.created_at))}</td>
             <td><span class="badge">${escapeHtml(r.model)}</span></td>
             <td class="num hide-sm">${fmtTokens(r.prompt_tokens)}</td>
             <td class="num hide-sm">${fmtTokens(r.completion_tokens)}</td>
@@ -161,7 +161,7 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
     ? recent
         .map(
           (r) => `<tr>
-          <td class="mono small">${escapeHtml(r.created_at.replace("T", " ").slice(0, 19))}</td>
+          <td class="mono small">${escapeHtml(fmtWhenSeconds(r.created_at))}</td>
           <td><span class="badge">${escapeHtml(r.model)}</span></td>
           <td class="num">${r.prompt_tokens}</td>
           <td class="num">${r.completion_tokens}</td>
@@ -395,7 +395,7 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
           <td class="small muted">${escapeHtml(i.note || "—")}</td>
           <td class="num">${i.used_count}/${i.max_uses}</td>
           <td>${i.revoked ? '<span class="badge bad">ملغي</span>' : i.used_count >= i.max_uses ? '<span class="badge warn">مستخدم</span>' : '<span class="badge ok">متاح</span>'}</td>
-          <td class="mono small">${escapeHtml(i.created_at.slice(0, 10))}</td>
+          <td class="mono small">${escapeHtml(fmtDay(i.created_at))}</td>
           <td>${i.revoked ? "" : `<form method="post" action="/admin/invites/${escapeHtml(i.code)}/revoke"><button class="btn btn-sm btn-danger" type="submit">إلغاء</button></form>`}</td>
         </tr>`
         )
@@ -485,7 +485,7 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
     ? keys
         .map((k) => {
           const active = k.status === "active";
-          const last = k.last_used_at ? k.last_used_at.replace("T", " ").slice(0, 16) : "—";
+          const last = k.last_used_at ? fmtWhen(k.last_used_at) : "—";
           const spend = k.spend_micros || 0;
           const requests = k.request_count || 0;
           const cap = user.daily_cap_micros || 0;
@@ -499,7 +499,7 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
             <div class="meta">
               <div><span class="k">الطلبات</span><span class="mono">${requests}</span></div>
               <div><span class="k">آخر استخدام</span><span class="mono small">${escapeHtml(last)}</span></div>
-              <div><span class="k">اتعمل</span><span class="mono small">${escapeHtml(k.created_at.slice(0, 10))}</span></div>
+              <div><span class="k">اتعمل</span><span class="mono small">${escapeHtml(fmtDay(k.created_at))}</span></div>
               <div><span class="k">الاستهلاك</span><span class="mono">${fmtEgpAuto(spend)}</span></div>
             </div>
             ${cap > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="small muted" style="margin-top:5px">من سقف يومي ${fmtEgpAuto(cap)} على مستوى الحساب</div>` : `<div class="small muted">مفيش سقف يومي على الحساب</div>`}
