@@ -2,6 +2,7 @@ import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtTokens } from "../lib/money.js";
 import { APP_NAME, BRAND } from "../config.js";
+import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -1029,4 +1030,393 @@ export function referralsPage({ user, invite = null, inviteLink = "", joinedCoun
     }</div><div class="hint">${lastJoined ? "بتوقيت القاهرة" : "لسه محدش سجّل بكودك"}</div></div>
   </div>`;
   return shell({ title: "الدعوات", user, active: "referrals", body });
+}
+
+// ---------- الدعم والمساعدة ----------
+
+const HELP_STYLE = `<style>
+  .lead-sm{font-size:15.5px;color:#A9B3C3;max-width:640px}
+  .faq{border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.02);padding:0 13px;margin-bottom:9px}
+  .faq summary{cursor:pointer;padding:11px 0;font-weight:700;font-size:14px;list-style:none;display:flex;gap:8px;align-items:flex-start}
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary:before{content:"+";color:var(--accent);font-weight:800;flex:0 0 11px}
+  .faq[open] summary:before{content:"–"}
+  .faq-a{padding:0 19px 11px 0;color:var(--muted);font-size:13.5px}
+  .faq-a p{margin:0 0 7px}
+  .mail-box{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .mail-box code{flex:1 1 230px;background:#06080C;border:1px solid var(--line);border-radius:9px;padding:11px 13px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14.5px;direction:ltr;text-align:left}
+  .art-list a{display:block;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.045);color:var(--text)}
+  .art-list a:last-child{border-bottom:none}
+  .art-list a:hover{color:var(--accent)}
+  .art-list .t{font-weight:700;font-size:14.5px;display:block}
+  .art-list .s{color:var(--muted);font-size:12.5px}
+  .steps{margin:0;padding-inline-start:19px;color:var(--muted);font-size:13.5px}
+  .steps li{margin-bottom:8px}
+  .steps li strong{color:var(--text)}
+  .errtable td:first-child{font-variant-numeric:tabular-nums;direction:ltr;text-align:left;white-space:nowrap}
+  .errtable code{font-size:11.5px;color:#C7D2E0;direction:ltr;display:inline-block}
+  .note{border-inline-start:3px solid var(--accent-line);padding:2px 0 2px 11px;margin:10px 0 0;color:var(--muted);font-size:13px}
+  #support-preview{display:none;margin-top:9px;font-family:ui-monospace,monospace;font-size:12px}
+</style>`;
+
+const ISSUE_KINDS = [
+  "سؤال قبل الاشتراك",
+  "مشكلة في المفتاح أو الدخول",
+  "مشكلة في الرصيد أو الحد اليومي",
+  "خطأ في الطلب",
+  "حاجة تانية",
+];
+
+export function supportPage({ user = null, flash = "" } = {}) {
+  const userEmail = user ? user.email : "";
+  const emailHref = escapeHtml(mailtoUrl(SUPPORT_SUBJECT, userEmail ? `\n\nالحساب: ${userEmail}` : ""));
+  const faq = FAQ.map(
+    (f) => `<details class="faq">
+      <summary>${escapeHtml(f.q)}</summary>
+      <div class="faq-a"><p>${escapeHtml(f.a)}</p>${f.href ? `<a class="small" href="${escapeHtml(f.href)}">التفاصيل</a>` : ""}</div>
+    </details>`
+  ).join("");
+  const errRows = ERRORS.map(
+    (e) => `<tr>
+      <td>${escapeHtml(e.status)}</td>
+      <td><code>${escapeHtml(e.code)}</code></td>
+      <td>${escapeHtml(e.meaning)}</td>
+      <td class="small muted">${escapeHtml(e.fix)}</td>
+    </tr>`
+  ).join("");
+  const kinds = ISSUE_KINDS.map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(k)}</option>`).join("");
+
+  const body = `
+  ${HELP_STYLE}
+  ${flash}
+  <h1>الدعم</h1>
+  <p class="lead-sm">لو حاجة مش شغالة، أو عندك سؤال قبل ما تبدأ، ابعت لنا على بريد الدعم. كل رسالة بتوصلنا بتتقري، والرد بيروح على نفس البريد اللي بتبعت منه.</p>
+
+  <div class="card" id="contact" style="margin-top:16px">
+    <h2>البريد</h2>
+    <div class="mail-box">
+      <code>${escapeHtml(SUPPORT_EMAIL)}</code>
+      <button class="btn btn-sm copy" type="button" data-copy="${escapeHtml(SUPPORT_EMAIL)}">نسخ</button>
+      <a class="btn btn-sm btn-primary" href="${emailHref}">افتح بريد جديد</a>
+    </div>
+    <p class="small muted" style="margin-top:10px">ابعت من البريد المسجّل عندنا لو عندك حساب، عشان نعرف حسابك على طول. ومتبعتش المفتاح نفسه في أي رسالة — اسم المفتاح بس يكفي.</p>
+  </div>
+
+  <div class="card">
+    <h2>الأسئلة الشائعة</h2>
+    ${faq}
+  </div>
+
+  <div class="card" id="errors">
+    <h2>أكواد الأخطاء</h2>
+    <p class="small muted">الأخطاء بترجع بنفس الشكل: <span class="mono">{"error": {"message": "...", "type": "...", "code": "..."}}</span> — الـ <span class="mono">code</span> هو اللي يهمك.</p>
+    <div style="overflow-x:auto"><table class="errtable">
+      <thead><tr><th class="num">الكود</th><th>code</th><th>المعنى</th><th>الحل</th></tr></thead>
+      <tbody>${errRows}</tbody>
+    </table></div>
+  </div>
+
+  <div class="card" id="report">
+    <h2>أرسل مشكلة</h2>
+    <p class="small muted">اكتب التفاصيل هنا، والزرار هيجهّز رسالة على ${escapeHtml(SUPPORT_EMAIL)} فيها كل اللي كتبته، ويفتح تطبيق البريد عندك عشان تبعتها. مفيش تذاكر ولا نظام داخلي — الرسالة بتروح على بريد الدعم مباشرة.</p>
+    <form id="supportForm" method="get" action="${emailHref}">
+      <label for="issue-kind">نوع الرسالة</label>
+      <select id="issue-kind" name="kind">${kinds}</select>
+      <label for="issue-email">بريدك الإلكتروني</label>
+      <input id="issue-email" name="email" type="email" value="${escapeHtml(userEmail)}" autocomplete="email" required>
+      <div class="row">
+        <div>
+          <label for="issue-key">اسم المفتاح (اختياري)</label>
+          <input id="issue-key" name="key" maxlength="60" placeholder="زي: production">
+        </div>
+        <div>
+          <label for="issue-when">وقت المشكلة (اختياري)</label>
+          <input id="issue-when" name="when" maxlength="60" placeholder="النهارده الساعة ٩ بالليل">
+        </div>
+      </div>
+      <label for="issue-details">التفاصيل</label>
+      <textarea id="issue-details" name="details" rows="5" maxlength="1500" required placeholder="اكتب اللي حصل، وإيه اللي كنت متوقعه، وكود الخطأ لو ظهر"></textarea>
+      <div style="margin-top:14px"><button class="btn btn-primary" type="submit">جهّز الرسالة وافتح البريد</button></div>
+      <p class="small muted" style="margin-top:9px">متبعتش المفتاح نفسه في التفاصيل — لو محتاجين نراجع مفتاح، أوقفه الأول من صفحة المفاتيح وابعت اسمه.</p>
+    </form>
+    <div id="support-fallback" style="display:none;margin-top:12px">
+      <p class="small muted">لو تطبيق البريد مفتحش، اضغط الزرار ده أو انسخ النص وابعته بنفسك على <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span>.</p>
+      <div class="row" style="margin-bottom:6px">
+        <a class="btn btn-sm btn-primary" id="support-mailto" href="${emailHref}">افتح تطبيق البريد</a>
+        <button class="btn btn-sm copy" type="button" id="support-copy" data-copy="">نسخ نص الرسالة</button>
+      </div>
+      <textarea id="support-preview" rows="7" readonly></textarea>
+    </div>
+    <noscript><p class="small muted">الزرار محتاج JavaScript. ابعت على ${escapeHtml(SUPPORT_EMAIL)} من بريدك واكتب التفاصيل بنفسك.</p></noscript>
+  </div>
+
+  <div class="card">
+    <h2>شرح أطول</h2>
+    <div class="art-list">
+      ${ARTICLES.map(
+        (a) => `<a href="/help/${escapeHtml(a.slug)}"><span class="t">${escapeHtml(a.title)}</span><span class="s">${escapeHtml(a.summary)}</span></a>`
+      ).join("")}
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    var form = document.getElementById('supportForm');
+    if (!form) return;
+    var box = document.getElementById('support-fallback');
+    var link = document.getElementById('support-mailto');
+    var copyBtn = document.getElementById('support-copy');
+    var preview = document.getElementById('support-preview');
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      function v(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+      var kind = v('issue-kind') || 'رسالة دعم';
+      var lines = ['النوع: ' + kind];
+      if (v('issue-email')) lines.push('البريد: ' + v('issue-email'));
+      if (v('issue-key')) lines.push('اسم المفتاح: ' + v('issue-key'));
+      if (v('issue-when')) lines.push('وقت المشكلة: ' + v('issue-when'));
+      lines.push('');
+      lines.push('التفاصيل:');
+      lines.push(v('issue-details'));
+      var text = lines.join('\\n');
+      var href = 'mailto:${SUPPORT_EMAIL}?subject=' + encodeURIComponent('[Suly AI] ' + kind) + '&body=' + encodeURIComponent(text);
+      link.setAttribute('href', href);
+      copyBtn.setAttribute('data-copy', text);
+      preview.value = text;
+      preview.style.display = 'block';
+      box.style.display = 'block';
+      window.location.href = href;
+    });
+  })();
+  </script>`;
+  return shell({ title: "الدعم", user, active: "support", body });
+}
+
+export function helpIndexPage({ user = null } = {}) {
+  const body = `
+  ${HELP_STYLE}
+  <h1>المساعدة</h1>
+  <p class="lead-sm">شرح قصير من داخل البوابة نفسها: المفتاح، اختيار الموديل، والرصيد والحدود. مش لاقي اللي بتدور عليه؟ صفحة <a href="/support">الدعم</a> فيها الأسئلة الشائعة وطريقة التواصل.</p>
+  <div class="card" style="margin-top:16px">
+    <h2>المقالات</h2>
+    <div class="art-list">
+      ${ARTICLES.map(
+        (a) => `<a href="/help/${escapeHtml(a.slug)}"><span class="t">${escapeHtml(a.title)}</span><span class="s">${escapeHtml(a.summary)}</span></a>`
+      ).join("")}
+    </div>
+  </div>
+  <div class="card">
+    <div class="sec-title"><h2>محتاج تكلم حد؟</h2><a class="btn btn-sm btn-primary" href="/support">صفحة الدعم</a></div>
+    <p class="small muted">بريد الدعم: <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span></p>
+  </div>`;
+  return shell({ title: "المساعدة", user, active: "help", body });
+}
+
+function articleFooter(currentSlug) {
+  const others = ARTICLES.filter((a) => a.slug !== currentSlug);
+  return `
+  <div class="card">
+    <h2>اقرأ كمان</h2>
+    <div class="art-list">
+      ${others.map((a) => `<a href="/help/${escapeHtml(a.slug)}"><span class="t">${escapeHtml(a.title)}</span><span class="s">${escapeHtml(a.summary)}</span></a>`).join("")}
+    </div>
+  </div>
+  <div class="card">
+    <div class="sec-title"><h2>لسه عندك سؤال؟</h2><a class="btn btn-sm btn-primary" href="/support">الدعم</a></div>
+    <p class="small muted">ابعت على <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span> من بريدك المسجّل، أو استخدم فورم «أرسل مشكلة» في صفحة الدعم.</p>
+  </div>`;
+}
+
+function apiKeyArticle({ baseUrl, models = [] }) {
+  const modelName = models[0]?.name || "suly-onyx";
+  const curl = `curl ${baseUrl}/v1/chat/completions \\
+  -H "Authorization: Bearer sk-suly-YOUR_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "${modelName}",
+    "messages": [
+      {"role": "user", "content": "اكتب جملة ترحيب قصيرة"}
+    ]
+  }'`;
+  const js = `const res = await fetch("${baseUrl}/v1/chat/completions", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer sk-suly-YOUR_KEY",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    model: "${modelName}",
+    messages: [{ role: "user", content: "اكتب جملة ترحيب قصيرة" }],
+  }),
+});
+const data = await res.json();
+console.log(data.choices[0].message.content);`;
+  return `
+  <p class="lead-sm">المفتاح هو اللي بيعرّف البوابة بحسابك. المقال ده من إنشاء المفتاح لحد أول طلب ناجح، وأشهر حاجة بتعمل 401.</p>
+
+  <div class="card" style="margin-top:16px">
+    <h2>المفتاح إيه</h2>
+    <p>المفتاح نص طويل بيبدأ بـ <span class="mono">sk-suly-</span>. كل مفتاح مستقل عن التاني: تقدر تعمل مفتاح لكل أداة أو جهاز (مثلاً <span class="mono">production</span> و<span class="mono">test</span>)، وتوقف أي واحد منهم من غير ما تأثر على الباقي.</p>
+    <p class="small muted">إحنا بنخزّن بصمة المفتاح (SHA-256) مش المفتاح نفسه. عشان كده المفتاح الكامل بيظهر مرة واحدة وقت الإنشاء، ومفيش طريقة نعرضه بيها تاني.</p>
+  </div>
+
+  <div class="card">
+    <h2>١. اعمل مفتاح</h2>
+    <ol class="steps">
+      <li>ادخل بحسابك، وافتح صفحة <a href="/keys">المفاتيح</a>.</li>
+      <li>اكتب اسم للمفتاح في الخانة (مثلاً <span class="mono">لابتوبي</span>) واضغط <strong>إنشاء مفتاح جديد</strong>.</li>
+      <li>انسخ المفتاح اللي هيظهر فورًا. لو قفلت الصفحة من غير ما تنسخه، المفتاح مش هيتعرض تاني — اعمل واحد جديد.</li>
+    </ol>
+    <p class="note">كل مفتاح ليه «آخر استخدام» في صفحة المفاتيح. لو شفت مفتاح مستخدم ومش انت اللي بتستخدمه، أوقفه على طول.</p>
+  </div>
+
+  <div class="card">
+    <h2>٢. حطه في الطلب</h2>
+    <p>المفتاح بيتحط في هيدر <span class="mono">Authorization</span> بعد كلمة <span class="mono">Bearer</span> ومسافة واحدة:</p>
+    ${codeBlock("Authorization: Bearer sk-suly-YOUR_KEY")}
+    <p class="small muted" style="margin-top:9px">العنوان الأساسي: <span class="mono">${escapeHtml(baseUrl)}/v1</span> — ومسار الشات: <span class="mono">/v1/chat/completions</span></p>
+  </div>
+
+  <div class="card"><h2>٣. أول طلب بـ curl</h2>${codeBlock(curl)}</div>
+  <div class="card"><h2>نفس الطلب بـ JavaScript</h2>${codeBlock(js)}</div>
+
+  <div class="card">
+    <h2>حاجات بتعمل 401</h2>
+    <ul class="steps">
+      <li>نسيت الهيدر خالص، أو كتبت المفتاح من غير كلمة <span class="mono">Bearer</span>.</li>
+      <li>مسافة زيادة بعد <span class="mono">Bearer</span> أو في آخر المفتاح، أو المفتاح اتقص وقت النسخ.</li>
+      <li>بتستخدم مفتاح أوقفته من صفحة المفاتيح.</li>
+      <li>بتستخدم مفتاح حساب تاني (مثلاً مفتاح حسابك الشخصي في مشروع لعميل).</li>
+    </ul>
+    <p class="small muted">الـ 401 بيرجع معاه <span class="mono">code</span> بيقول المشكلة بالظبط: <span class="mono">missing_api_key</span> أو <span class="mono">invalid_api_key</span> أو <span class="mono">api_key_disabled</span>.</p>
+  </div>
+
+  <div class="card">
+    <h2>لو المفتاح ضاع أو اتسرّب</h2>
+    <p>اعمل مفتاح جديد من صفحة المفاتيح، وبعد ما تتأكد إن كل حاجة شغالة بيه، أوقف القديم. إيقاف مفتاح بيمنع أي طلب بيستخدمه على طول.</p>
+    <p class="small muted">متبعتش مفتاحك في رسالة دعم ولا في شات. لو محتاجين نراجع مشكلة مفتاح، ابعت اسمه بس.</p>
+  </div>
+
+  ${articleFooter("api-key")}`;
+}
+
+function modelLevelsArticle({ models = [] }) {
+  const price = (v) => (Number.isFinite(v) ? v.toFixed(2) + " ج.م" : '<span class="badge warn">غير محدد</span>');
+  const rows = models
+    .map(
+      (m) => `<tr>
+        <td class="mono">${escapeHtml(m.name)}</td>
+        <td>${escapeHtml(m.label)}</td>
+        <td class="small muted">${escapeHtml(m.description || "")}</td>
+        <td class="num">${price(m.price_in_egp)}</td>
+        <td class="num">${price(m.price_out_egp)}</td>
+      </tr>`
+    )
+    .join("");
+  const cheapest = models[0];
+  const strongest = models.length > 1 ? models[models.length - 1] : null;
+  return `
+  <p class="lead-sm">عندنا أكتر من مستوى للموديل تحت أسماء ثابتة. المقال ده بيقول كل مستوى مناسب لإيه، وإزاي تختار من غير ما تجرّب عشوائي.</p>
+
+  <div class="card" style="margin-top:16px">
+    <h2>المستويات المتاحة</h2>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>الاسم في الطلب</th><th>المستوى</th><th>مناسب لإيه</th><th class="num">داخلة / مليون</th><th class="num">خارجة / مليون</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="small muted" style="margin-top:9px">الأسماء دي هي اللي بتكتبها في حقل <span class="mono">model</span>. أي اسم تاني بيرجع 404 بكود <span class="mono">model_not_found</span>، والموديل اللي سعره لسه مش متحدد بيرجع 503 بكود <span class="mono">model_unpriced</span>. القائمة بتتحدّث في صفحة <a href="/models">الموديلات</a>.</p>
+  </div>
+
+  <div class="card">
+    <h2>إزاي تختار</h2>
+    <ol class="steps">
+      <li><strong>ابدأ بالأرخص.</strong> ${cheapest ? `<span class="mono">${escapeHtml(cheapest.name)}</span> هو الأقل سعرًا لكل مليون توكن، ومناسب للشات والتلخيص والردود القصيرة.` : "ابدأ بالمستوى الأقل سعرًا لكل مليون توكن."}</li>
+      <li><strong>اطلع للمستوى الأعلى عند الحاجة.</strong> ${strongest ? `<span class="mono">${escapeHtml(strongest.name)}</span> بيفرق في التحليل والكتابة الطويلة والمهام اللي محتاجة ترابط أكبر بين أجزاء الرد.` : "المستوى الأعلى بيفرق في التحليل والكتابة الطويلة."}</li>
+      <li><strong>قارن بنفس الطلب.</strong> لو النتيجة من المستوى الأرخص مش كفاية، ابعت نفس الرسائل على المستوى الأعلى وشوف الفرق بيستاهل التكلفة ولا لأ. صفحة <a href="/playground">التجربة</a> بتساعدك تعمل ده من غير كود.</li>
+      <li><strong>اخلط بينهم.</strong> مفيش مانع تستخدم المستوى الأرخص للمهام اليومية والأعلى لمهمة واحدة معينة في نفس المشروع.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>حاجات تفهمها صح</h2>
+    <ul class="steps">
+      <li>المستوى الأعلى مش معناه إنه صح في كل حاجة: الطلبات البسيطة زي التصنيف أو الرد القصير بتطلع من المستوى الأرخص بنفس الجودة تقريبًا وبتوفر رصيد.</li>
+      <li>التكلفة بتختلف حسب الموديل وعدد التوكنز الداخلة والخارجة. الأسعار بالجنيه المصري لكل مليون توكن، ومكتوبة فوق وفي صفحة <a href="/docs">التوثيق</a>.</li>
+      <li>الأسماء اللي بتكتبها ثابتة عندنا. لو إحنا غيّرنا المزوّد من ورا، الكود اللي عندك مش بيتغير. والأسماء القديمة من غير رقم لسه شغالة كاختصار.</li>
+      <li>الردود غير متدفقة: الرد بييجي كامل مرة واحدة، وده بيأثر على الإحساس بالسرعة في الردود الطويلة مش على الجودة.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>نصيحة عملية</h2>
+    <p>خلي الموديل الافتراضي في مشروعك هو المستوى الأرخص، وحدد المستوى الأعلى للمهام اللي بتحددها انت بنفسك (تحليل مستند، كتابة تقرير، مراجعة كود طويل). كده الاستهلاك يبقى متوقع.</p>
+  </div>
+
+  ${articleFooter("model-levels")}`;
+}
+
+function balanceArticle() {
+  return `
+  <p class="lead-sm">الرصيد والحدود هما الحاجة اللي بتحدد الطلبات بتعدي ولا لأ. المقال ده بيشرح امتى بيتخصم منك، وإيه اللي يحصل لما توصل الحد.</p>
+
+  <div class="card" style="margin-top:16px">
+    <h2>الرصيد بيتخصم إمتى</h2>
+    <p>كل طلب بيتبعت برصيد موجب بيكمّل، والتكلفة بتتحسب بعد ما الرد ييجي — على حسب عدد التوكنز الداخلة والخارجة فعليًا وسعر المستوى اللي استخدمته بالجنيه لكل مليون توكن. بعدها الرصيد بيتخصم.</p>
+    <p>لو تكلفة الطلب أكبر من الرصيد الباقي، الرصيد بيتصفّر، والطلب اللي بعده بيرجع <strong>402</strong> بكود <span class="mono">insufficient_balance</span>. يعني أقصى تجاوز ممكن هو تكلفة طلب واحد.</p>
+  </div>
+
+  <div class="card">
+    <h2>الحد اليومي</h2>
+    <p>الحد اليومي بيتحسب على اليوم بتوقيت القاهرة، وبيتصفّر مع أول يوم جديد. لما الاستهلاك يوصل الحد، الطلبات بترجع <strong>429</strong> بكود <span class="mono">daily_cap_reached</span> لحد بكرة.</p>
+    <p>لو الحد عندك <span class="mono">٠</span> يبقى مفيش حد يومي، والرصيد هو اللي بيوقف الطلبات.</p>
+    <p class="note">الحد بيتقاس بالتكلفة مش بعدد الطلبات: عشر طلبات قصيرة ممكن تكلّف أقل من طلب واحد طويل.</p>
+  </div>
+
+  <div class="card">
+    <h2>تشوف استهلاكك فين</h2>
+    <ul class="steps">
+      <li><a href="/dashboard">لوحتك</a>: الرصيد، استهلاك النهارده، وآخر الطلبات.</li>
+      <li><a href="/usage">صفحة الاستخدام</a>: الاستهلاك حسب الموديل وكل الطلبات بتوقيت القاهرة.</li>
+      <li><span class="mono">GET /v1/me</span> بالمفتاح بتاعك: بيرجع <span class="mono">balance_egp</span> و<span class="mono">spent_today_egp</span> و<span class="mono">daily_cap_egp</span> من غير ما تفتح الموقع.</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>تزويد الرصيد</h2>
+    <p>من صفحة <a href="/billing">الرصيد والشحن</a>: تختار باكدج وتضغط «اطلب شحن»، والطلب بيتسجل معلق من غير أي خصم. الإدارة بتراجع الطلب، وأول ما توافق المبلغ بيضاف لرصيدك.</p>
+    <p>عندك طلب معلق واحد في المرة، وتقدر تلغيه قبل ما الإدارة تقرر. لو محتاج مبلغ مش موجود في الباكدجات، كلّم الدعم على <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span>.</p>
+    <p class="small muted">مفيش دفع بالكارت على الموقع ومفيش خطط اشتراك — رصيد بس، والاستهلاك بيتخصم منه طلب بطلب.</p>
+  </div>
+
+  <div class="card">
+    <h2>الطلب اللي بيفشل بيتحاسب؟</h2>
+    <p>لأ. لو الطلب رجع خطأ من مزوّد الموديل (500 أو 502)، بيتسجل في الاستخدام بستاتس الخطأ وبتكلفة صفر، والرصيد ما بيتغيرش.</p>
+    <p class="small muted">الطلبات المرفوضة قبل ما توصل للمزوّد (401، 402، 429، 400، 503) مش بتتحاسب أصلًا.</p>
+  </div>
+
+  <div class="card">
+    <h2>تقلل الاستهلاك إزاي</h2>
+    <ul class="steps">
+      <li>قصّر السياق: ابعت الرسائل اللي محتاجها بس، مش المحادثة كلها كل مرة.</li>
+      <li>استخدم المستوى الأرخص للمهام البسيطة، وخلّي المستوى الأعلى للمهام اللي بتستاهل.</li>
+      <li>حدد طول الرد المطلوب في الرسالة نفسها بدل ما تكرر الطلب ويطلع أطول من اللازم.</li>
+    </ul>
+  </div>
+
+  ${articleFooter("balance-and-limits")}`;
+}
+
+export function helpArticlePage({ slug, user = null, models = [], baseUrl = "" }) {
+  const meta = articleBySlug(slug);
+  if (!meta) return null;
+  let content = "";
+  if (slug === "api-key") content = apiKeyArticle({ baseUrl, models });
+  else if (slug === "model-levels") content = modelLevelsArticle({ models });
+  else if (slug === "balance-and-limits") content = balanceArticle();
+  const body = `
+  ${HELP_STYLE}
+  <p class="small" style="margin-bottom:4px"><a href="/help">المساعدة</a> / ${escapeHtml(meta.title)}</p>
+  <h1>${escapeHtml(meta.title)}</h1>
+  ${content}`;
+  return shell({ title: meta.title, user, active: "help", body });
 }

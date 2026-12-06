@@ -1,5 +1,6 @@
 import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
+import { helpCss, helpBubble } from "./help.js";
 
 const CSS = `
 :root{
@@ -96,7 +97,7 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:8px;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--muted);font-size:12px}
 .feature .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-line);margin-bottom:10px;font-size:16px}
-.footer{border-top:1px solid var(--line);padding:16px 0;color:var(--muted);font-size:12.5px}
+.footer{border-top:1px solid var(--line);padding:16px 0 72px;color:var(--muted);font-size:12.5px}
 .footer .wrap{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .keybox code{flex:1 1 240px;background:#06080C;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-family:ui-monospace,monospace;font-size:12.5px;direction:ltr;text-align:left;overflow-x:auto;white-space:nowrap}
@@ -191,6 +192,7 @@ const ICONS = {
   admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v6c0 4.5-3.2 7.4-8 8-4.8-.6-8-3.5-8-8V7z"/></svg>',
   model: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7.5 4.3v8.4L12 20l-7.5-4.3V7.3z"/><path d="M12 12l7.5-4.2M12 12v8"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>',
+  help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.5 2.5c-.7.3-1 .9-1 1.7v.2"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></svg>',
   logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 12H4M8 8l-4 4 4 4M14 4h5v16h-5"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16.5 14.5h1.5"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M12 9v11M12 9c-2.2 0-4-1.3-4-3a2 2 0 0 1 4 0c0 1.7-1.8 3-4 3zM12 9c2.2 0 4-1.3 4-3a2 2 0 0 0-4 0c0 1.7 1.8 3 4 3z"/></svg>',
@@ -211,6 +213,7 @@ const NAV = [
   ["/usage", "الاستخدام", "usage", "usage"],
   ["/referrals", "الدعوات", "referrals", "gift"],
   ["/docs", "التوثيق", "docs", "docs"],
+  ["/support", "الدعم", "support", "help"],
   ["/account", "الحساب", "account", "account"],
 ];
 
@@ -246,7 +249,7 @@ function appShell({ title, user, active, body, items: navList = NAV, back = fals
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="#070B16">
-<style>${CSS}</style>
+<style>${CSS}${helpCss()}</style>
 </head>
 <body class="app-body">
 <aside class="sidebar" id="sidebar">
@@ -254,6 +257,7 @@ function appShell({ title, user, active, body, items: navList = NAV, back = fals
   <nav class="snav">${items}${adminLink}</nav>
   <div class="sidebar-foot">
     <span class="who">${escapeHtml(user.email)}</span>
+    <a href="/support" style="display:flex;align-items:center;gap:8px;color:var(--muted);margin-bottom:7px">${ICONS.help}<span>الدعم والمساعدة</span></a>
     <a href="/logout" style="display:flex;align-items:center;gap:8px;color:var(--muted)">${ICONS.logout}<span>خروج</span></a>
   </div>
 </aside>
@@ -265,6 +269,7 @@ function appShell({ title, user, active, body, items: navList = NAV, back = fals
   </header>
   <main><div class="wrap">${body}</div></main>
 </div>
+${helpBubble()}
 <script>${SCRIPT}</script>
 <script>
 (function(){
@@ -283,10 +288,13 @@ function pageShell({ title, user = null, active = "", body, showNav = true }) {
         ["/dashboard", "لوحتي", "dashboard"],
         ["/usage", "الاستخدام", "usage"],
         ["/docs", "التوثيق", "docs"],
+        ["/support", "الدعم", "support"],
         ...(user.role === "admin" ? [["/admin", "الأدمن", "admin"]] : []),
       ]
     : [
         ["/docs", "التوثيق", "docs"],
+        ["/help", "المساعدة", "help"],
+        ["/support", "الدعم", "support"],
         ["/login", "دخول", "login"],
       ];
   const nav = showNav
@@ -301,7 +309,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true }) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="#070B16">
-<style>${CSS}</style>
+<style>${CSS}${helpCss()}</style>
 </head>
 <body>
 <header class="topbar"><div class="wrap topbar-in">
@@ -310,6 +318,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true }) {
 </div></header>
 <main><div class="wrap">${body}</div></main>
 <footer class="footer"><div class="wrap"><span>${escapeHtml(BRAND)}</span><span>${escapeHtml(APP_NAME)} — المرحلة الأولى</span></div></footer>
+${helpBubble()}
 <script>${SCRIPT}</script>
 </body></html>`;
 }

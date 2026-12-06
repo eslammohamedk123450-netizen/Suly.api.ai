@@ -442,6 +442,21 @@ export async function handleWeb(request, env, url) {
     return html(pages.docsPage({ user, models: await listModels(env), baseUrl: baseUrl(url) }));
   }
 
+  // ---------- الدعم والمساعدة ----------
+  if (path === "/support" && method === "GET") {
+    const user = await currentUser(env, request);
+    return html(pages.supportPage({ user }));
+  }
+
+  if ((path === "/help" || path.startsWith("/help/")) && method === "GET") {
+    const user = await currentUser(env, request);
+    const slug = path === "/help" ? "" : path.slice("/help/".length).replace(/\/+$/, "");
+    if (!slug) return html(pages.helpIndexPage({ user }));
+    const article = pages.helpArticlePage({ slug, user, models: await listModels(env), baseUrl: baseUrl(url) });
+    if (!article) return html(pages.errorPage({ title: "الصفحة مش موجودة", message: "المقال ده مش موجود. شوف فهرس المساعدة.", user }), 404);
+    return html(article);
+  }
+
   // ---------- الأدمن ----------
   const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings"];
   const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)$/);
