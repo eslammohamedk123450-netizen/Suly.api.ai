@@ -70,16 +70,17 @@ export async function listModels(env, { includeDisabled = false } = {}) {
     rows = [];
   }
   if (!rows.length) rows = DEFAULT_MODELS.map((m, i) => ({ ...m, enabled: 1, sort_order: i }));
-  const seen = new Set();
-  const list = [];
+  const byName = new Map();
   for (const row of rows) {
     const m = normalize(row);
-    m.alias = MODEL_ALIASES[m.name] ? m.name : null;
-    if (MODEL_ALIASES[m.name]) m.name = MODEL_ALIASES[m.name];
-    if (seen.has(m.name)) continue;
-    seen.add(m.name);
-    list.push(m);
+    const wasAlias = Boolean(MODEL_ALIASES[m.name]);
+    m.alias = wasAlias ? m.name : null;
+    if (wasAlias) m.name = MODEL_ALIASES[m.name];
+    const prev = byName.get(m.name);
+    // الصف بالاسم المرقّم بيكسب دايمًا على صف الـ alias القديم
+    if (!prev || (prev.alias && !wasAlias)) byName.set(m.name, m);
   }
+  const list = Array.from(byName.values());
   return includeDisabled ? list : list.filter((m) => m.enabled);
 }
 
