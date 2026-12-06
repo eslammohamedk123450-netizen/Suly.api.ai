@@ -11,3 +11,9 @@ compatibility_date = "2026-12-01"
 [vars]
 APP_NAME = "Suly.Api.Ai"
 BRAND = "Suly Technology"
+
+# قاعدة بيانات محلية للاختبار (wrangler dev --local)
+[[d1_databases]]
+binding = "DB"
+database_name = "suly-api"
+database_id = "00000000-0000-0000-0000-000000000000"

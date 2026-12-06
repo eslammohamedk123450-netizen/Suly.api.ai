@@ -1,0 +1,23 @@
+{
+  "_comment": "نموذج للإعداد. القائمة الفعلية في src/config.js أو في متغير البيئة MODEL_MAP.",
+  "models": [
+    {
+      "name": "suly-1",
+      "label": "Suly 1",
+      "provider": "gemini",
+      "upstream": "gemini-2.5-flash",
+      "price_in": 300000,
+      "price_out": 2500000,
+      "description": "سريع ورخيص، مناسب للشات والمهام اليومية."
+    },
+    {
+      "name": "suly-1-pro",
+      "label": "Suly 1 Pro",
+      "provider": "gemini",
+      "upstream": "gemini-2.5-pro",
+      "price_in": 1250000,
+      "price_out": 10000000,
+      "description": "أقوى في التحليل والكتابة الطويلة."
+    }
+  ]
+}

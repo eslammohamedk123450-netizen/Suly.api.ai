@@ -1,0 +1,8 @@
+# للتشغيل المحلي فقط. انسخه إلى .dev.vars (مش بيتعملّه commit).
+SESSION_SECRET=put-a-long-random-string-here
+# للاختبار بدون مزوّد حقيقي:
+MOCK_UPSTREAM=1
+# مفاتيح المزوّدين (واحد منهم على الأقل):
+GEMINI_API_KEY=
+OPENAI_API_KEY=
+OPENAI_BASE_URL=
