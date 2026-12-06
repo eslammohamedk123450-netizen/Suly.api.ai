@@ -20,7 +20,8 @@ function unb64url(str) {
   return out;
 }
 
-const PBKDF2_ITER = 120000;
+// Workers caps PBKDF2 at 100000 iterations.
+const PBKDF2_ITER = 100000;
 
 export async function hashPassword(password) {
   const salt = crypto.getRandomValues(new Uint8Array(16));

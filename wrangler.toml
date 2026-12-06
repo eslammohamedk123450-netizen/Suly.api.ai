@@ -1,19 +1,17 @@
 name = "suly-api"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
-
-# يُملأ بعد إنشاء قاعدة البيانات على حساب Cloudflare:
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "suly-api"
-# database_id = "..."
+workers_dev = true
 
 [vars]
 APP_NAME = "Suly.Api.Ai"
 BRAND = "Suly Technology"
 
-# قاعدة بيانات محلية للاختبار (wrangler dev --local)
 [[d1_databases]]
 binding = "DB"
 database_name = "suly-api"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f41ef8a8-030c-4e46-a4d3-0bae256b332a"
+
+[[routes]]
+pattern = "api.suly.cloud"
+custom_domain = true

@@ -95,12 +95,12 @@ r = await req("/dashboard", { cookie: userCookie });
 ok("بعد التحديث المفتاح مخفي", !r.text.includes(apiKey) && r.text.includes("••••"));
 
 // 12) رصيد صفر → 402
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "مرحبا" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "مرحبا" }] } });
 ok("رصيد صفر يرجّع 402", r.status === 402, `status=${r.status} ${r.text.slice(0, 160)}`);
 ok("402 فيها كود insufficient_balance", r.text.includes("insufficient_balance"));
 
 // 13) مفتاح غلط → 401
-r = await req("/v1/chat/completions", { method: "POST", bearer: "sk-suly-wrongwrongwrongwrong", body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: "sk-suly-wrongwrongwrongwrong", body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 ok("مفتاح غلط 401", r.status === 401);
 
 // 14) موديل غلط → 404
@@ -117,12 +117,12 @@ ok("إضافة رصيد 303", r.status === 303, r.text.slice(0, 120));
 
 // 16) طلب ناجح
 const before = await req("/v1/me", { bearer: apiKey });
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "اكتب جملة ترحيب" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "اكتب جملة ترحيب" }] } });
 ok("طلب ناجح 200", r.status === 200, `status=${r.status} ${r.text.slice(0, 200)}`);
 let data = {};
 try { data = JSON.parse(r.text); } catch {}
 ok("الرد بشكل OpenAI", data.object === "chat.completion" && Array.isArray(data.choices));
-ok("اسم الموديل عندنا في الرد", data.model === "suly-1");
+ok("اسم الموديل عندنا في الرد", data.model === "suly-onyx");
 ok("usage موجود", data.usage && data.usage.prompt_tokens > 0);
 ok("التكلفة اتخصمت", data.usage.balance_remaining_usd < 5);
 const after = await req("/v1/me", { bearer: apiKey });
@@ -132,18 +132,18 @@ ok("الرصيد قل في /v1/me", JSON.parse(after.text).balance_usd < JSON.pa
 r = await req("/v1/models", { bearer: apiKey });
 ok("GET /v1/models 200", r.status === 200);
 const modelsList = JSON.parse(r.text).data.map((m) => m.id);
-ok("أسماء الموديلات بتاعتنا", modelsList.includes("suly-1") && modelsList.includes("suly-1-pro"), modelsList.join(","));
+ok("أسماء الموديلات بتاعتنا", modelsList.includes("suly-onyx") && modelsList.includes("suly-apex"), modelsList.join(","));
 ok("مفيش أسماء المزوّد", !modelsList.some((n) => /gemini|gpt|claude/i.test(n)));
 
 // 18) صفحة الاستخدام فيها الطلب
 r = await req("/usage", { cookie: userCookie });
 ok("GET /usage 200", r.status === 200);
-ok("/usage فيها الطلب", r.text.includes("suly-1") && r.text.includes("$"));
+ok("/usage فيها الطلب", r.text.includes("suly-onyx") && r.text.includes("$"));
 
 // 19) الحد اليومي
 r = await req(`/admin/users/${userId}/cap`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({ cap: "0.000001" }) });
 ok("تحديد حد يومي 303", r.status === 303);
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 ok("تجاوز الحد اليومي 429", r.status === 429, `status=${r.status} ${r.text.slice(0, 160)}`);
 
 // 20) إلغاء الحد + رصيد صغير جدًا → يقف عند الصفر
@@ -152,16 +152,16 @@ const meNow = JSON.parse((await req("/v1/me", { bearer: apiKey })).text);
 const drain = -(meNow.balance_usd - 0.000001);
 r = await req(`/admin/users/${userId}/balance`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({ amount: drain.toFixed(6) }) });
 ok("خصم رصيد 303", r.status === 303);
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 const bal = r.status === 200 ? JSON.parse(r.text).usage.balance_remaining_usd : null;
 ok("طلب أخير بيستنزف الرصيد", r.status === 200 && bal === 0, `status=${r.status} bal=${bal}`);
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 ok("بعد الصفر الطلب بيترفض 402", r.status === 402);
 
 // 21) إيقاف المستخدم
 r = await req(`/admin/users/${userId}/status`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({ status: "disabled" }) });
 ok("إيقاف المستخدم 303", r.status === 303);
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 ok("مستخدم موقوف 403", r.status === 403, `status=${r.status}`);
 r = await req("/login", { method: "POST", body: new URLSearchParams({ email: userEmail, password }) });
 ok("تسجيل دخول الموقوف مرفوض", r.status === 403);
@@ -176,14 +176,14 @@ for (const p of ["/dashboard", "/usage", "/admin"]) {
 }
 
 // 24) stream مرفوض بوضوح
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }], stream: true } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }], stream: true } });
 ok("stream مرفوض 400 بوضوح", r.status === 400 && r.text.includes("stream_not_supported"));
 
 // 24b) المفتاح القديم بيقف بعد التوليد الجديد
 r = await req("/dashboard/key", { method: "POST", cookie: userCookie });
 const newKey = (r.text.match(/sk-suly-[A-Za-z0-9]{20,}/) || [])[0];
 ok("مفتاح جديد اتولد", !!newKey && newKey !== apiKey);
-r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-1", messages: [{ role: "user", content: "hi" }] } });
+r = await req("/v1/chat/completions", { method: "POST", bearer: apiKey, body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
 ok("المفتاح القديم بقى 401", r.status === 401, `status=${r.status}`);
 r = await req("/v1/models", { bearer: newKey });
 ok("المفتاح الجديد شغال", r.status === 200);
