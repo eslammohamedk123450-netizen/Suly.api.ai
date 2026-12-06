@@ -108,7 +108,35 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .inline-form button{padding:5px 9px;font-size:12.5px;border-radius:8px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;font-family:inherit}
 .inline-form button:hover{background:rgba(255,255,255,.1)}
 .actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+
+.app-body{display:block}
+.sidebar{position:fixed;top:0;right:0;bottom:0;width:248px;background:rgba(9,14,26,.94);border-left:1px solid var(--line);padding:16px 12px;display:flex;flex-direction:column;z-index:40;backdrop-filter:blur(12px)}
+.sidebar .brand{padding:8px 10px 16px}
+.snav{display:flex;flex-direction:column;gap:2px}
+.snav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--muted);font-size:14.5px;line-height:1.2}
+.snav a:hover{background:rgba(255,255,255,.05);color:var(--text);text-decoration:none}
+.snav a.on{background:rgba(124,92,255,.16);color:#CFC6FF;font-weight:700}
+.snav a svg{width:17px;height:17px;flex:0 0 17px;opacity:.9}
+.sidebar-foot svg{width:16px;height:16px;flex:0 0 16px;opacity:.8}
+.sidebar-foot a{font-size:13px}
+.snav .sep{height:1px;background:var(--line);margin:10px 6px}
+.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:12px 6px 2px;font-size:13px;color:var(--muted)}
+.sidebar-foot .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right;margin-bottom:8px}
+.app-main{margin-right:248px;min-height:100vh;display:flex;flex-direction:column}
+.app-main main{padding:30px 0 64px;flex:1 0 auto;width:100%}
+.mobilebar{display:none}
+@media(max-width:900px){
+  .sidebar{transform:translateX(100%);transition:transform .18s ease;box-shadow:-24px 0 48px rgba(0,0,0,.45)}
+  .sidebar.open{transform:none}
+  .app-main{margin-right:0}
+  .mobilebar{display:flex;align-items:center;gap:12px;height:56px;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(7,11,22,.92);backdrop-filter:blur(12px);z-index:20}
+  .mobilebar button{background:rgba(255,255,255,.05);border:1px solid var(--line2);color:var(--text);border-radius:10px;padding:5px 11px;font-size:17px;cursor:pointer;line-height:1}
+  .mobilebar .t{font-weight:700}
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35;display:none}
+  .scrim.on{display:block}
+}
 `;
+
 
 const SCRIPT = `
 document.addEventListener('click', function (e) {
@@ -121,7 +149,77 @@ document.addEventListener('click', function (e) {
 });
 `;
 
+const ICONS = {
+  dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+  keys: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v4M20 12v3"/></svg>',
+  usage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  docs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/></svg>',
+  account: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
+  admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l8 4v6c0 4.5-3.2 7.4-8 8-4.8-.6-8-3.5-8-8V7z"/></svg>',
+  logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 12H4M8 8l-4 4 4 4M14 4h5v16h-5"/></svg>',
+};
+
 export function shell({ title, user = null, active = "", body, showNav = true }) {
+  if (user && showNav) return appShell({ title, user, active, body });
+  return pageShell({ title, user: null, active, body, showNav });
+}
+
+const NAV = [
+  ["/dashboard", "لوحتي", "dashboard", "dashboard"],
+  ["/keys", "المفاتيح", "keys", "keys"],
+  ["/usage", "الاستخدام", "usage", "usage"],
+  ["/docs", "التوثيق", "docs", "docs"],
+  ["/account", "الحساب", "account", "account"],
+];
+
+function appShell({ title, user, active, body }) {
+  const items = NAV.map(
+    ([href, label, key, icon]) =>
+      `<a href="${href}" class="${active === key ? "on" : ""}">${ICONS[icon]}<span>${label}</span></a>`
+  ).join("");
+  const adminLink =
+    user.role === "admin"
+      ? `<div class="sep"></div><a href="/admin" class="${active === "admin" ? "on" : ""}">${ICONS.admin}<span>لوحة التحكم</span></a>`
+      : "";
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
+<meta name="theme-color" content="#070B16">
+<style>${CSS}</style>
+</head>
+<body class="app-body">
+<aside class="sidebar" id="sidebar">
+  <a class="brand" href="/dashboard"><span class="mark">S</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
+  <nav class="snav">${items}${adminLink}</nav>
+  <div class="sidebar-foot">
+    <span class="who">${escapeHtml(user.email)}</span>
+    <a href="/logout" style="display:flex;align-items:center;gap:8px;color:var(--muted)">${ICONS.logout}<span>خروج</span></a>
+  </div>
+</aside>
+<div class="scrim" id="scrim"></div>
+<div class="app-main">
+  <header class="mobilebar">
+    <button id="sideToggle" aria-label="القائمة">☰</button>
+    <span class="t">${escapeHtml(APP_NAME)}</span>
+  </header>
+  <main><div class="wrap">${body}</div></main>
+</div>
+<script>${SCRIPT}</script>
+<script>
+(function(){
+  var sb=document.getElementById("sidebar"),sc=document.getElementById("scrim"),tg=document.getElementById("sideToggle");
+  function close(){sb.classList.remove("open");sc.classList.remove("on");}
+  if(tg)tg.addEventListener("click",function(){sb.classList.toggle("open");sc.classList.toggle("on");});
+  if(sc)sc.addEventListener("click",close);
+})();
+</script>
+</body></html>`;
+}
+
+function pageShell({ title, user = null, active = "", body, showNav = true }) {
   const navItems = user
     ? [
         ["/dashboard", "لوحتي", "dashboard"],
@@ -132,7 +230,6 @@ export function shell({ title, user = null, active = "", body, showNav = true })
     : [
         ["/docs", "التوثيق", "docs"],
         ["/login", "دخول", "login"],
-        ["/signup", "إنشاء حساب", "signup"],
       ];
   const nav = showNav
     ? `<nav class="nav">${navItems

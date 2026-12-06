@@ -38,69 +38,6 @@ export function landing({ models }) {
   return shell({ title: "الرئيسية", body });
 }
 
-export function signupPage({ error = "", values = {}, google = false, open = false } = {}) {
-  const googleBtn = google
-    ? `<div class="card" style="margin-bottom:14px">
-        <a class="btn btn-primary" id="gbtn" href="/auth/google/start?mode=signup" style="width:100%;text-align:center">إنشاء حساب بجوجل</a>
-        <p class="small muted" style="margin-top:8px">${open ? "من غير كلمة مرور ومن غير كود دعوة." : "من غير كلمة مرور — هتحتاج كود الدعوة اللي في الفورم تحت."}</p>
-      </div>
-      <script>
-        (function () {
-          var b = document.getElementById("gbtn");
-          if (!b) return;
-          b.addEventListener("click", function (e) {
-            var f = document.querySelector('input[name="invite"]');
-            var code = f && f.value ? f.value.trim() : "";
-            if (code) b.href = "/auth/google/start?mode=signup&code=" + encodeURIComponent(code);
-          });
-        })();
-      </script>`
-    : "";
-  const body = `
-  <div style="max-width:520px;margin:20px auto">
-    <h1>إنشاء حساب</h1>
-    <p class="muted">${open ? "التسجيل مفتوح دلوقتي — اعمل حسابك على طول." : `التسجيل بكود دعوة. لو مفيش معاك كود، اطلبه من أي حد عنده حساب على ${escapeHtml(BRAND)}.`}</p>
-    ${error ? `<div class="flash err">${escapeHtml(error)}</div>` : ""}
-    ${googleBtn}
-    <div class="card">
-      <form method="post" action="/signup">
-        <label for="name">الاسم</label>
-        <input id="name" name="name" value="${escapeHtml(values.name || "")}" placeholder="اسمك" autocomplete="name">
-        <label for="email">البريد الإلكتروني</label>
-        <input id="email" name="email" type="email" value="${escapeHtml(values.email || "")}" placeholder="you@example.com" autocomplete="email" required>
-        <label for="password">كلمة المرور</label>
-        <input id="password" name="password" type="password" placeholder="٨ أحرف على الأقل" autocomplete="new-password" required>
-        <label for="invite">كود الدعوة${open ? " (مش مطلوب)" : ""}</label>
-        <input id="invite" name="invite" value="${escapeHtml(values.invite || "")}" placeholder="مثال: ABCD2345" dir="ltr" style="text-align:left"${open ? "" : " required"}>
-        <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">إنشاء الحساب</button></div>
-      </form>
-    </div>
-    <p class="small muted center" style="margin-top:14px">عندك حساب؟ <a href="/login">دخول</a></p>
-  </div>`;
-  return shell({ title: "إنشاء حساب", body, active: "signup" });
-}
-
-export function loginPage({ error = "", email = "", google = false } = {}) {
-  const body = `
-  <div style="max-width:460px;margin:20px auto">
-    <h1>دخول</h1>
-    <p class="muted">ادخل ببريدك وكلمة المرور.</p>
-    ${error ? `<div class="flash err">${escapeHtml(error)}</div>` : ""}
-    <div class="card">
-      <form method="post" action="/login">
-        <label for="email">البريد الإلكتروني</label>
-        <input id="email" name="email" type="email" value="${escapeHtml(email)}" autocomplete="email" required>
-        <label for="password">كلمة المرور</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-        <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">دخول</button></div>
-      </form>
-    </div>
-    ${google ? `<div style="margin-top:14px"><a class="btn" href="/auth/google/start" style="width:100%;display:block;text-align:center">الدخول بحساب جوجل</a></div>` : ""}
-    <p class="small muted center" style="margin-top:14px">مفيش حساب؟ <a href="/signup">إنشاء حساب بكود دعوة</a></p>
-  </div>`;
-  return shell({ title: "دخول", body, active: "login" });
-}
-
 export function setupPage({ error = "" } = {}) {
   const body = `
   <div style="max-width:520px;margin:20px auto">
@@ -177,27 +114,14 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
     <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsdAuto(totals.spend)}</div><div class="hint">من أول يوم</div></div>
   </div>
 
+  ${newKey ? `<div class="card" style="margin-bottom:18px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
+    <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
+    <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي.</p></div>` : ""}
   <div class="card" style="margin-top:18px">
-    <div class="sec-title"><h2>مفاتيح الـ API</h2><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span></div>
-    ${newKey ? `<div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
-      <p class="small muted" style="margin-top:8px">المفتاح ده ظاهر مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</p>` : ""}
-    <form method="post" action="/dashboard/keys" style="display:flex;gap:8px;margin:14px 0;flex-wrap:wrap">
-      <input name="label" maxlength="40" placeholder="اسم المفتاح — مثلاً production أو test أو لابتوبي" style="flex:1;min-width:220px" />
-      <button class="btn btn-primary btn-sm" type="submit">إنشاء مفتاح جديد</button>
-    </form>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>الاسم</th><th>المفتاح</th><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr></thead>
-      <tbody>${keyRows}</tbody>
-    </table></div>
-    <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. كل مفتاح مستقل: إيقاف واحد مش بيأثر على الباقي، والمفتاح الكامل بيظهر وقت الإنشاء بس.</p>
+    <div class="sec-title" style="margin:0"><h2 style="font-size:17px">مفاتيح الـ API</h2><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span><a class="btn btn-sm" href="/keys">إدارة المفاتيح</a></div>
   </div>
 
-  <div class="card">
-    <div class="sec-title"><h2>كود الدعوة بتاعك</h2><span class="muted small">شاركه وخلّي غيرك يعمل حساب</span></div>
-    ${invite ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(invite.code)}">نسخ</button></div>
-      ${inviteLink ? `<div class="keybox" style="margin-top:8px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(inviteLink)}">نسخ الرابط</button></div>` : ""}
-      <p class="small muted" style="margin-top:8px">اللي بيسجّل بكودك بيتحسب هنا: <strong>${invite.used_count || 0}</strong>.</p>` : `<p class="small muted">الكود بيظهر بعد أول تحميل للصفحة.</p>`}
-  </div>
+  ${user.role === "admin" ? `<div class="card"><div class="sec-title"><h2>لوحة التحكم</h2><a class="btn btn-sm btn-primary" href="/admin">افتح لوحة التحكم</a></div><p class="small muted">الأرصدة والمستخدمين وأكواد الدعوة.</p></div>` : ""}
 
   <div class="card">
     <div class="sec-title"><h2>آخر ٢٠ طلب</h2><a class="small" href="/usage">كل الاستخدام</a></div>
@@ -462,4 +386,73 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
 export function errorPage({ title, message, user = null }) {
   const body = `<div class="card center" style="max-width:560px;margin:40px auto"><h1>${escapeHtml(title)}</h1><p class="muted">${escapeHtml(message)}</p><a class="btn btn-primary" href="/">الرئيسية</a></div>`;
   return shell({ title, user, body });
+}
+
+export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
+  const activeKeys = keys.filter((k) => k.status === "active");
+  const rows = keys.length
+    ? keys
+        .map((k) => {
+          const active = k.status === "active";
+          const last = k.last_used_at ? k.last_used_at.replace("T", " ").slice(0, 16) : "لسه مستخدمش";
+          return `<tr>
+            <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
+            <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
+            <td class="small">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
+            <td class="small">${escapeHtml(last)}</td>
+            <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
+            <td>${active
+              ? `<form method="post" action="/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟ الطلبات اللي بتستخدمه هتترفض على طول.')">
+                   <input type="hidden" name="id" value="${escapeHtml(k.id)}" />
+                   <button class="btn btn-sm" type="submit">إيقاف</button>
+                 </form>`
+              : '<span class="muted small">—</span>'}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="6" class="muted center">مفيش مفاتيح لسه.</td></tr>`;
+
+  const body = `
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">المفاتيح</h1><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span></div>
+  ${newKey ? `<div class="card" style="margin-bottom:18px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
+    <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
+    <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي. لو ضاع، اعمل واحد جديد.</p></div>` : ""}
+  <div class="card">
+    <form method="post" action="/keys/create" style="display:flex;gap:8px;flex-wrap:wrap">
+      <input name="label" maxlength="40" placeholder="اسم المفتاح — production أو test أو لابتوبي" style="flex:1;min-width:220px" />
+      <button class="btn btn-primary btn-sm" type="submit">إنشاء مفتاح جديد</button>
+    </form>
+    <div style="overflow-x:auto;margin-top:14px"><table>
+      <thead><tr><th>الاسم</th><th>المفتاح</th><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+    <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. كل مفتاح مستقل، والمفتاح الكامل بيظهر وقت الإنشاء بس.</p>
+  </div>`;
+  return shell({ title: "المفاتيح", user, active: "keys", body });
+}
+
+export function accountPage({ user, invite = null, inviteLink = "", flash = "" }) {
+  const body = `
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">الحساب</h1></div>
+  <div class="card">
+    <div class="sec-title"><h2>بياناتك</h2></div>
+    <table>
+      <tr><td class="muted small" style="width:150px">الاسم</td><td>${escapeHtml(user.name || "—")}</td></tr>
+      <tr><td class="muted small" style="width:150px">البريد</td><td class="mono small">${escapeHtml(user.email)}</td></tr>
+      <tr><td class="muted small" style="width:150px">الرصيد</td><td class="num">$${fmtUsdAuto(user.balance_micros)}</td></tr>
+      <tr><td class="muted small" style="width:150px">الحد اليومي</td><td class="num">${user.daily_cap_micros > 0 ? "$" + fmtUsdAuto(user.daily_cap_micros) : "—"}</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <div class="sec-title"><h2>كود الدعوة بتاعك</h2><span class="muted small">شاركه وخلّي غيرك يعمل حساب</span></div>
+    ${invite ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(invite.code)}">نسخ</button></div>
+      ${inviteLink ? `<div class="keybox" style="margin-top:8px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(inviteLink)}">نسخ الرابط</button></div>` : ""}
+      <p class="small muted" style="margin-top:8px">اللي بيسجّل بكودك: <strong>${invite.used_count || 0}</strong>.</p>` : ""}
+  </div>
+  <div class="card">
+    <div class="sec-title"><h2>الخروج</h2><a class="btn btn-sm" href="/logout">خروج من الحساب</a></div>
+  </div>`;
+  return shell({ title: "الحساب", user, active: "account", body });
 }

@@ -1,37 +1,11 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
-import {
-  hashPassword,
-  verifyPassword,
-  signSession,
-  verifySession,
-  generateApiKey,
-  sha256Hex,
-  randomCode,
-} from "../lib/auth.js";
-import { html, redirect, parseCookies, setCookie, clearCookie, readForm, escapeHtml } from "../lib/http.js";
+import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
+import { html, redirect, readForm, escapeHtml } from "../lib/http.js";
+import { currentUser, requireUser, handleAuth, sessionCookie } from "../auth/index.js";
 import { cairoDay, dollarsToMicros, fmtUsd } from "../lib/money.js";
 import { models, APP_NAME } from "../config.js";
 import * as pages from "../ui/pages.js";
-import { signupOpen, setSignupOpen, ensureUserInvite, consumeInvite } from "../lib/invites.js";
-
-const COOKIE = "suly_session";
-
-function secret(env) {
-  return env.SESSION_SECRET || "dev-only-insecure-secret";
-}
-
-export async function currentUser(env, request) {
-  const cookies = parseCookies(request);
-  const uid = await verifySession(secret(env), cookies[COOKIE]);
-  if (!uid) return null;
-  return await one(env, "SELECT * FROM users WHERE id = ?", [uid]);
-}
-
-async function requireUser(env, request) {
-  const user = await currentUser(env, request);
-  if (!user) return { user: null, response: redirect("/login?err=" + encodeURIComponent("لازم تسجل دخول الأول")) };
-  return { user, response: null };
-}
+import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 
 async function requireAdmin(env, request) {
   const { user, response } = await requireUser(env, request);
@@ -99,10 +73,24 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
   );
 }
 
+async function renderKeys(env, request, url, { newKey = null, flash = "" } = {}) {
+  const { user } = await requireUser(env, request);
+  const keys = await all(
+    env,
+    "SELECT * FROM api_keys WHERE user_id = ? ORDER BY (status = 'active') DESC, created_at DESC",
+    [user.id]
+  );
+  return html(pages.keysPage({ user, keys, newKey, flash }));
+}
+
 export async function handleWeb(request, env, url) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
   const day = cairoDay();
+
+  // ---------- الدخول والتسجيل (موديول الـ auth) ----------
+  const authResponse = await handleAuth(request, env, url);
+  if (authResponse) return authResponse;
 
   // ---------- الصفحة الرئيسية ----------
   if (path === "/" && method === "GET") {
@@ -131,63 +119,56 @@ export async function handleWeb(request, env, url) {
        VALUES (?, ?, ?, ?, 'admin', 'active', 0, 0, ?, ?)`,
       [id, email, name, await hashPassword(password), now, now]
     );
-    const cookie = setCookie(COOKIE, await signSession(secret(env), id));
+    const cookie = await sessionCookie(env, id);
     return redirect("/admin?ok=" + encodeURIComponent("تم إنشاء حساب الإدارة. اعمل كود دعوة عشان تسجّل مستخدمين."), { "set-cookie": cookie });
   }
 
-  // ---------- التسجيل ----------
-  if (path === "/signup") {
-    const openSignup = await signupOpen(env);
-    const googleReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
-    if (method === "GET") {
-      return html(pages.signupPage({ values: { invite: (url.searchParams.get("code") || "").trim().toUpperCase() }, google: googleReady, open: openSignup }));
-    }
+  // ---------- المفاتيح ----------
+  if (path === "/keys" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
+    return await renderKeys(env, request, url, { flash });
+  }
+
+  if ((path === "/keys/create" || path === "/dashboard/keys" || path === "/dashboard/key") && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
     const form = await readForm(request);
-    const email = String(form.get("email") || "").trim().toLowerCase();
-    const password = String(form.get("password") || "");
-    const name = String(form.get("name") || "").trim();
-    const invite = String(form.get("invite") || "").trim().toUpperCase();
-    const values = { email, name, invite };
-    const fail = (msg) => html(pages.signupPage({ error: msg, values, google: googleReady, open: openSignup }), 400);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("بريد إلكتروني غير صالح.");
-    if (password.length < 8) return fail("كلمة المرور لازم ٨ أحرف على الأقل.");
-    const exists = await one(env, "SELECT id FROM users WHERE email = ?", [email]);
-    if (exists) return fail("البريد ده مسجّل بالفعل.");
-    if (!openSignup) {
-      const check = await consumeInvite(env, invite);
-      if (!check.ok) return fail(check.error);
-    }
-    const id = newId("usr_");
-    const now = nowIso();
+    const label = String(form.get("label") || "").trim().slice(0, 40);
+    const { plain, prefix } = generateApiKey();
     await run(
       env,
-      `INSERT INTO users (id, email, name, password_hash, role, status, balance_micros, daily_cap_micros, invite_code, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'user', 'active', 0, 0, ?, ?, ?)`,
-      [id, email, name, await hashPassword(password), openSignup ? null : invite, now, now]
+      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, label, status, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      [newId("key_"), user.id, await sha256Hex(plain), prefix, label || "مفتاح", nowIso()]
     );
-    const created = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
-    await ensureUserInvite(env, created);
-    const cookie = setCookie(COOKIE, await signSession(secret(env), id));
-    return redirect("/dashboard?ok=" + encodeURIComponent("تم إنشاء حسابك. اعمل مفتاح الـ API عشان تبدأ."), { "set-cookie": cookie });
+    return await renderKeys(env, request, url, { newKey: plain });
   }
 
-  // ---------- الدخول ----------
-  if (path === "/login") {
-    if (method === "GET") return html(pages.loginPage({ google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }));
+  if ((path === "/keys/revoke" || path === "/dashboard/keys/revoke") && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
     const form = await readForm(request);
-    const email = String(form.get("email") || "").trim().toLowerCase();
-    const password = String(form.get("password") || "");
-    const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
-    if (!user || !(await verifyPassword(password, user.password_hash))) {
-      return html(pages.loginPage({ error: "البريد أو كلمة المرور غلط.", email }), 401);
-    }
-    if (user.status !== "active") return html(pages.loginPage({ error: "الحساب موقوف. كلم الإدارة.", email }), 403);
-    const cookie = setCookie(COOKIE, await signSession(secret(env), user.id));
-    return redirect(user.role === "admin" ? "/admin" : "/dashboard", { "set-cookie": cookie });
+    const id = String(form.get("id") || "");
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) return redirect("/keys?ok=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
+    await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
+    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
   }
 
-  if (path === "/logout") {
-    return redirect("/", { "set-cookie": clearCookie(COOKIE) });
+  // ---------- الحساب ----------
+  if (path === "/account" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const invite = await ensureUserInvite(env, user);
+    return html(
+      pages.accountPage({
+        user,
+        invite,
+        inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
+        flash: url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "",
+      })
+    );
   }
 
   // ---------- لوحة المستخدم ----------
@@ -197,36 +178,6 @@ export async function handleWeb(request, env, url) {
     if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }), 403);
     const flash = url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "";
     return await renderDashboard(env, request, url, { flash });
-  }
-
-  // إنشاء مفتاح جديد (بيتضاف جنب المفاتيح التانية، مش بيوقفها)
-  if ((path === "/dashboard/key" || path === "/dashboard/keys") && method === "POST") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return response;
-    const form = await readForm(request);
-    const label = String(form.get("label") || "").trim().slice(0, 40);
-    const { plain, prefix } = generateApiKey();
-    const hash = await sha256Hex(plain);
-    await run(
-      env,
-      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, label, status, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
-      [newId("key_"), user.id, hash, prefix, label || "مفتاح", nowIso()]
-    );
-    return await renderDashboard(env, request, url, { newKey: plain });
-  }
-
-  // إيقاف مفتاح واحد بس (الباقي بيفضل شغال)
-  if (path === "/dashboard/keys/revoke" && method === "POST") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return response;
-    const form = await readForm(request);
-    const id = String(form.get("id") || "");
-    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
-    if (!target) {
-      return await renderDashboard(env, request, url, { flash: `<div class="flash bad">المفتاح مش موجود على حسابك.</div>` });
-    }
-    await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
-    return redirect("/dashboard?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
   }
 
   if (path === "/usage") {
