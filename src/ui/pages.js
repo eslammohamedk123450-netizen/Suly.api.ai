@@ -338,12 +338,8 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   <div class="card">
     <h2>الأخطاء</h2>
-    <table><thead><tr><th class="num">الكود</th><th>المعنى</th><th>الحل</th></tr></thead><tbody>
-      <tr><td class="num">401</td><td>مفتاح غلط أو متوقف</td><td>تأكد من المفتاح، أو ولّد واحد جديد من لوحتك.</td></tr>
-      <tr><td class="num">402</td><td>الرصيد خلص</td><td>اطلب من الإدارة تضيف رصيد.</td></tr>
-      <tr><td class="num">429</td><td>وصلت للحد اليومي</td><td>استنى لبكرة أو اطلب رفع الحد.</td></tr>
-      <tr><td class="num">400</td><td>طلب غير صالح</td><td>راجع اسم الموديل وصيغة الرسائل.</td></tr>
-      <tr><td class="num">502</td><td>مشكلة عند مزوّد الموديل</td><td>جرّب تاني بعد لحظة.</td></tr>
+    <table><thead><tr><th class="num">الكود</th><th>الكود الداخلي</th><th>المعنى</th><th>الحل</th></tr></thead><tbody>
+      ${ERRORS.map((e) => `<tr><td class="num">${escapeHtml(e.status)}</td><td class="mono small">${escapeHtml(e.code)}</td><td>${escapeHtml(e.meaning)}</td><td>${escapeHtml(e.fix)}</td></tr>`).join("")}
     </tbody></table>
     <p class="small muted" style="margin-top:10px">الأخطاء بترجع بنفس شكل OpenAI: <span class="mono">{"error": {"message": "...", "type": "...", "code": "..."}}</span></p>
   </div>
