@@ -75,11 +75,15 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
   const day = cairoDay();
   const { totals, todaySpend } = await userStats(env, user.id, day);
   const recent = await recentRequests(env, user.id, 20);
-  const keyRow = await one(env, "SELECT * FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1", [user.id]);
+  const keys = await all(
+    env,
+    "SELECT * FROM api_keys WHERE user_id = ? ORDER BY (status = 'active') DESC, created_at DESC",
+    [user.id]
+  );
   return html(
     pages.dashboardPage({
       user,
-      keyRow,
+      keys,
       todaySpend,
       totals,
       recent,
@@ -159,7 +163,7 @@ export async function handleWeb(request, env, url) {
 
   // ---------- الدخول ----------
   if (path === "/login") {
-    if (method === "GET") return html(pages.loginPage({}));
+    if (method === "GET") return html(pages.loginPage({ google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }));
     const form = await readForm(request);
     const email = String(form.get("email") || "").trim().toLowerCase();
     const password = String(form.get("password") || "");
@@ -185,18 +189,34 @@ export async function handleWeb(request, env, url) {
     return await renderDashboard(env, request, url, { flash });
   }
 
-  if (path === "/dashboard/key" && method === "POST") {
+  // إنشاء مفتاح جديد (بيتضاف جنب المفاتيح التانية، مش بيوقفها)
+  if ((path === "/dashboard/key" || path === "/dashboard/keys") && method === "POST") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
+    const form = await readForm(request);
+    const label = String(form.get("label") || "").trim().slice(0, 40);
     const { plain, prefix } = generateApiKey();
     const hash = await sha256Hex(plain);
-    await run(env, "UPDATE api_keys SET status = 'disabled' WHERE user_id = ? AND status = 'active'", [user.id]);
     await run(
       env,
-      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)`,
-      [newId("key_"), user.id, hash, prefix, nowIso()]
+      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, label, status, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
+      [newId("key_"), user.id, hash, prefix, label || "مفتاح", nowIso()]
     );
     return await renderDashboard(env, request, url, { newKey: plain });
+  }
+
+  // إيقاف مفتاح واحد بس (الباقي بيفضل شغال)
+  if (path === "/dashboard/keys/revoke" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) {
+      return await renderDashboard(env, request, url, { flash: `<div class="flash bad">المفتاح مش موجود على حسابك.</div>` });
+    }
+    await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
+    return redirect("/dashboard?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
   }
 
   if (path === "/usage") {

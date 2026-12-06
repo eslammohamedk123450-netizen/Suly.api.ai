@@ -1,5 +1,6 @@
 import { handleWeb } from "./routes/web.js";
 import { handleApi } from "./routes/api.js";
+import { handleGoogle } from "./routes/google.js";
 import { json } from "./lib/http.js";
 import { APP_NAME, BRAND } from "./config.js";
 
@@ -8,6 +9,8 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname.startsWith("/v1/")) return await handleApi(request, env, url);
+      const google = await handleGoogle(request, env, url);
+      if (google) return google;
       if (url.pathname === "/healthz") return json({ ok: true, app: APP_NAME, brand: BRAND });
       return await handleWeb(request, env, url);
     } catch (err) {

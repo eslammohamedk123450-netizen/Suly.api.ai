@@ -34,6 +34,15 @@ export function dollarsToMicros(input) {
   return Math.round(n * 1e6);
 }
 
+/** تنسيق تلقائي: يبيّن تكاليف الكسور الصغيرة بدقة كافية (الطلب الواحد بيكلّف أجزاء من السنت) */
+export function fmtUsdAuto(micros) {
+  const n = (Number(micros) || 0) / 1e6;
+  if (n === 0) return "0.00";
+  const a = Math.abs(n);
+  if (a >= 1) return n.toFixed(2);
+  return n.toFixed(6);
+}
+
 export function fmtTokens(n) {
   const v = Number(n) || 0;
   if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";

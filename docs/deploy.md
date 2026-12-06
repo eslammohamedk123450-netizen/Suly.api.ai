@@ -67,7 +67,7 @@ npx wrangler deploy
 curl https://<الرابط>/v1/chat/completions \
   -H "Authorization: Bearer sk-suly-..." \
   -H "Content-Type: application/json" \
-  -d '{"model":"suly-1","messages":[{"role":"user","content":"مرحبا"}]}'
+  -d '{"model":"suly-onyx","messages":[{"role":"user","content":"مرحبا"}]}'
 ```
 
 ## ٦. الدومين (اختياري)

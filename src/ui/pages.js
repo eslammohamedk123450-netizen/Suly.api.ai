@@ -1,6 +1,6 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtUsd, fmtTokens } from "../lib/money.js";
+import { fmtUsd, fmtUsdAuto, fmtTokens } from "../lib/money.js";
 import { APP_NAME, BRAND } from "../config.js";
 
 const ICONS = {
@@ -67,7 +67,7 @@ export function signupPage({ error = "", values = {} } = {}) {
   return shell({ title: "إنشاء حساب", body, active: "signup" });
 }
 
-export function loginPage({ error = "", email = "" } = {}) {
+export function loginPage({ error = "", email = "", google = false } = {}) {
   const body = `
   <div style="max-width:460px;margin:20px auto">
     <h1>دخول</h1>
@@ -82,6 +82,7 @@ export function loginPage({ error = "", email = "" } = {}) {
         <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">دخول</button></div>
       </form>
     </div>
+    ${google ? `<div style="margin-top:14px"><a class="btn" href="/auth/google/start" style="width:100%;display:block;text-align:center">الدخول بحساب جوجل</a></div>` : ""}
     <p class="small muted center" style="margin-top:14px">مفيش حساب؟ <a href="/signup">إنشاء حساب بكود دعوة</a></p>
   </div>`;
   return shell({ title: "دخول", body, active: "login" });
@@ -110,9 +111,30 @@ export function setupPage({ error = "" } = {}) {
   return shell({ title: "إعداد", body, showNav: false });
 }
 
-export function dashboardPage({ user, keyRow, todaySpend, totals, recent, models, baseUrl, newKey = null, flash = "" }) {
+export function dashboardPage({ user, keys = [], todaySpend, totals, recent, models, baseUrl, newKey = null, flash = "" }) {
+  const activeKeys = keys.filter((k) => k.status === "active");
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
-  const keyDisplay = newKey || (keyRow ? `${keyRow.key_prefix}••••••••••••••••••••••••` : "—");
+  const keyRows = keys.length
+    ? keys
+        .map((k) => {
+          const active = k.status === "active";
+          const last = k.last_used_at ? k.last_used_at.replace("T", " ").slice(0, 16) : "لسه مستخدمش";
+          return `<tr>
+            <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
+            <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
+            <td class="small">${escapeHtml(k.created_at.replace("T", " ").slice(0, 10))}</td>
+            <td class="small">${escapeHtml(last)}</td>
+            <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
+            <td>${active
+              ? `<form method="post" action="/dashboard/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟ الطلبات اللي بتستخدمه هتترفض على طول.')">
+                   <input type="hidden" name="id" value="${escapeHtml(k.id)}" />
+                   <button class="btn btn-sm" type="submit">إيقاف</button>
+                 </form>`
+              : '<span class="muted small">—</span>'}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="6" class="muted center">مفيش مفاتيح على حسابك لسه.</td></tr>`;
   const modelChips = models.map((m) => `<span class="badge">${escapeHtml(m.name)}</span>`).join(" ");
   const rows = recent.length
     ? recent
@@ -122,7 +144,7 @@ export function dashboardPage({ user, keyRow, todaySpend, totals, recent, models
             <td><span class="badge">${escapeHtml(r.model)}</span></td>
             <td class="num">${fmtTokens(r.prompt_tokens)}</td>
             <td class="num">${fmtTokens(r.completion_tokens)}</td>
-            <td class="num">$${fmtUsd(r.cost_micros)}</td>
+            <td class="num">$${fmtUsdAuto(r.cost_micros)}</td>
             <td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td>
           </tr>`
         )
@@ -134,19 +156,27 @@ export function dashboardPage({ user, keyRow, todaySpend, totals, recent, models
   <div class="sec-title"><h1 style="margin:0">لوحتي</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
   <div class="grid c4">
-    <div class="card stat"><div class="label">الرصيد الحالي</div><div class="value">$${fmtUsd(user.balance_micros, 4)}</div><div class="hint">يتحدد من الإدارة</div></div>
-    <div class="card stat"><div class="label">استهلاك النهارده</div><div class="value">$${fmtUsd(todaySpend, 4)}</div>
-      ${user.daily_cap_micros > 0 ? `<div class="bar"><i style="width:${capPct}%"></i></div><div class="hint">من حد $${fmtUsd(user.daily_cap_micros, 2)} يوميًا</div>` : `<div class="hint">مفيش حد يومي</div>`}
+    <div class="card stat"><div class="label">الرصيد الحالي</div><div class="value">$${fmtUsdAuto(user.balance_micros)}</div><div class="hint">يتحدد من الإدارة</div></div>
+    <div class="card stat"><div class="label">استهلاك النهارده</div><div class="value">$${fmtUsdAuto(todaySpend)}</div>
+      ${user.daily_cap_micros > 0 ? `<div class="bar"><i style="width:${capPct}%"></i></div><div class="hint">من حد $${fmtUsdAuto(user.daily_cap_micros)} يوميًا</div>` : `<div class="hint">مفيش حد يومي</div>`}
     </div>
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.count}</div><div class="hint">${fmtTokens(totals.tokens)} توكن</div></div>
-    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsd(totals.spend, 4)}</div><div class="hint">من أول يوم</div></div>
+    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsdAuto(totals.spend)}</div><div class="hint">من أول يوم</div></div>
   </div>
 
   <div class="card" style="margin-top:18px">
-    <div class="sec-title"><h2>مفتاح الـ API</h2>${newKey ? "" : `<form method="post" action="/dashboard/key"><button class="btn btn-sm ${keyRow ? "" : "btn-primary"}" type="submit">${keyRow ? "توليد مفتاح جديد" : "توليد مفتاح"}</button></form>`}</div>
-    <div class="keybox"><code>${escapeHtml(keyDisplay)}</code>${newKey ? `<button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button>` : ""}</div>
-    ${!keyRow && !newKey ? `<p class="small muted" style="margin-top:10px">مفيش مفتاح على حسابك لسه. اضغط "توليد مفتاح" عشان تبدأ تستخدم الـ API.</p>` : ""}
-    <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. لو ضاع، ولّد واحد جديد — القديم بيقف على طول.</p>
+    <div class="sec-title"><h2>مفاتيح الـ API</h2><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span></div>
+    ${newKey ? `<div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
+      <p class="small muted" style="margin-top:8px">المفتاح ده ظاهر مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</p>` : ""}
+    <form method="post" action="/dashboard/keys" style="display:flex;gap:8px;margin:14px 0;flex-wrap:wrap">
+      <input name="label" maxlength="40" placeholder="اسم المفتاح — مثلاً production أو test أو لابتوبي" style="flex:1;min-width:220px" />
+      <button class="btn btn-primary btn-sm" type="submit">إنشاء مفتاح جديد</button>
+    </form>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>الاسم</th><th>المفتاح</th><th>اتعمل</th><th>آخر استخدام</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>${keyRows}</tbody>
+    </table></div>
+    <p class="small muted" style="margin-top:10px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>. كل مفتاح مستقل: إيقاف واحد مش بيأثر على الباقي، والمفتاح الكامل بيظهر وقت الإنشاء بس.</p>
   </div>
 
   <div class="card">
@@ -175,7 +205,7 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
           <td><span class="badge">${escapeHtml(r.model)}</span></td>
           <td class="num">${r.prompt_tokens}</td>
           <td class="num">${r.completion_tokens}</td>
-          <td class="num">$${fmtUsd(r.cost_micros)}</td>
+          <td class="num">$${fmtUsdAuto(r.cost_micros)}</td>
           <td class="num">${r.latency_ms}ms</td>
           <td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td>
         </tr>`
@@ -185,7 +215,7 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
   const modelRows = byModel.length
     ? byModel
         .map(
-          (m) => `<tr><td><span class="badge">${escapeHtml(m.model)}</span></td><td class="num">${m.count}</td><td class="num">${m.tokens}</td><td class="num">$${fmtUsd(m.spend)}</td></tr>`
+          (m) => `<tr><td><span class="badge">${escapeHtml(m.model)}</span></td><td class="num">${m.count}</td><td class="num">${m.tokens}</td><td class="num">$${fmtUsdAuto(m.spend)}</td></tr>`
         )
         .join("")
     : `<tr><td colspan="4" class="muted center">—</td></tr>`;
@@ -196,12 +226,12 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
   <div class="grid c3">
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.count}</div></div>
     <div class="card stat"><div class="label">إجمالي التوكنز</div><div class="value">${fmtTokens(totals.tokens)}</div></div>
-    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsd(totals.spend, 4)}</div></div>
+    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsdAuto(totals.spend)}</div></div>
   </div>
   <div class="grid c2" style="margin-top:18px">
-    <div class="card"><h2>النهارده</h2><div class="value" style="font-size:26px;font-weight:800">$${fmtUsd(todaySpend, 4)}</div>
-      <p class="small muted" style="margin-top:6px">${user.daily_cap_micros > 0 ? `الحد اليومي $${fmtUsd(user.daily_cap_micros, 2)}` : "مفيش حد يومي مفعّل"}</p></div>
-    <div class="card"><h2>الرصيد</h2><div class="value" style="font-size:26px;font-weight:800">$${fmtUsd(user.balance_micros, 4)}</div>
+    <div class="card"><h2>النهارده</h2><div class="value" style="font-size:26px;font-weight:800">$${fmtUsdAuto(todaySpend)}</div>
+      <p class="small muted" style="margin-top:6px">${user.daily_cap_micros > 0 ? `الحد اليومي $${fmtUsdAuto(user.daily_cap_micros)}` : "مفيش حد يومي مفعّل"}</p></div>
+    <div class="card"><h2>الرصيد</h2><div class="value" style="font-size:26px;font-weight:800">$${fmtUsdAuto(user.balance_micros)}</div>
       <p class="small muted" style="margin-top:6px">لو وصل صفر، الطلبات بتترفض لحد ما الإدارة تضيف رصيد.</p></div>
   </div>
   <div class="card" style="margin-top:18px">
@@ -225,8 +255,8 @@ export function docsPage({ user, models, baseUrl }) {
         <td class="mono">${escapeHtml(m.name)}</td>
         <td>${escapeHtml(m.label)}</td>
         <td class="small muted">${escapeHtml(m.description || "")}</td>
-        <td class="num">$${fmtUsd(m.price_in, 2)}</td>
-        <td class="num">$${fmtUsd(m.price_out, 2)}</td>
+        <td class="num">$${fmtUsdAuto(m.price_in)}</td>
+        <td class="num">$${fmtUsdAuto(m.price_out)}</td>
       </tr>`
     )
     .join("");
@@ -235,7 +265,7 @@ export function docsPage({ user, models, baseUrl }) {
   -H "Authorization: Bearer sk-suly-YOUR_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "model": "${models[0]?.name || "suly-1"}",
+    "model": "${models[0]?.name || "suly-onyx"}",
     "messages": [
       {"role": "user", "content": "اكتب جملة ترحيب قصيرة"}
     ]
@@ -249,7 +279,7 @@ client = OpenAI(
 )
 
 resp = client.chat.completions.create(
-    model="${models[0]?.name || "suly-1"}",
+    model="${models[0]?.name || "suly-onyx"}",
     messages=[{"role": "user", "content": "اكتب جملة ترحيب قصيرة"}],
 )
 print(resp.choices[0].message.content)`;
@@ -261,7 +291,7 @@ print(resp.choices[0].message.content)`;
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "${models[0]?.name || "suly-1"}",
+    model: "${models[0]?.name || "suly-onyx"}",
     messages: [{ role: "user", content: "اكتب جملة ترحيب قصيرة" }],
   }),
 });
@@ -292,7 +322,7 @@ console.log(data.choices[0].message.content);`;
     ${codeBlock(`{
   "id": "chatcmpl-...",
   "object": "chat.completion",
-  "model": "${models[0]?.name || "suly-1"}",
+  "model": "${models[0]?.name || "suly-onyx"}",
   "choices": [
     {"index": 0, "message": {"role": "assistant", "content": "..."}, "finish_reason": "stop"}
   ],
@@ -330,10 +360,10 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
           (u) => `<tr>
           <td><div>${escapeHtml(u.name || "—")} ${u.role === "admin" ? '<span class="badge warn">أدمن</span>' : ""}</div><div class="small muted mono">${escapeHtml(u.email)}</div></td>
           <td>${u.status === "active" ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">موقوف</span>'}</td>
-          <td class="num">$${fmtUsd(u.balance_micros, 4)}</td>
-          <td class="num">$${fmtUsd(u.today_spend || 0, 4)}</td>
-          <td class="num">${u.daily_cap_micros > 0 ? "$" + fmtUsd(u.daily_cap_micros, 2) : "—"}</td>
-          <td class="num">${u.request_count || 0} · $${fmtUsd(u.total_spend || 0, 4)}</td>
+          <td class="num">$${fmtUsdAuto(u.balance_micros)}</td>
+          <td class="num">$${fmtUsdAuto(u.today_spend || 0)}</td>
+          <td class="num">${u.daily_cap_micros > 0 ? "$" + fmtUsdAuto(u.daily_cap_micros) : "—"}</td>
+          <td class="num">${u.request_count || 0} · $${fmtUsdAuto(u.total_spend || 0)}</td>
           <td>
             <div class="actions">
               <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/balance">
@@ -377,8 +407,8 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
   <div class="grid c4">
     <div class="card stat"><div class="label">المستخدمين</div><div class="value">${totals.users}</div></div>
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.requests}</div></div>
-    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsd(totals.spend, 4)}</div></div>
-    <div class="card stat"><div class="label">إجمالي الأرصدة</div><div class="value">$${fmtUsd(totals.balances, 2)}</div><div class="hint">المتبقي عند المستخدمين</div></div>
+    <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">$${fmtUsdAuto(totals.spend)}</div></div>
+    <div class="card stat"><div class="label">إجمالي الأرصدة</div><div class="value">$${fmtUsdAuto(totals.balances)}</div><div class="hint">المتبقي عند المستخدمين</div></div>
   </div>
 
   <div class="card" style="margin-top:18px">

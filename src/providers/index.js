@@ -72,10 +72,12 @@ async function callGemini(env, model, messages) {
   const candidate = data?.candidates?.[0];
   const text = (candidate?.content?.parts || []).map((p) => p.text || "").join("");
   const usage = data?.usageMetadata || {};
+  // توكنز التفكير بتتحسب ضمن سعر الخرج عند Google، فلازم تتضاف للتكلفة.
   return {
     text,
     prompt_tokens: usage.promptTokenCount ?? 0,
-    completion_tokens: usage.candidatesTokenCount ?? 0,
+    completion_tokens: (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0),
+    thoughts_tokens: usage.thoughtsTokenCount ?? 0,
   };
 }
 

@@ -4,7 +4,7 @@ compatibility_date = "2026-12-01"
 workers_dev = true
 
 [vars]
-APP_NAME = "Suly.Api.Ai"
+APP_NAME = "Suly AI"
 BRAND = "Suly Technology"
 
 [[d1_databases]]

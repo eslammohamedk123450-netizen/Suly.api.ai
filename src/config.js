@@ -1,25 +1,25 @@
 // إعدادات البوابة. كل الأسعار بالميكرو دولار لكل مليون توكن (1 دولار = 1,000,000).
 
-export const APP_NAME = "Suly.Api.Ai";
+export const APP_NAME = "Suly AI";
 export const BRAND = "Suly Technology";
 
 export const DEFAULT_MODELS = [
   {
-    name: "suly-1",
-    label: "Suly 1",
+    name: "suly-onyx",
+    label: "Suly Onyx",
     provider: "gemini",
-    upstream: "gemini-2.5-flash",
+    upstream: "gemini-3.5-flash-lite",
     price_in: 300000,
     price_out: 2500000,
     description: "سريع ورخيص، مناسب للشات والمهام اليومية.",
   },
   {
-    name: "suly-1-pro",
-    label: "Suly 1 Pro",
+    name: "suly-apex",
+    label: "Suly Apex",
     provider: "gemini",
-    upstream: "gemini-2.5-pro",
-    price_in: 1250000,
-    price_out: 10000000,
+    upstream: "gemini-3-flash-preview",
+    price_in: 500000,
+    price_out: 3000000,
     description: "أقوى في التحليل والكتابة الطويلة.",
   },
 ];
