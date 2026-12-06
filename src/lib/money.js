@@ -70,6 +70,34 @@ export function fmtEgpAuto(micros) {
   return `${n.toFixed(6)} ج.م`;
 }
 
+/** سعر تحويل الدولار للجنيه المصري. الافتراضي من البنك المركزي (بيع ٥٤.٠٠ جنيه للدولار، ٦ ديسمبر ٢٠٢٦). */
+export const DEFAULT_EGP_PER_USD = 54;
+
+export function egpRate(env) {
+  const n = Number(env && env.EGP_PER_USD);
+  return Number.isFinite(n) && n > 0 ? n : DEFAULT_EGP_PER_USD;
+}
+
+/** ميكرو دولار → جنيه مصري */
+export function microsToEgp(micros, rate = DEFAULT_EGP_PER_USD) {
+  const r = Number(rate) > 0 ? Number(rate) : DEFAULT_EGP_PER_USD;
+  return ((Number(micros) || 0) / 1e6) * r;
+}
+
+function egpDigits(n) {
+  if (!Number.isFinite(n) || n === 0) return "0.00";
+  const a = Math.abs(n);
+  if (a >= 1) return n.toFixed(2);
+  if (a >= 0.01) return n.toFixed(3);
+  if (a >= 0.0001) return n.toFixed(4);
+  return n.toFixed(6);
+}
+
+/** تنسيق مبلغ بالجنيه المصري بسعر تحويل صريح — دقة كافية لتكلفة الطلب الواحد */
+export function fmtEgpR(micros, rate = DEFAULT_EGP_PER_USD) {
+  return egpDigits(microsToEgp(micros, rate)) + " ج.م";
+}
+
 export function fmtTokens(n) {
   const v = Number(n) || 0;
   if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
@@ -79,11 +107,6 @@ export function fmtTokens(n) {
 
 // ---------- الجنيه المصري ----------
 // الرصيد بيتحسب ويتخزن بالميكرو دولار زي الأول، والجنيه بيبقى وش العرض بس.
-
-/** ميكرو دولار → جنيه (رقم) */
-export function microsToEgp(micros, rate = EGP_PER_USD) {
-  return ((Number(micros) || 0) / 1e6) * (Number(rate) || 0);
-}
 
 /** مبلغ جنيه صحيح (زي أسعار الباكدجات) → نص */
 export function fmtEgpRaw(egp) {

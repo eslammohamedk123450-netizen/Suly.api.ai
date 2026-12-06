@@ -192,6 +192,75 @@ ok("المفتاح الجديد شغال", r.status === 200);
 r = await req("/login", { method: "POST", body: new URLSearchParams({ email: userEmail, password }) });
 ok("دخول صح 303", r.status === 303);
 
+
+// ============ صفحة تجربة النماذج (playground) ============
+
+// 26) الصفحة محمية وبتتعرض بالهوية
+r = await req("/playground");
+ok("/playground بدون جلسة → تحويل للدخول", r.status === 303 && r.location.startsWith("/login"), `status=${r.status}`);
+r = await req("/playground", { cookie: userCookie });
+ok("GET /playground 200", r.status === 200, `status=${r.status}`);
+ok("/playground فيها العنوان", r.text.includes("تجربة النماذج"));
+ok("/playground فيها الرصيد بالجنيه", r.text.includes("الرصيد الحالي") && r.text.includes("ج.م"));
+ok("/playground فيها اختيار الموديل", r.text.includes('id="pg-model"') && r.text.includes("suly-onyx") && r.text.includes("suly-apex"));
+ok("/playground فيها خانة الرسالة وزر الإرسال", r.text.includes('id="pg-input"') && r.text.includes('id="pg-send"'));
+ok("/playground مفيش دولار في الصفحة", !r.text.includes("$"));
+ok("/playground فيها رابط الشات", r.text.includes('href="/playground"') && r.text.includes("تجربة النماذج"));
+
+// 27) الشات محتاج جلسة
+r = await req("/playground/chat", { method: "POST", body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
+ok("/playground/chat بدون جلسة 401", r.status === 401, `status=${r.status}`);
+
+// 28) رصيد صفر → 402 برسالة واضحة
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "suly-onyx", messages: [{ role: "user", content: "مرحبا" }] } });
+ok("playground: رصيد صفر 402", r.status === 402, `status=${r.status} ${r.text.slice(0, 160)}`);
+ok("playground: رسالة الرصيد", r.text.includes("الرصيد خلص") && r.text.includes("insufficient_balance"));
+
+// 29) طلب ناجح بعد إضافة رصيد
+await req(`/admin/users/${userId}/balance`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({ amount: "5" }) });
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "suly-onyx", messages: [{ role: "user", content: "اكتب جملة ترحيب" }] } });
+ok("playground: طلب ناجح 200", r.status === 200, `status=${r.status} ${r.text.slice(0, 200)}`);
+let pgData = {};
+try { pgData = JSON.parse(r.text); } catch {}
+ok("playground: الرد فيه نص", pgData?.choices?.[0]?.message?.content?.length > 0);
+ok("playground: توكنز في الرد", pgData?.usage?.prompt_tokens > 0 && pgData?.usage?.completion_tokens > 0);
+ok("playground: تكلفة بالجنيه", typeof pgData?.playground?.cost_egp === "string" && pgData.playground.cost_egp.includes("ج.م"), pgData?.playground?.cost_egp);
+ok("playground: الرصيد المتبقي بالجنيه", typeof pgData?.playground?.balance_egp === "string" && pgData.playground.balance_egp.includes("ج.م"));
+ok("playground: الموديل مسعّر", pgData?.playground?.unpriced === false);
+ok("playground: التكلفة اتخصمت", pgData?.usage?.balance_remaining_usd < 5);
+
+// 30) محادثة متعددة الردود
+const thread = [
+  { role: "user", content: "الرسالة الأولى" },
+  { role: "assistant", content: "رد أول" },
+  { role: "user", content: "الرسالة التانية" },
+];
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "suly-apex", messages: thread } });
+ok("playground: محادثة متعددة 200", r.status === 200, `status=${r.status}`);
+ok("playground: موديل تاني اتستخدم", JSON.parse(r.text).model === "suly-apex");
+
+// 31) مدخلات غلط
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "suly-onyx", messages: [] } });
+ok("playground: رسائل فاضية 400", r.status === 400 && r.text.includes("invalid_messages"), `status=${r.status}`);
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "gpt-4", messages: [{ role: "user", content: "hi" }] } });
+ok("playground: موديل غير متاح 404", r.status === 404 && r.text.includes("model_not_found"), `status=${r.status}`);
+r = await req("/playground/chat", { cookie: userCookie, method: "POST", body: { model: "suly-onyx", messages: Array.from({ length: 41 }, () => ({ role: "user", content: "x" })) } });
+ok("playground: محادثة طويلة 400", r.status === 400 && r.text.includes("conversation_too_long"), `status=${r.status}`);
+
+// 32) مستخدم جديد من غير مفتاح
+r = await req("/admin/invites", { method: "POST", cookie: adminCookie, body: new URLSearchParams({ note: "playground", max_uses: "1" }) });
+const invite2 = decodeURIComponent((r.location.match(/invite=([^&]+)/) || [])[1] || "");
+r = await req("/signup", { method: "POST", body: new URLSearchParams({ email: `nokey${Date.now()}@suly.test`, password, name: "No Key", invite: invite2 }) });
+const noKeyCookie = r.cookie;
+r = await req("/playground", { cookie: noKeyCookie });
+ok("playground: تنبيه مفيش مفتاح", r.status === 200 && r.text.includes("محتاج مفتاح API عشان تجرب من هنا"), `status=${r.status}`);
+r = await req("/playground/chat", { cookie: noKeyCookie, method: "POST", body: { model: "suly-onyx", messages: [{ role: "user", content: "hi" }] } });
+ok("playground: طلب من غير مفتاح 409", r.status === 409 && r.text.includes("no_api_key"), `status=${r.status}`);
+
+// 33) الشات سجّل في الاستخدام (مش محادثة، استهلاك فقط)
+r = await req("/usage", { cookie: userCookie });
+ok("playground: الاستهلاك بيتسجل", r.text.includes("suly-apex"));
+
 console.log(results.join("\n"));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
