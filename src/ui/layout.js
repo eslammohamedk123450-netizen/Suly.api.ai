@@ -59,9 +59,10 @@ p{margin:0 0 10px}
 .btn:hover{background:rgba(255,255,255,.07)}
 .btn-primary{background:linear-gradient(135deg,#7C5CFF,#5B7CFF);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 18px rgba(124,92,255,.25)}
 .btn-primary:hover{filter:brightness(1.08)}
-.btn-sm{padding:5px 11px;border-radius:8px;font-size:12.5px}
-.btn-danger{color:#FFC9C9;border-color:rgba(242,109,109,.35);background:rgba(242,109,109,.09)}
-.btn-ok{color:#C6F6E2;border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.09)}
+.btn-sm{padding:6px 12px;border-radius:9px;font-size:13px;font-weight:600}
+.btn-danger{color:#FFD5D5;border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.10)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn-ok{color:#CFF7E6;border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.10)}
 form{margin:0}
 label{display:block;font-size:12.5px;color:var(--muted);margin:12px 0 5px;font-weight:600}
 input,select,textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);background:#0A0D12;color:var(--text);font:inherit;font-size:14px;outline:none}
@@ -190,6 +191,8 @@ const ICONS = {
   model: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7.5 4.3v8.4L12 20l-7.5-4.3V7.3z"/><path d="M12 12l7.5-4.2M12 12v8"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>',
   logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 12H4M8 8l-4 4 4 4M14 4h5v16h-5"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16.5 14.5h1.5"/></svg>',
+  gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M12 9v11M12 9c-2.2 0-4-1.3-4-3a2 2 0 0 1 4 0c0 1.7-1.8 3-4 3zM12 9c2.2 0 4-1.3 4-3a2 2 0 0 0-4 0c0 1.7 1.8 3 4 3z"/></svg>',
 };
 
 export function shell({ title, user = null, active = "", body, showNav = true }) {
@@ -202,7 +205,9 @@ const NAV = [
   ["/keys", "المفاتيح", "keys", "keys"],
   ["/models", "الموديلات", "models", "model"],
   ["/playground", "التجربة", "playground", "bolt"],
+  ["/billing", "الرصيد والشحن", "billing", "wallet"],
   ["/usage", "الاستخدام", "usage", "usage"],
+  ["/referrals", "الدعوات", "referrals", "gift"],
   ["/docs", "التوثيق", "docs", "docs"],
   ["/account", "الحساب", "account", "account"],
 ];

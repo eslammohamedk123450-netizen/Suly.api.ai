@@ -1,6 +1,6 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpAuto, fmtTokens } from "../lib/money.js";
+import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtTokens } from "../lib/money.js";
 import { APP_NAME, BRAND } from "../config.js";
 
 const ICONS = {
@@ -358,7 +358,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
   return shell({ title: "التوثيق", user, active: "docs", body });
 }
 
-export function adminPage({ admin, users, invites, totals, flash = "", newInvite = null, open = false }) {
+export function adminPage({ admin, users, invites, totals, flash = "", newInvite = null, open = false, topups = [], topupHistory = [] }) {
   const userRows = users.length
     ? users
         .map(
@@ -404,6 +404,39 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
         )
         .join("")
     : `<tr><td colspan="6" class="muted center">مفيش أكواد دعوة. اعمل واحد عشان تقدر تسجّل مستخدمين.</td></tr>`;
+
+  const topupRows = topups.length
+    ? topups
+        .map(
+          (t) => `<tr>
+          <td><div class="small mono">${escapeHtml(t.email || "")}</div></td>
+          <td class="num">${fmtEgpRaw(t.amount_egp)} ج.م</td>
+          <td class="small hide-sm" style="white-space:nowrap">${whenText(t.created_at)}</td>
+          <td><div class="actions">
+            <form method="post" action="/admin/topups/${escapeHtml(t.id)}/approve"><button class="btn btn-sm btn-ok" type="submit">موافقة</button></form>
+            <form method="post" action="/admin/topups/${escapeHtml(t.id)}/reject"><button class="btn btn-sm btn-danger" type="submit">رفض</button></form>
+          </div></td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted center">مفيش طلبات شحن معلقة.</td></tr>`;
+
+  const topupHistoryRows = topupHistory
+    .map(
+      (t) => `<tr>
+      <td class="small mono">${escapeHtml(t.email || "")}</td>
+      <td class="num">${fmtEgpRaw(t.amount_egp)} ج.م</td>
+      <td>${
+        t.status === "approved"
+          ? '<span class="badge ok">اتوافق</span>'
+          : t.status === "rejected"
+          ? '<span class="badge bad">مرفوض</span>'
+          : '<span class="badge">ملغي</span>'
+      }</td>
+      <td class="small hide-sm" style="white-space:nowrap">${whenText(t.decided_at)}</td>
+    </tr>`
+    )
+    .join("");
 
   const body = `
   ${flash}
@@ -813,4 +846,187 @@ export function playgroundPage({ user, models }) {
     })();
   </script>`;
   return shell({ title: "التجربة", user, active: "playground", body });
+}
+
+// ---------- الرصيد والشحن ----------
+
+const TOPUP_STATUS = {
+  pending: ['<span class="badge warn">قيد المراجعة</span>', "مستني موافقة الإدارة"],
+  approved: ['<span class="badge ok">اتوافق</span>', "الرصيد اتضاف"],
+  rejected: ['<span class="badge bad">مرفوض</span>', "الإدارة رفضت الطلب"],
+  canceled: ['<span class="badge">ملغي</span>', "إنت لغيت الطلب"],
+};
+
+function topupBadge(status) {
+  return (TOPUP_STATUS[status] || TOPUP_STATUS.pending)[0];
+}
+function topupHint(status) {
+  return (TOPUP_STATUS[status] || TOPUP_STATUS.pending)[1];
+}
+
+const EGP_UNIT = '<span style="font-size:15px;font-weight:600;color:var(--muted)">ج.م</span>';
+
+/** خلية وقت: التاريخ فوق والساعة تحت، عشان الجدول يفضل جوه الكارت على الموبايل */
+function whenText(iso) {
+  return `<span dir="ltr">${escapeHtml(fmtWhen(iso))}</span>`;
+}
+
+function whenCell(iso) {
+  const parts = fmtWhen(iso).split(" ");
+  const d = parts[0] || "";
+  const t = parts[1] || "";
+  return `<span dir="ltr" style="white-space:nowrap">${escapeHtml(d)}</span><br><span dir="ltr" style="white-space:nowrap">${escapeHtml(t)}</span>`;
+}
+
+export function billingPage({ user, todaySpend = 0, recent = [], packages = [], pending = null, lastDecided = null, flash = "" }) {
+  const cap = Number(user.daily_cap_micros) || 0;
+  const capPct = cap > 0 ? Math.min(100, Math.round((todaySpend / cap) * 100)) : 0;
+
+  const pendingCard = pending
+    ? `<div class="card">
+        <div class="sec-title"><h2>طلب شحن قيد المراجعة</h2>${topupBadge("pending")}</div>
+        <table>
+          <tr><td class="muted small" style="width:170px">المبلغ المطلوب</td><td><strong>${fmtEgpRaw(pending.amount_egp)} ج.م</strong></td></tr>
+          <tr><td class="muted small">اتطلب</td><td class="small" style="white-space:nowrap">${whenText(pending.created_at)}</td></tr>
+          <tr><td class="muted small">الحالة</td><td class="small muted">${topupHint("pending")} — الرصيد مش هيتغير لحد ما القرار يطلع.</td></tr>
+        </table>
+        <form method="post" action="/billing/topup/cancel" style="margin-top:14px" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+          <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
+          <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
+        </form>
+      </div>`
+    : "";
+
+  const lastCard =
+    !pending && lastDecided
+      ? `<div class="card">
+          <div class="sec-title"><h2>آخر طلب شحن</h2>${topupBadge(lastDecided.status)}</div>
+          <p class="small" style="margin:0"><strong>${fmtEgpRaw(lastDecided.amount_egp)} ج.م</strong> — ${escapeHtml(
+          topupHint(lastDecided.status)
+        )} <span class="muted">(${whenText(lastDecided.decided_at || lastDecided.created_at)})</span></p>
+        </div>`
+      : "";
+
+  const packageCards = packages
+    .map(
+      (p) => `<div class="card stat">
+        <div class="label">باكدج شحن</div>
+        <div class="value">${fmtEgpRaw(p.egp)} ${EGP_UNIT}</div>
+        <form method="post" action="/billing/topup" style="margin-top:14px">
+          <input type="hidden" name="package" value="${escapeHtml(p.id)}">
+          <button class="btn btn-sm ${pending ? "" : "btn-primary"}" type="submit" style="width:100%"${pending ? " disabled" : ""}>اطلب شحن</button>
+        </form>
+      </div>`
+    )
+    .join("");
+
+  const chargeRows = recent.length
+    ? recent
+        .map(
+          (r) => `<tr>
+          <td class="mono small">${whenCell(r.created_at)}</td>
+          <td><span class="badge" style="white-space:nowrap">${escapeHtml(r.model)}</span></td>
+          <td class="num hide-sm">${fmtTokens((r.prompt_tokens || 0) + (r.completion_tokens || 0))}</td>
+          <td class="num">${fmtEgp(r.cost_micros)}</td>
+          <td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted center">مفيش عمليات لسه — أول طلب هيتخصم من الرصيد هيظهر هنا.</td></tr>`;
+
+  const body = `
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">الرصيد والشحن</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
+  <p class="muted">كل المبالغ بالجنيه المصري. مفيش دفع بالكارت على الموقع: بتطلب شحن، والإدارة بتراجع الطلب، وأول ما توافق المبلغ بيظهر في رصيدك.</p>
+
+  <div class="grid c3">
+    <div class="card stat">
+      <div class="label">الرصيد الحالي</div>
+      <div class="value">${fmtEgpNumber(user.balance_micros)} ${EGP_UNIT}</div>
+      <div class="hint">متاح للطلبات دلوقتي</div>
+    </div>
+    <div class="card stat">
+      <div class="label">استهلاك النهارده</div>
+      <div class="value">${fmtEgpNumber(todaySpend)} ${EGP_UNIT}</div>
+      <div class="hint">من أول اليوم بتوقيت القاهرة</div>
+    </div>
+    <div class="card stat">
+      <div class="label">الحد اليومي</div>
+      <div class="value">${cap > 0 ? `${fmtEgpNumber(cap)} ${EGP_UNIT}` : "بدون حد"}</div>
+      ${
+        cap > 0
+          ? `<div class="bar"><i style="width:${capPct}%"></i></div><div class="hint">استخدمت ${fmtEgpNumber(todaySpend)} ج.م من ${fmtEgpNumber(cap)} ج.م (${capPct}%)</div>`
+          : `<div class="hint">مفيش حد يومي على حسابك</div>`
+      }
+    </div>
+  </div>
+
+  ${pendingCard}
+  ${lastCard}
+
+  <div class="card">
+    <div class="sec-title"><h2>باكدجات الشحن</h2><span class="small muted">اختار المبلغ وابعت الطلب</span></div>
+    <div class="grid c4">${packageCards}</div>
+    <p class="small muted" style="margin-top:14px">${
+      pending
+        ? "عندك طلب معلق — استنى قرار الإدارة قبل ما تبعت طلب جديد."
+        : "مفيش دفع أونلاين. الطلب بيروح للإدارة، وبعد الموافقة الرصيد بيزيد بنفس المبلغ."
+    }</p>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><h2>آخر ١٠ عمليات</h2><a class="small" href="/usage">كل الاستخدام</a></div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>الوقت</th><th>الموديل</th><th class="num">التوكنز</th><th class="num">التكلفة (ج.م)</th><th>الحالة</th></tr></thead>
+      <tbody>${chargeRows}</tbody>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2>إزاي الشحن بيشتغل</h2>
+    <ol class="list-reset small muted" style="list-style:decimal;padding-inline-start:20px">
+      <li>تختار باكدج وتضغط «اطلب شحن» — الطلب بيتسجل معلق ومش بيتخصم منك أي حاجة.</li>
+      <li>الإدارة بتراجع الطلب من لوحة التحكم وتوافق أو ترفض.</li>
+      <li>بعد الموافقة المبلغ بيتضاف لرصيدك، والطلب بيظهر هنا بحالته.</li>
+    </ol>
+  </div>`;
+  return shell({ title: "الرصيد والشحن", user, active: "billing", body });
+}
+
+// ---------- الدعوات ----------
+
+export function referralsPage({ user, invite = null, inviteLink = "", joinedCount = 0, lastJoined = null, flash = "" }) {
+  const revoked = Boolean(invite && invite.revoked);
+  const body = `
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">الدعوات</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
+  <p class="muted">شارك كودك، وكل واحد بيعمل حساب بيه بيتحسب هنا.</p>
+
+  <div class="card">
+    <div class="sec-title"><h2>كود الدعوة بتاعك</h2>${revoked ? '<span class="badge bad">الكود ملغي</span>' : '<span class="badge ok">شغال</span>'}</div>
+    ${
+      invite
+        ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(
+            invite.code
+          )}">نسخ الكود</button></div>
+      <div class="keybox" style="margin-top:10px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(
+            inviteLink
+          )}">نسخ الرابط</button></div>
+      <p class="small muted" style="margin-top:10px">اللي بيفتح الرابط بيلاقي الكود متكتوب لوحده في صفحة التسجيل.</p>
+      ${
+        revoked
+          ? '<p class="small" style="color:var(--warn)">الكود ده اتلغى، فمش هينفع حد يسجّل بيه. كلم الإدارة لو محتاج كود جديد.</p>'
+          : ""
+      }`
+        : '<p class="small muted">مفيش كود دعوة على حسابك لسه. جرّب تحدّث الصفحة.</p>'
+    }
+  </div>
+
+  <div class="grid c2" style="margin-top:18px">
+    <div class="card stat"><div class="label">عدد اللي انضموا بكودك</div><div class="value">${joinedCount}</div><div class="hint">بيزيد أول ما حد يعمل حساب بالكود أو بالرابط</div></div>
+    <div class="card stat"><div class="label">آخر واحد انضم</div><div class="value" style="font-size:19px">${
+      lastJoined ? whenText(lastJoined) : "—"
+    }</div><div class="hint">${lastJoined ? "بتوقيت القاهرة" : "لسه محدش سجّل بكودك"}</div></div>
+  </div>`;
+  return shell({ title: "الدعوات", user, active: "referrals", body });
 }

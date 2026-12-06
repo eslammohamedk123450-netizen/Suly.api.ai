@@ -55,9 +55,30 @@ const SEED_MODELS = [
     ["reasoning", "coding", "long_context", "arabic", "vision"], 1, 8],
 ];
 
+const BILLING_DDL = [
+  `CREATE TABLE IF NOT EXISTS topup_requests (
+    id            TEXT PRIMARY KEY,
+    user_id       TEXT NOT NULL,
+    package_id    TEXT NOT NULL DEFAULT '',
+    amount_egp    INTEGER NOT NULL,
+    credit_micros INTEGER NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL DEFAULT 'pending',
+    decided_by    TEXT,
+    decided_at    TEXT,
+    created_at    TEXT NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_topup_user ON topup_requests(user_id, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_topup_status ON topup_requests(status, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code)",
+];
+
 export async function applySchema(env) {
   const done = [];
   for (const sql of DDL) {
+    await run(env, sql);
+    done.push(sql.split("\n")[0].slice(0, 40));
+  }
+  for (const sql of BILLING_DDL) {
     await run(env, sql);
     done.push(sql.split("\n")[0].slice(0, 40));
   }

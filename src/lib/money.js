@@ -76,3 +76,36 @@ export function fmtTokens(n) {
   if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
   return String(v);
 }
+
+// ---------- الجنيه المصري ----------
+// الرصيد بيتحسب ويتخزن بالميكرو دولار زي الأول، والجنيه بيبقى وش العرض بس.
+
+/** ميكرو دولار → جنيه (رقم) */
+export function microsToEgp(micros, rate = EGP_PER_USD) {
+  return ((Number(micros) || 0) / 1e6) * (Number(rate) || 0);
+}
+
+/** مبلغ جنيه صحيح (زي أسعار الباكدجات) → نص */
+export function fmtEgpRaw(egp) {
+  return (Number(egp) || 0).toLocaleString("en-US");
+}
+
+// ---------- التوقيت ----------
+const WHEN_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: DAY_TIMEZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** ISO (UTC) → "YYYY-MM-DD HH:mm" بتوقيت القاهرة */
+export function fmtWhen(iso) {
+  const d = new Date(String(iso || ""));
+  if (Number.isNaN(d.getTime())) return "";
+  const parts = WHEN_FMT.formatToParts(d);
+  const g = (t) => parts.find((p) => p.type === t)?.value || "";
+  return `${g("year")}-${g("month")}-${g("day")} ${g("hour")}:${g("minute")}`;
+}

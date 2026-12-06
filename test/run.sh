@@ -14,10 +14,11 @@ DV
 fi
 cleanup() {
   kill $WPID 2>/dev/null || true
+  pkill -f "wrangler dev --local --port 8787" 2>/dev/null || true
   if [ "$CREATED_VARS" = "1" ]; then rm -f .dev.vars; fi
 }
 rm -rf .wrangler
-npx wrangler d1 execute DB --local --file=migrations/0001_init.sql > /dev/null
+for f in migrations/*.sql; do npx wrangler d1 execute DB --local --file="$f" > /dev/null; done
 npx wrangler dev --local --port 8787 > /tmp/suly-wrangler.log 2>&1 &
 WPID=$!
 trap cleanup EXIT
@@ -25,4 +26,4 @@ for i in $(seq 1 60); do
   sleep 1
   if curl -s -o /dev/null http://127.0.0.1:8787/healthz; then break; fi
 done
-node test/e2e.mjs
+node "${1:-test/e2e.mjs}"

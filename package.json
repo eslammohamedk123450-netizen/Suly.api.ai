@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8787",
-    "db:local": "wrangler d1 execute DB --local --file=migrations/0001_init.sql",
+    "db:local": "for f in migrations/*.sql; do npx wrangler d1 execute DB --local --file=$f; done",
     "test": "bash test/run.sh",
+    "test:billing": "bash test/run.sh test/billing.mjs",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

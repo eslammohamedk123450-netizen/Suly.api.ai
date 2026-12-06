@@ -30,7 +30,8 @@ database_id = "الـ id اللي طلع"
 بعدين طبّق السكيما على قاعدة Cloudflare (مش المحلية):
 
 ```bash
-npx wrangler d1 execute DB --remote --file=migrations/0001_init.sql
+# كل الملفات بالترتيب (0001 ← 0005)
+for f in migrations/*.sql; do npx wrangler d1 execute DB --remote --file=$f; done
 ```
 
 ## ٣. الأسرار
@@ -83,6 +84,10 @@ npx wrangler deploy
 ```
 
 لو غيّرت السكيما: أمر `d1 execute --remote` بملف migration جديد.
+
+> **قبل نشر فرع `feat/billing-referrals`:** طبّق `migrations/0005_billing_referrals.sql` على قاعدة الإنتاج
+> قبل الـ deploy. الصفحتين `/billing` و`/referrals` ولوحة الأدمن بتقرا جدول `topup_requests`،
+> ولو الجدول مش موجود الصفحات دي هترجع خطأ (باقي الموقع هيفضل شغال).
 
 ## ملاحظات تشغيلية
 

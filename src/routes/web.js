@@ -4,13 +4,15 @@ import { html, redirect, readForm, escapeHtml } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie } from "../auth/index.js";
 import { cairoDay, dollarsToMicros, egpToMicros, fmtEgp, fmtEgpAuto, usdMicrosToEgp } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
-import { APP_NAME, EGP_PER_USD } from "../config.js";
+import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES } from "../config.js";
 import { listModels, getModel, listFamilies, createFamily, createModel } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey } from "../lib/routing.js";
 import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
+import { flashFromUrl } from "../ui/layout.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
+import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } from "../lib/topups.js";
 
 async function requireAdmin(env, request) {
   const { user, response } = await requireUser(env, request);
@@ -266,6 +268,68 @@ export async function handleWeb(request, env, url) {
     );
   }
 
+  // ---------- الرصيد والشحن ----------
+  if (path === "/billing" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const { todaySpend } = await userStats(env, user.id, day);
+    const recent = await recentRequests(env, user.id, 10);
+    const pending = await pendingFor(env, user.id);
+    const history = await historyFor(env, user.id, 1);
+    return html(
+      pages.billingPage({
+        user,
+        todaySpend,
+        recent,
+        packages: TOPUP_PACKAGES,
+        pending,
+        lastDecided: history[0] || null,
+        flash: flashFromUrl(url),
+      })
+    );
+  }
+
+  if (path === "/billing/topup" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const result = await createRequest(env, user, form.get("package"));
+    if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
+    return redirect("/billing?ok=" + encodeURIComponent("تم إرسال طلب الشحن. هيظهر في رصيدك بعد موافقة الإدارة."));
+  }
+
+  if (path === "/billing/topup/cancel" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const done = await cancelRequest(env, user.id, String(form.get("id") || ""));
+    return redirect(
+      done
+        ? "/billing?ok=" + encodeURIComponent("تم إلغاء طلب الشحن.")
+        : "/billing?err=" + encodeURIComponent("مفيش طلب معلق بالرقم ده.")
+    );
+  }
+
+  // ---------- الدعوات ----------
+  if (path === "/referrals" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const invite = await ensureUserInvite(env, user);
+    const joined = invite
+      ? await one(env, "SELECT COUNT(*) AS c, MAX(created_at) AS last_joined FROM users WHERE invite_code = ?", [invite.code])
+      : null;
+    return html(
+      pages.referralsPage({
+        user,
+        invite,
+        inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
+        joinedCount: joined?.c || 0,
+        lastJoined: joined?.last_joined || null,
+        flash: flashFromUrl(url),
+      })
+    );
+  }
+
   // ---------- لوحة المستخدم ----------
   if (path === "/dashboard") {
     const { user, response } = await requireUser(env, request);
@@ -348,7 +412,7 @@ export async function handleWeb(request, env, url) {
     }
     if (section === "topups") {
       try {
-        topups = await all(env, "SELECT t.*, u.email FROM topups t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
+        topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
     if (section === "usage") {
@@ -499,29 +563,6 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ ${name} — ${state}`));
   }
 
-  const topupAction = path.match(/^\/admin\/topups\/([^/]+)\/(approve|reject)$/);
-  if (topupAction && method === "POST") {
-    const { user: admin, response } = await requireAdmin(env, request);
-    if (response) return response;
-    const [, id, action] = topupAction;
-    const topup = await one(env, "SELECT * FROM topups WHERE id = ?", [id]);
-    if (!topup) return redirect("/admin/topups?err=" + encodeURIComponent("طلب الشحن غير موجود"));
-    if (topup.status !== "pending") return redirect("/admin/topups?err=" + encodeURIComponent("الطلب ده اتحسم قبل كده"));
-    const now = nowIso();
-    if (action === "approve") {
-      const micros = Math.round((Number(topup.amount_egp) / EGP_PER_USD) * 1e6);
-      const target = await one(env, "SELECT * FROM users WHERE id = ?", [topup.user_id]);
-      if (!target) return redirect("/admin/topups?err=" + encodeURIComponent("المستخدم غير موجود"));
-      await run(env, "UPDATE users SET balance_micros = balance_micros + ?, updated_at = ? WHERE id = ?", [micros, now, target.id]);
-      await run(env, "UPDATE topups SET status = 'approved', decided_at = ?, decided_by = ? WHERE id = ?", [now, admin.id, id]);
-      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
-        newId("log_"), admin.id, "topup", target.id, `+${topup.amount_egp} EGP`, now,
-      ]);
-      return redirect("/admin/topups?ok=" + encodeURIComponent(`تم شحن ${topup.amount_egp} ج.م لـ ${target.email}`));
-    }
-    await run(env, "UPDATE topups SET status = 'rejected', decided_at = ?, decided_by = ? WHERE id = ?", [now, admin.id, id]);
-    return redirect("/admin/topups?ok=" + encodeURIComponent("تم رفض طلب الشحن"));
-  }
 
   if (path === "/admin/signup-mode" && method === "POST") {
     const { response } = await requireAdmin(env, request);
@@ -576,6 +617,24 @@ export async function handleWeb(request, env, url) {
       await run(env, "UPDATE invite_codes SET revoked = 1 WHERE code = ?", [targetId]);
       return redirect("/admin/codes?ok=" + encodeURIComponent("تم إلغاء الكود"));
     }
+  }
+
+  const topupAction = path.match(/^\/admin\/topups\/([^/]+)\/(approve|reject)$/);
+  if (topupAction && method === "POST") {
+    const { user: admin, response } = await requireAdmin(env, request);
+    if (response) return response;
+    const [, topupId, action] = topupAction;
+    const approve = action === "approve";
+    const result = await decideRequest(env, admin, topupId, approve);
+    if (!result.ok) return redirect("/admin/topups?err=" + encodeURIComponent(result.error));
+    return redirect(
+      "/admin/topups?ok=" +
+        encodeURIComponent(
+          approve
+            ? `تمت الموافقة على ${result.request.amount_egp} ج.م — الرصيد اتضاف.`
+            : `تم رفض طلب ${result.request.amount_egp} ج.م.`
+        )
+    );
   }
 
   if (path === "/admin/invites" && method === "POST") {
