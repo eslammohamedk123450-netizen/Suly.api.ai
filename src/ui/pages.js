@@ -547,60 +547,106 @@ const STRENGTHS = {
   vision: "بيقدر يقرأ الصور اللي تبعتها مع الطلب.",
 };
 
-function priceCell(m) {
-  const inP = Number.isFinite(m.price_in_egp) ? `${m.price_in_egp.toFixed(2)} ج.م` : "غير محدد";
-  const outP = Number.isFinite(m.price_out_egp) ? `${m.price_out_egp.toFixed(2)} ج.م` : "غير محدد";
-  return { inP, outP };
+const FAMILY_ICON = {
+  onyx: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 5-7 13L5 8z"/><path d="M5 8h14"/></svg>',
+  apex: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l3.2 6.4 7 1-5 4.9 1.2 7-6.4-3.4L5.6 22l1.2-7-5-4.9 7-1z"/></svg>',
+};
+
+const MODEL_CSS = `<style>
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:16px;margin-top:18px}
+  .mcard{position:relative;border:1px solid rgba(255,255,255,.07);border-radius:18px;background:linear-gradient(180deg,rgba(124,92,255,.06),rgba(255,255,255,.015));padding:18px;display:flex;flex-direction:column;gap:14px;min-height:280px;box-shadow:0 0 0 1px rgba(124,92,255,.05),0 18px 40px -28px rgba(124,92,255,.55);transition:border-color .15s ease,box-shadow .15s ease}
+  .mcard:hover{border-color:rgba(124,92,255,.45);box-shadow:0 0 0 1px rgba(124,92,255,.18),0 22px 46px -26px rgba(124,92,255,.7)}
+  .mtop{display:flex;align-items:center;gap:10px}
+  .mfam{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#8B6BFF,#5B7CFF)}
+  .mfam svg{width:18px;height:18px}
+  .mfam-name{display:flex;flex-direction:column;line-height:1.15}
+  .mfam-name b{font-size:13.5px}
+  .mfam-name span{font-size:11.5px;color:var(--muted)}
+  .mbadge{margin-inline-start:auto;font-size:11px;padding:4px 10px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--text)}
+  .mprice-hero{display:flex;flex-direction:column;gap:2px}
+  .mprice-hero .big{font-size:26px;font-weight:800;letter-spacing:-.5px}
+  .mprice-hero .unit{font-size:11.5px;color:var(--muted)}
+  .mpair{display:flex;gap:18px;border-top:1px solid rgba(255,255,255,.06);padding-top:12px}
+  .mpair>div{display:flex;flex-direction:column;gap:2px}
+  .mpair .plabel{font-size:11px;color:var(--muted)}
+  .mpair b{font-size:13.5px}
+  .mtags{display:flex;flex-wrap:wrap;gap:6px}
+  .mtag{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:var(--muted)}
+  .mfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
+  .mgradient{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px;border-radius:11px;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(135deg,#8B6BFF,#5B7CFF);box-shadow:0 8px 22px -12px rgba(124,92,255,.9)}
+  .mlink{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted)}
+  .mlink:hover{color:var(--text)}
+  @media(max-width:700px){.mcard{min-height:0}.mprice-hero .big{font-size:23px}}
+</style>`;
+
+function familyMark(m, families) {
+  const fam = families.find((f) => f.name === m.family) || {};
+  const icon = FAMILY_ICON[m.family] || FAMILY_ICON.onyx;
+  const level = m.level ? `مستوى ${m.level}` : "";
+  return `<div class="mfam">${icon}</div>
+    <div class="mfam-name"><b>${escapeHtml(fam.label || m.family || "Suly")}</b><span>${escapeHtml(level)}</span></div>`;
+}
+
+function badgesFor(models) {
+  const priced = models.filter((m) => Number.isFinite(m.price_in_egp));
+  let cheapest = null;
+  if (priced.length) cheapest = priced.reduce((a, b) => (b.price_in_egp < a.price_in_egp ? b : a)).name;
+  const maxLevel = Math.max(...models.map((m) => parseFloat(m.level) || 0));
+  const newest = models.find((m) => (parseFloat(m.level) || 0) === maxLevel);
+  const fastest = models.find((m) => (m.capabilities || []).includes("speed"));
+  const out = {};
+  for (const m of models) {
+    if (cheapest && m.name === cheapest) out[m.name] = "الأرخص";
+    else if (newest && m.name === newest.name) out[m.name] = "جديد";
+    else if (fastest && m.name === fastest.name) out[m.name] = "الأسرع";
+  }
+  return out;
+}
+
+function priceHero(m) {
+  const hasIn = Number.isFinite(m.price_in_egp);
+  const hasOut = Number.isFinite(m.price_out_egp);
+  const big = hasIn ? `${m.price_in_egp.toFixed(2)}` : hasOut ? `${m.price_out_egp.toFixed(2)}` : "—";
+  const unit = hasIn || hasOut ? "ج.م لكل مليون توكن" : "السعر بيتحدد قريبًا";
+  return `<div class="mprice-hero"><span class="big">${big}</span><span class="unit">${unit}</span></div>`;
+}
+
+function pricePair(m) {
+  const inP = Number.isFinite(m.price_in_egp) ? `${m.price_in_egp.toFixed(2)} ج.م` : "—";
+  const outP = Number.isFinite(m.price_out_egp) ? `${m.price_out_egp.toFixed(2)} ج.م` : "—";
+  return `<div class="mpair">
+    <div><span class="plabel">إدخال</span><b>${inP}</b></div>
+    <div><span class="plabel">إخراج</span><b>${outP}</b></div>
+  </div>`;
 }
 
 export function modelsPage({ user, families = [], models = [] }) {
+  const badges = badgesFor(models);
   const cards = models
     .map((m) => {
-      const { inP, outP } = priceCell(m);
       const tags = (m.capabilities || []).map((c) => `<span class="mtag">${CAP_TAGS[c] || escapeHtml(c)}</span>`).join("");
+      const badge = badges[m.name] ? `<span class="mbadge">${badges[m.name]}</span>` : "";
       return `<div class="mcard">
-        <div class="mhead">
-          <span class="mname">${escapeHtml(m.label)}</span>
-          <span class="mono small muted">${escapeHtml(m.name)}</span>
-        </div>
-        <div class="mprices">
-          <div><span class="plabel">إدخال</span><b>${inP}</b></div>
-          <div><span class="plabel">إخراج</span><b>${outP}</b></div>
-        </div>
-        <div class="mtags">${tags || '<span class="muted small">—</span>'}</div>
-        <div class="mactions">
-          <a class="btn btn-sm btn-primary" href="/playground?model=${encodeURIComponent(m.name)}">تجربة</a>
-          <a class="btn btn-sm" href="/models/${encodeURIComponent(m.name)}">تفاصيل</a>
+        <div class="mtop">${familyMark(m, families)}${badge}</div>
+        ${priceHero(m)}
+        ${pricePair(m)}
+        <div class="mtags">${tags || '<span class="mtag">—</span>'}</div>
+        <div class="mfoot">
+          <a class="mgradient" href="/playground?model=${encodeURIComponent(m.name)}">تجربة</a>
+          <a class="mlink" href="/models/${encodeURIComponent(m.name)}">تفاصيل <span aria-hidden="true">←</span></a>
         </div>
       </div>`;
     })
     .join("");
 
-  const style = `<style>
-    .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin-top:16px}
-    .mcard{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px;display:flex;flex-direction:column;gap:12px;aspect-ratio:1/1}
-    .mhead{display:flex;flex-direction:column;gap:4px}
-    .mname{font-weight:800;font-size:17px}
-    .mprices{display:flex;gap:10px}
-    .mprices>div{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(255,255,255,.02)}
-    .plabel{display:block;font-size:11.5px;color:var(--muted);margin-bottom:4px}
-    .mprices b{font-size:14px}
-    .mtags{display:flex;flex-wrap:wrap;gap:6px}
-    .mtag{font-size:11.5px;padding:4px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--text)}
-    .mactions{display:flex;gap:8px;margin-top:auto}
-    .mactions .btn{flex:1;justify-content:center}
-    @media(max-width:700px){.mcard{aspect-ratio:auto}}
-  </style>`;
-
-  const body = `${style}
+  const body = `${MODEL_CSS}
   <div class="sec-title"><h1 style="margin:0">الموديلات</h1><span class="muted small">${models.length} موديل</span></div>
   <p class="small muted">كل موديل اسمه ثابت عندنا. السعر بالجنيه لكل مليون توكن، ومفتاح واحد بيشتغل على كل الموديلات.</p>
   <div class="mgrid">${cards || '<div class="card"><p class="small muted center">مفيش موديلات متاحة دلوقتي.</p></div>'}</div>`;
   return shell({ title: "الموديلات", user, active: "models", body });
 }
 
-export function modelDetailPage({ user, model, siblings = [], baseUrl }) {
-  const { inP, outP } = priceCell(model);
+export function modelDetailPage({ user, model, siblings = [], families = [], baseUrl }) {
   const tags = (model.capabilities || []).map((c) => `<span class="mtag">${CAP_TAGS[c] || escapeHtml(c)}</span>`).join("");
   const strengths = (model.capabilities || [])
     .map((c) => `<li>${STRENGTHS[c] || escapeHtml(c)}</li>`)
@@ -650,16 +696,24 @@ console.log(r.choices[0].message.content);`;
         .join("")
     : '<p class="small muted">مفيش نماذج تانية في العائلة دي.</p>';
 
-  const style = `<style>
-    .mtag{font-size:11.5px;padding:4px 9px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line)}
-    .scard{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel);color:inherit}
+  const extra = `<style>
+    .scard{display:flex;flex-direction:column;gap:4px;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:14px;background:linear-gradient(180deg,rgba(124,92,255,.06),rgba(255,255,255,.015));color:inherit}
     .blogstrip{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:14px;padding:14px 16px;margin-top:18px;flex-wrap:wrap}
+    .dhero{display:flex;flex-direction:column;gap:14px;border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:18px;background:linear-gradient(180deg,rgba(124,92,255,.07),rgba(255,255,255,.015));margin-bottom:14px}
   </style>`;
 
-  const body = `${style}
+  const body = `${MODEL_CSS}${extra}
   <a class="small muted" href="/models">→ كل الموديلات</a>
-  <div class="sec-title" style="margin-top:10px"><h1 style="margin:0">${escapeHtml(model.label)}</h1><span class="badge">${escapeHtml(model.level ? "مستوى " + model.level : "")}</span></div>
+  <div class="sec-title" style="margin-top:10px"><h1 style="margin:0">${escapeHtml(model.label)}</h1></div>
   <p class="small muted">${escapeHtml(model.description || "")}</p>
+
+  <div class="dhero">
+    <div class="mtop" style="gap:10px">${familyMark(model, families)}</div>
+    <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap">
+      ${priceHero(model)}
+      ${pricePair(model)}
+    </div>
+  </div>
 
   <div class="card">
     <div class="sec-title"><h2>معرّف الموديل</h2></div>
@@ -682,11 +736,7 @@ console.log(r.choices[0].message.content);`;
 
   <div class="card">
     <div class="sec-title"><h2>السعر</h2><span class="small muted">لكل مليون توكن، بالجنيه المصري</span></div>
-    <div class="grid c2">
-      <div class="card stat"><div class="label">إدخال</div><div class="value">${inP}</div></div>
-      <div class="card stat"><div class="label">إخراج</div><div class="value">${outP}</div></div>
-    </div>
-    <p class="small muted" style="margin-top:10px">مفتاح واحد لكل النماذج — نفس المفتاح بيشتغل على كل موديلات سولي، من غير ما تعمل مفتاح جديد لكل موديل.</p>
+    <p class="small muted">مفتاح واحد لكل النماذج — نفس المفتاح بيشتغل على كل موديلات سولي، من غير ما تعمل مفتاح جديد لكل موديل.</p>
   </div>
 
   <div class="card">
@@ -697,7 +747,7 @@ console.log(r.choices[0].message.content);`;
   </div>
 
   <div class="card">
-    <div class="sec-title"><h2>جرّب قبل ما تبني</h2><a class="btn btn-sm btn-primary" href="/playground?model=${encodeURIComponent(model.name)}">افتح التجربة</a></div>
+    <div class="sec-title"><h2>جرّب قبل ما تبني</h2><a class="mgradient" href="/playground?model=${encodeURIComponent(model.name)}">افتح التجربة</a></div>
     <p class="small muted">اكتب رسالة وشوف الرد والتكلفة بالجنيه قبل ما تكتب سطر كود.</p>
   </div>
 

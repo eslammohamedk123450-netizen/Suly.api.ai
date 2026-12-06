@@ -163,7 +163,7 @@ export async function handleWeb(request, env, url) {
     const model = all.find((m) => m.name === wanted) || (await getModel(env, wanted));
     if (!model) return redirect("/models?err=" + encodeURIComponent("الموديل غير موجود"));
     const siblings = all.filter((m) => m.name !== model.name && m.family === model.family);
-    return html(pages.modelDetailPage({ user, model, siblings, baseUrl: baseUrl(url) }));
+    return html(pages.modelDetailPage({ user, model, siblings, families: await listFamilies(env), baseUrl: baseUrl(url) }));
   }
 
   if (path === "/models" && method === "GET") {
