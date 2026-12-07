@@ -590,7 +590,9 @@ const MODEL_CSS = `<style>
   .m3-prov{font-size:11px;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.06);
     border:1px solid rgba(255,255,255,.13);color:#C9D4EA;white-space:nowrap}
   .m3-flag{margin-inline-start:auto;font-size:11px;padding:4px 11px;border-radius:999px;
-    background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.34);color:#63E3B4;white-space:nowrap}
+    background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.34);color:#63E3B4;white-space:nowrap;
+    display:inline-flex;align-items:center;gap:5px}
+  .m3-flag svg.m3-clk{width:12px;height:12px;flex:0 0 12px;display:block}
   .m3-head{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
   .m3-name{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.15;color:#FFFFFF}
   .m3-id{font-size:11.5px;color:#8A96B0;direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;
@@ -722,8 +724,10 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
   const cards = ordered
     .map((m, i) => {
       const free = Boolean(m.freeNow);
+      const clockIcon =
+        '<svg class="m3-clk" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.4V12l3.1 2"/></svg>';
       const flag = free
-        ? '<span class="m3-flag">مجاني</span>'
+        ? `<span class="m3-flag">${clockIcon}مجاني</span>`
         : badges[m.name]
           ? `<span class="m3-flag">${badges[m.name]}</span>`
           : "";
