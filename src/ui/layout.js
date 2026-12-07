@@ -97,6 +97,7 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .hero .lead{font-size:16px;color:#A9B3C3;max-width:560px}
 .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:8px;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--muted);font-size:12px}
+svg{max-width:100%;height:auto}
 .feature .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-line);margin-bottom:10px;font-size:16px}
 .footer{border-top:1px solid var(--line);padding:16px 0 72px;color:var(--muted);font-size:12.5px}
 .footer .wrap{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}

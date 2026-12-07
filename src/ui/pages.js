@@ -584,7 +584,7 @@ const FAMILY_ICON = {
 
 const MODEL_CSS = `<style>
   .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:18px;margin-top:20px}
-  .mcard3{position:relative;display:flex;flex-direction:column;gap:15px;padding:20px 18px 18px;border-radius:20px;
+  .mcard3{position:relative;min-width:0;max-width:100%;display:flex;flex-direction:column;gap:15px;padding:20px 18px 18px;border-radius:20px;
     border:1px solid rgba(255,255,255,.08);
     background:radial-gradient(130% 95% at 50% 0%,#182034 0%,#0D1322 52%,#080C15 100%);
     color:#E8EDF9;box-shadow:0 1px 2px rgba(10,14,26,.35),0 26px 52px -32px rgba(10,14,26,.8);
@@ -597,7 +597,7 @@ const MODEL_CSS = `<style>
     background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.34);color:#63E3B4;white-space:nowrap}
   .m3-head{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
   .m3-name{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.15;color:#FFFFFF}
-  .m3-id{font-size:11.5px;color:#8A96B0;direction:ltr;unicode-bidi:isolate;
+  .m3-id{font-size:11.5px;color:#8A96B0;direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
   .m3-desc{font-size:12.5px;line-height:1.75;color:#A8B3CA;text-align:center;margin:0;min-height:44px}
   .m3-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
@@ -619,8 +619,10 @@ const MODEL_CSS = `<style>
   .mcard3 a.m3-primary:hover{filter:brightness(1.06);color:#FFFFFF}
   .mcard3 a.m3-secondary{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#DDE5F5}
   .mcard3 a.m3-secondary:hover{background:rgba(255,255,255,.1);color:#FFFFFF}
-  @media(max-width:700px){
+  @media(max-width:820px){
     .mgrid{grid-template-columns:1fr;gap:14px}
+  }
+  @media(max-width:700px){
     .mcard3{padding:18px 16px 16px;border-radius:18px}
     .m3-name{font-size:21px}
     .m3-desc{min-height:0}
@@ -788,6 +790,20 @@ console.log(r.choices[0].message.content);`;
     .scard{display:flex;flex-direction:column;gap:4px;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:14px;background:linear-gradient(180deg,rgba(124,92,255,.06),rgba(255,255,255,.015));color:inherit}
     .blogstrip{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--accent-line);background:var(--accent-soft);border-radius:14px;padding:14px 16px;margin-top:18px;flex-wrap:wrap}
     .dhero{display:flex;flex-direction:column;gap:14px;border:1px solid rgba(255,255,255,.07);border-radius:18px;padding:18px;background:linear-gradient(180deg,rgba(124,92,255,.07),rgba(255,255,255,.015));margin-bottom:14px}
+    .mtop{display:flex;align-items:center;gap:10px;min-width:0}
+    .mfam{width:40px;height:40px;flex:0 0 40px;border-radius:12px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#4D6BFE,#3B56D9)}
+    .mfam svg{width:20px;height:20px;max-width:20px;max-height:20px}
+    .mfam-name{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+    .mfam-name b{font-size:13.5px;color:#FFFFFF}
+    .mfam-name span{font-size:11.5px;color:#98A4BC}
+    .mprice-hero .big{font-size:24px;font-weight:800;color:#fff}
+    .mprice-hero .unit{font-size:11.5px;color:#98A4BC}
+    .mpair{display:flex;gap:18px}
+    .mpair .plabel{font-size:11px;color:#98A4BC}
+    .mpair b{font-size:13.5px;color:#fff}
+    .mtags{display:flex;gap:6px;flex-wrap:wrap}
+    .mtag{font-size:11px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:#C3CDE1}
+    @media(max-width:820px){.mtop{flex-wrap:wrap}}
   </style>`;
 
   const body = `${MODEL_CSS}${extra}
@@ -795,11 +811,18 @@ console.log(r.choices[0].message.content);`;
   <div class="sec-title" style="margin-top:10px"><h1 style="margin:0">${escapeHtml(model.label)}</h1></div>
   <p class="small muted">${escapeHtml(model.description || "")}</p>
 
-  <div class="dhero">
-    <div class="mtop" style="gap:10px">${familyMark(model, families)}</div>
-    <div style="display:flex;gap:28px;align-items:center;flex-wrap:wrap">
-      ${priceHero(model)}
-      ${pricePair(model)}
+  <div class="mcard3" style="margin-bottom:14px">
+    <div class="m3-top"><span class="m3-prov">Suly Technologies</span>${badgesFor([model])[model.name] ? `<span class="m3-flag">${badgesFor([model])[model.name]}</span>` : ""}</div>
+    <div class="mtop">${familyMark(model, families)}</div>
+    <div class="m3-head">
+      <span class="m3-name" dir="ltr">${escapeHtml(model.label || model.name)}</span>
+      <span class="m3-id">${escapeHtml(model.name)}</span>
+    </div>
+    <p class="m3-desc">${escapeHtml(model.description || "")}</p>
+    <div class="m3-chips">${capChips(model)}</div>
+    <div class="m3-price">
+      ${priceCell("إدخال", model.price_in_egp)}
+      ${priceCell("إخراج", model.price_out_egp)}
     </div>
   </div>
 
