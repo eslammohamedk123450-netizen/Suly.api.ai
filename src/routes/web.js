@@ -450,22 +450,41 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     const { todaySpend } = await userStats(env, user.id, day);
-    const recent = await recentRequests(env, user.id, 10);
     const pending = await pendingFor(env, user.id);
-    const history = await historyFor(env, user.id, 1);
+    const history = await historyFor(env, user.id, 8);
     return html(
       pages.billingPage({
         user,
         todaySpend,
-        recent,
         packages: TOPUP_PACKAGES,
         pending,
-        lastDecided: history[0] || null,
+        history,
         payInfo: await getPayInfo(env),
         identity: await getIdentity(env),
         flash: flashFromUrl(url),
       })
     );
+  }
+
+  // طلب شحن كامل من النافذة: مبلغ + طريقة + رقم + صورة الإيصال في خطوة واحدة.
+  if (path === "/billing/topup/submit" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const raw = String(form.get("proof") || "");
+    if (!raw || !raw.startsWith("data:image/")) {
+      return redirect("/billing?err=" + encodeURIComponent("صورة التحويل إجبارية — اختار صورة الأول."));
+    }
+    const result = await createRequest(env, user, {
+      egp: form.get("amount"),
+      method: form.get("method") || "wallet",
+      sender: form.get("sender"),
+    });
+    if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
+    const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
+    const out = await attachProof(env, user.id, result.id, { mime, data: raw });
+    if (!out.ok) return redirect("/billing?err=" + encodeURIComponent(out.error));
+    return redirect("/billing?ok=" + encodeURIComponent("وصل طلبك وصورة التحويل. الإدارة هتراجعه وتضيف الرصيد."));
   }
 
   if (path === "/billing/topup" && method === "POST") {

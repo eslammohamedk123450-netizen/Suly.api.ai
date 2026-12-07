@@ -1430,187 +1430,242 @@ function whenCell(iso) {
   return `<span dir="ltr" style="white-space:nowrap">${escapeHtml(d)}</span><br><span dir="ltr" style="white-space:nowrap">${escapeHtml(t)}</span>`;
 }
 
-export function billingPage({ user, todaySpend = 0, recent = [], packages = [], pending = null, lastDecided = null, payInfo = {}, flash = "" }) {
-  const cap = Number(user.daily_cap_micros) || 0;
-  const capPct = cap > 0 ? Math.min(100, Math.round((todaySpend / cap) * 100)) : 0;
-  const presets = packages.map((p) => p.egp);
+export function billingPage({ user, todaySpend = 0, packages = [], pending = null, history = [], payInfo = {}, flash = "" }) {
+  const wanted = [100, 200, 500, 1000, 2000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
+  const presets = wanted.length ? wanted : packages.map((p) => p.egp);
+  const walletReady = Boolean(payInfo.pay_wallet_number);
 
-  const openCard = pending
-    ? `<div class="card">
-        <div class="sec-title"><h2>طلب شحن مفتوح</h2>${topupBadge(pending.status)}</div>
-        <div class="openrow">
-          <div><span class="small muted">المبلغ</span><b>${fmtEgpRaw(pending.amount_egp)} ج.م</b></div>
-          <div><span class="small muted">كود الطلب</span><b class="mono" dir="ltr">${escapeHtml(pending.code || pending.id.slice(-6))}</b></div>
-          <div><span class="small muted">اتسجل</span><b class="small">${whenText(pending.created_at)}</b></div>
-        </div>
-        <p class="small muted" style="margin:10px 0 0">${escapeHtml(topupHint(pending.status))}.</p>
-        <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
-          <a class="btn btn-primary btn-sm" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
-          <form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
-            <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
-            <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
-          </form>
+  const statusInfo = (st) =>
+    st === "approved"
+      ? { label: "ناجح", cls: "ok" }
+      : st === "rejected"
+        ? { label: "مرفوض", cls: "bad" }
+        : st === "canceled"
+          ? { label: "ملغي", cls: "" }
+          : { label: "بانتظار المراجعة", cls: "warn" };
+
+  const histRows = history.length
+    ? history
+        .map((t) => {
+          const st = statusInfo(t.status);
+          return `<div class="hrow">
+            <div class="hicon">${ICON_COIN}</div>
+            <div class="hmain">
+              <div class="htop"><b>${fmtEgpRaw(t.amount_egp)} ج.م</b><span class="badge ${st.cls}">${st.label}</span></div>
+              <div class="hsub">${escapeHtml(methodLabel(t.method) || "فودافون كاش")} · ${whenText(t.decided_at || t.created_at)}${t.code ? ` · <span class="mono" dir="ltr">${escapeHtml(t.code)}</span>` : ""}</div>
+              ${t.status === "rejected" && t.reject_reason ? `<div class="hreason">سبب الرفض: ${escapeHtml(t.reject_reason)}</div>` : ""}
+            </div>
+          </div>`;
+        })
+        .join("")
+    : `<p class="small muted center" style="margin:20px 0">مفيش عمليات شحن لسه.</p>`;
+
+  const pendingCard = pending
+    ? `<div class="bcard">
+        <div class="hicon">${ICON_COIN}</div>
+        <div class="hmain">
+          <div class="htop"><b>طلب شحن مفتوح</b><span class="badge warn">${pending.status === "review" ? "بانتظار المراجعة" : "بانتظار التحويل"}</span></div>
+          <div class="hsub">${fmtEgpRaw(pending.amount_egp)} ج.م · ${escapeHtml(pending.code || pending.id.slice(-6))}</div>
+          <div class="actions" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+            <a class="btn btn-sm btn-primary" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
+            <form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+              <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
+              <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
+            </form>
+          </div>
         </div>
       </div>`
     : "";
 
-  const lastCard =
-    !pending && lastDecided
-      ? `<div class="card">
-          <div class="sec-title"><h2>آخر طلب شحن</h2>${topupBadge(lastDecided.status)}</div>
-          <p class="small" style="margin:0"><strong>${fmtEgpRaw(lastDecided.amount_egp)} ج.م</strong> — ${escapeHtml(
-          topupHint(lastDecided.status)
-        )} <span class="muted">(${whenText(lastDecided.decided_at || lastDecided.created_at)})</span></p>
-        </div>`
-      : "";
-
-  const presetBtns = presets
-    .map((egp) => `<button class="amt" type="button" data-amt="${egp}">${egp}</button>`)
-    .join("");
-
-  const methodReady = (k) =>
-    k === "wallet" ? Boolean(payInfo.pay_wallet_number) : k === "instapay" ? Boolean(payInfo.pay_instapay) : Boolean(payInfo.pay_bank_account);
-  const readyMethods = PAY_METHODS.filter((m) => methodReady(m.key));
-  const shownMethods = readyMethods.length ? readyMethods : PAY_METHODS;
-
-  const payOpts = shownMethods.map(
-    (m, i) => `<label class="pay-opt">
-      <input type="radio" name="method" value="${escapeHtml(m.key)}" ${i === 0 ? "checked" : ""}>
-      <span><b>${escapeHtml(m.label)}</b><small>${escapeHtml(m.hint)}</small></span>
-    </label>`
-  ).join("");
-
-  const topupCard = pending
-    ? `<div class="card"><div class="sec-title"><h2>شحن رصيد جديد</h2></div>
-        <p class="small muted" style="margin:0">عندك طلب مفتوح — كمّله أو الغيه قبل ما تعمل طلب جديد.</p></div>`
-    : `<div class="card">
-    <div class="sec-title"><h2>شحن رصيد جديد</h2><span class="small muted">الرصيد بيزيد بعد موافقة الإدارة</span></div>
-    <form method="post" action="/billing/topup" id="topupForm">
-      <label class="fieldlabel">مبلغ الشحن</label>
-      <div class="amt-row">${presetBtns}
-        <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr"></div>
-      </div>
-      <p class="small muted" style="margin:8px 0 0">الحد الأدنى ${TOPUP_MIN_EGP.toFixed(2)} — الأقصى ${TOPUP_MAX_EGP.toLocaleString("en-US", { minimumFractionDigits: 2 })} ج.م</p>
-
-      <label class="fieldlabel" style="margin-top:16px">طريقة الدفع</label>
-      <div class="pay-row">${payOpts}</div>
-
-      <label class="fieldlabel" style="margin-top:16px">رقم المحفظة اللي هتحوّل منه</label>
-      <input id="senderInput" name="sender" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="01xxxxxxxxx" dir="ltr" style="max-width:260px">
-      <p class="small muted" id="senderHint" style="margin:8px 0 0">١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.</p>
-
-      <button class="btn btn-primary btn-lg" type="submit" style="margin-top:16px">تأكيد الشحن</button>
-      <p class="small muted" style="margin:10px 0 0">مفيش دفع بالكارت. بعد التأكيد هتظهر لك بيانات التحويل وكود الطلب.</p>
-    </form>
-  </div>`;
-
-  const chargeRows = recent.length
-    ? recent
-        .map(
-          (r) => `<tr>
-          <td class="mono small">${whenCell(r.created_at)}</td>
-          <td><span class="badge" style="white-space:nowrap">${escapeHtml(r.model)}</span></td>
-          <td class="num hide-sm">${fmtTokens((r.prompt_tokens || 0) + (r.completion_tokens || 0))}</td>
-          <td class="num">${fmtEgp(r.cost_micros)}</td>
-          <td>${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td>
-        </tr>`
-        )
-        .join("")
-    : `<tr><td colspan="5" class="muted center">مفيش عمليات لسه — أول طلب هيتخصم من الرصيد هيظهر هنا.</td></tr>`;
+  const amountBtns = presets.map((egp) => `<button class="amt" type="button" data-amt="${egp}"><b>${egp}</b><small>ج.م</small></button>`).join("");
 
   const body = `
-  ${BILLING_CSS}
+  <style>
+  .bill .bhead{margin-bottom:14px}
+  .bill .bhead h1{margin:0 0 10px;font-size:26px;line-height:1.2}
+  .bill .bhead .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 26px;
+    font-size:15px;font-weight:800;border-radius:12px;box-shadow:0 10px 22px -12px var(--accent)}
+  .bill .btiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
+  .bill .btile{padding:14px;border-radius:16px;border:1px solid var(--line);background:var(--panel);box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .bill .btile .btop{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .bill .btile .bi{width:28px;height:28px;flex:0 0 28px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+  .bill .btile .bi svg{width:16px;height:16px}
+  .bill .btile .bl{font-size:12px;color:var(--muted)}
+  .bill .btile .bv{font-size:20px;font-weight:800;letter-spacing:-.4px;line-height:1.3}
+  .bill .btile .bh{font-size:11.5px;color:var(--muted);margin-top:4px}
+  .bill .bcard{display:flex;gap:13px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px 16px;margin-bottom:14px}
+  .bill .hicon{width:38px;height:38px;flex:0 0 38px;border-radius:11px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent)}
+  .bill .hicon svg{width:19px;height:19px}
+  .bill .hmain{min-width:0;flex:1 1 auto}
+  .bill .htop{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px}
+  .bill .hsub{font-size:12.5px;color:var(--muted);margin-top:5px}
+  .bill .hreason{margin-top:7px;font-size:12.5px;background:rgba(229,72,77,.08);border:1px solid rgba(229,72,77,.22);color:#A8304A;border-radius:10px;padding:7px 10px;line-height:1.7}
+  .bill .hlist .hrow{display:flex;gap:13px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--line)}
+  .bill .hlist .hrow:first-child{border-top:0;padding-top:2px}
+  .bill .sec-title h2{margin:0}
+  .tmodal{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:16px;
+    background:rgba(12,18,32,.55);backdrop-filter:blur(3px)}
+  .tmodal.on{display:flex}
+  .tbox{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--panel);border-radius:20px;
+    border:1px solid var(--line);box-shadow:0 30px 80px -30px rgba(12,18,32,.6);padding:18px}
+  .tbox .thead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+  .tbox .thead h2{margin:0;font-size:19px}
+  .tbox .thead button{margin-inline-start:auto;border:1px solid var(--line2);background:var(--bg2);color:var(--muted);
+    width:32px;height:32px;border-radius:9px;cursor:pointer;font-size:15px;line-height:1}
+  .tstep{font-size:12.5px;font-weight:800;color:var(--muted);margin:16px 0 8px}
+  .paypick{display:flex;align-items:center;gap:10px;border:1px solid var(--accent-line);background:var(--accent-soft);
+    border-radius:12px;padding:10px 12px;cursor:pointer}
+  .paypick input{width:16px;height:16px;accent-color:var(--accent)}
+  .paypick .pico{width:30px;height:30px;flex:0 0 30px;border-radius:9px;display:grid;place-items:center;background:var(--panel);color:var(--accent)}
+  .paypick .pico svg{width:17px;height:17px}
+  .paypick b{display:block;font-size:14px}
+  .paypick small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+  .amt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .amt-grid .amt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:54px;
+    border:1px solid var(--line2);background:var(--bg2);border-radius:12px;cursor:pointer;font:inherit;color:var(--text)}
+  .amt-grid .amt b{font-size:15px;font-weight:800}
+  .amt-grid .amt small{font-size:10.5px;color:var(--muted)}
+  .amt-grid .amt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+  .amt-grid .amt-custom input{height:54px;text-align:center;font-weight:700}
+  .filebox{display:flex;align-items:center;gap:10px;border:1px dashed var(--line2);border-radius:12px;padding:12px;cursor:pointer;background:var(--bg2)}
+  .filebox input{position:absolute;opacity:0;width:1px;height:1px}
+  .filebox span{font-size:12.5px;color:var(--muted)}
+  .filebox.has{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+  .tprev{margin-top:10px;width:100%;max-height:190px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+  .tbox .btn-send{width:100%;margin-top:16px}
+  .tbox .tn {color:#fff;background:var(--accent);border-color:var(--accent)}
+  @media(max-width:640px){
+    .bill .bhead h1{font-size:22px}
+    .bill .btiles{grid-template-columns:1fr}
+    .tbox{padding:14px;border-radius:16px}
+  }
+  </style>
   ${flash}
-  <div class="sec-title"><h1 style="margin:0">الرصيد والشحن</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
-  <p class="muted">كل المبالغ بالجنيه المصري. مفيش دفع بالكارت على الموقع: بتطلب شحن، بتحوّل المبلغ، بترفع صورة التحويل، والإدارة بتراجع وتضيف الرصيد.</p>
+  <div class="bill">
+    <div class="bhead">
+      <h1>الرصيد والشحن</h1>
+      <button class="btn btn-primary" type="button" id="openTopup"${pending ? " disabled" : ""}>اشحن الآن</button>
+    </div>
 
-  <div class="grid c3">
-    <div class="card stat">
-      <div class="label">الرصيد الحالي</div>
-      <div class="value">${fmtEgpNumber(user.balance_micros)} ${EGP_UNIT}</div>
-      <div class="hint">متاح للطلبات دلوقتي</div>
+    <div class="btiles">
+      <div class="btile">
+        <div class="btop"><span class="bi">${ICON_WALLET}</span><span class="bl">الرصيد الحالي</span></div>
+        <div class="bv">${fmtEgpNumber(user.balance_micros)} ${EGP_UNIT}</div>
+        <div class="bh">متاح للطلبات دلوقتي</div>
+      </div>
+      <div class="btile">
+        <div class="btop"><span class="bi">${ICON_CHART}</span><span class="bl">استهلاك النهارده</span></div>
+        <div class="bv">${fmtEgpNumber(todaySpend)} ${EGP_UNIT}</div>
+        <div class="bh">من أول اليوم بتوقيت القاهرة</div>
+      </div>
     </div>
-    <div class="card stat">
-      <div class="label">استهلاك النهارده</div>
-      <div class="value">${fmtEgpNumber(todaySpend)} ${EGP_UNIT}</div>
-      <div class="hint">من أول اليوم بتوقيت القاهرة</div>
-    </div>
-    <div class="card stat">
-      <div class="label">الحد اليومي</div>
-      <div class="value">${cap > 0 ? `${fmtEgpNumber(cap)} ${EGP_UNIT}` : "بدون حد"}</div>
-      ${
-        cap > 0
-          ? `<div class="bar"><i style="width:${capPct}%"></i></div><div class="hint">استخدمت ${fmtEgpNumber(todaySpend)} ج.م من ${fmtEgpNumber(cap)} ج.م (${capPct}%)</div>`
-          : `<div class="hint">مفيش حد يومي على حسابك</div>`
-      }
+
+    ${pendingCard}
+
+    <div class="card">
+      <div class="sec-title"><h2>سجل الشحن</h2><span class="small muted">آخر العمليات</span></div>
+      <div class="hlist">${histRows}</div>
     </div>
   </div>
 
-  ${openCard}
-  ${lastCard}
-  ${topupCard}
+  <div class="tmodal" id="tmodal" aria-hidden="true">
+    <div class="tbox" role="dialog" aria-modal="true" aria-label="شحن رصيد">
+      <div class="thead"><h2>اشحن رصيدك</h2><button type="button" id="tclose" aria-label="إغلاق">✕</button></div>
+      <form method="post" action="/billing/topup/submit" id="tform">
+        <div class="tstep">١ · اختر نوع الدفع</div>
+        <label class="paypick">
+          <input type="radio" name="method" value="wallet" checked>
+          <span class="pico">${ICON_WALLET}</span>
+          <span><b>فودافون كاش</b><small>${walletReady ? escapeHtml(payInfo.pay_wallet_number) + (payInfo.pay_wallet_name ? " — " + escapeHtml(payInfo.pay_wallet_name) : "") : "بيانات المحفظة هتظهر بعد التأكيد"}</small></span>
+        </label>
 
-  <div class="card">
-    <div class="sec-title"><h2>آخر ١٠ عمليات</h2><a class="small" href="/usage">كل الاستخدام</a></div>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>الوقت</th><th>الموديل</th><th class="num">التوكنز</th><th class="num">التكلفة (ج.م)</th><th>الحالة</th></tr></thead>
-      <tbody>${chargeRows}</tbody>
-    </table></div>
+        <div class="tstep">٢ · اختر قيمة الشحن</div>
+        <div class="amt-grid">${amountBtns}
+          <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr" aria-label="مبلغ مخصص"></div>
+        </div>
+
+        <div class="tstep">٣ · الرقم اللي حوّلت منه</div>
+        <input id="senderInput" name="sender" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="01xxxxxxxxx" dir="ltr" required>
+        <p class="small muted" style="margin:6px 0 0">١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.</p>
+
+        <div class="tstep">٤ · صورة التحويل</div>
+        <label class="filebox" id="filebox">
+          <input type="file" id="tproof" accept="image/*" required>
+          <span id="filelabel">ارفع صورة التحويل — إجباري</span>
+        </label>
+        <input type="hidden" name="proof" id="tproofdata">
+        <img id="tprev" class="tprev" alt="صورة التحويل" hidden>
+
+        <button class="btn btn-primary btn-send" type="submit" id="tsubmit">إرسال الطلب</button>
+        <p class="small muted" style="margin:10px 0 0">الرصيد بيزيد بعد ما الإدارة تراجع الإيصال.</p>
+      </form>
+    </div>
   </div>
 
-  <div class="card">
-    <h2>إزاي الشحن بيشتغل</h2>
-    <ol class="list-reset small muted" style="list-style:decimal;padding-inline-start:20px">
-      <li>تختار المبلغ وطريقة الدفع وتكتب رقم المحفظة اللي هتحوّل منه.</li>
-      <li>بعد «تأكيد الشحن» بتظهر لك بيانات التحويل وكود الطلب — بتحوّل المبلغ وبتكتب الكود في ملاحظات التحويل.</li>
-      <li>بترفع صورة التحويل من نفس الصفحة، والطلب يبقى «بانتظار المراجعة».</li>
-      <li>الإدارة بتراجع الإيصال، وأول ما توافق المبلغ بيتضاف لرصيدك.</li>
-    </ol>
-  </div>
   <script>
-    (function(){
-      var form = document.getElementById('topupForm');
-      if (!form) return;
-      var amt = document.getElementById('amtInput');
-      var btns = form.querySelectorAll('.amt');
-      function clearOn(){ for (var i=0;i<btns.length;i++) btns[i].classList.remove('on'); }
-      for (var i=0;i<btns.length;i++) {
-        (function(b){
-          b.addEventListener('click', function(){
-            clearOn(); b.classList.add('on'); amt.value = b.getAttribute('data-amt'); amt.focus();
-          });
-        })(btns[i]);
+  (function () {
+    var modal = document.getElementById('tmodal');
+    var openBtn = document.getElementById('openTopup');
+    var closeBtn = document.getElementById('tclose');
+    var form = document.getElementById('tform');
+    if (!modal || !form) return;
+    function open() { modal.classList.add('on'); modal.setAttribute('aria-hidden', 'false'); }
+    function close() { modal.classList.remove('on'); modal.setAttribute('aria-hidden', 'true'); }
+    if (openBtn) openBtn.addEventListener('click', open);
+    if (closeBtn) closeBtn.addEventListener('click', close);
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+    var amt = document.getElementById('amtInput');
+    var btns = form.querySelectorAll('.amt');
+    for (var i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.addEventListener('click', function () {
+          for (var j = 0; j < btns.length; j++) btns[j].classList.remove('on');
+          b.classList.add('on');
+          amt.value = b.getAttribute('data-amt');
+        });
+      })(btns[i]);
+    }
+
+    var file = document.getElementById('tproof');
+    var hidden = document.getElementById('tproofdata');
+    var box = document.getElementById('filebox');
+    var label = document.getElementById('filelabel');
+    var prev = document.getElementById('tprev');
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        hidden.value = reader.result;
+        prev.src = reader.result;
+        prev.hidden = false;
+        box.classList.add('has');
+        label.textContent = 'تم اختيار الصورة: ' + f.name;
+      };
+      reader.readAsDataURL(f);
+    });
+
+    form.addEventListener('submit', function (e) {
+      if (!hidden.value) {
+        e.preventDefault();
+        box.style.borderColor = '#E5484D';
+        label.textContent = 'صورة التحويل إجبارية — اختار صورة الأول';
+        return;
       }
-      amt.addEventListener('input', function(){ clearOn(); });
-      var sender = document.getElementById('senderInput');
-      var hint = document.getElementById('senderHint');
-      sender.addEventListener('input', function(){
-        var v = sender.value.replace(/\\D/g,'').slice(0,11);
-        if (sender.value !== v) sender.value = v;
-        var ok = /^01\\d{9}$/.test(v);
-        hint.textContent = !v ? '١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.' : ok ? 'الرقم صحيح.' : 'لازم ١١ رقم ويبدأ بـ 01.';
-        hint.style.color = !v ? '' : ok ? 'var(--ok)' : 'var(--bad)';
-      });
-      form.addEventListener('submit', function(e){
-        var a = Number(String(amt.value).replace(/,/g,''));
-        if (!a || a < ${TOPUP_MIN_EGP} || a > ${TOPUP_MAX_EGP}) {
-          e.preventDefault(); amt.focus();
-          hint.textContent = 'المبلغ لازم يكون بين ${TOPUP_MIN_EGP} و${TOPUP_MAX_EGP} ج.م.';
-          hint.style.color = 'var(--bad)';
-          return;
-        }
-        if (!/^01\\d{9}$/.test(sender.value)) {
-          e.preventDefault(); sender.focus();
-          hint.textContent = 'اكتب رقم المحفظة اللي هتحوّل منه (١١ رقم يبدأ بـ 01).';
-          hint.style.color = 'var(--bad)';
-        }
-      });
-    })();
+      if (!amt.value) {
+        e.preventDefault();
+        amt.focus();
+        return;
+      }
+    });
+  })();
   </script>`;
   return shell({ title: "الرصيد والشحن", user, active: "billing", body });
 }
 
-/** صفحة التحويل: بتظهر بعد تأكيد الشحن — بيانات التحويل + الكود + رفع الإيصال. */
+
 export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
   const code = req.code || req.id.slice(-6);
   const amount = `${fmtEgpRaw(req.amount_egp)} ج.م`;
@@ -1666,7 +1721,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
   const body = `
   ${BILLING_CSS}
   ${flash}
-  <div class="sec-title"><h1 style="margin:0">تحويل مبلغ الشحن</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
+  <div class="sec-title"><h1 style="margin:0">تحويل مبلغ الشحن</h1><span class="muted small">خطوة أخيرة</span></div>
 
   <div class="card">
     <div class="okhead">✓ تم تسجيل طلب الشحن</div>
@@ -1791,7 +1846,7 @@ const ISSUE_KINDS = [
 ];
 
 export function supportPage({ user = null, flash = "" } = {}) {
-  const userEmail = user ? user.email : "";
+  const userEmail = "";
   const emailHref = escapeHtml(mailtoUrl(SUPPORT_SUBJECT, userEmail ? `\n\nالحساب: ${userEmail}` : ""));
   const faq = FAQ.map(
     (f) => `<details class="faq">
