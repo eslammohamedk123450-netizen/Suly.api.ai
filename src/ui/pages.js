@@ -404,6 +404,32 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
   return shell({ title: "الاستخدام", user, active: "usage", body });
 }
 
+const COPY_CSS = `<style>
+.copyfield{margin:8px 0}
+.cflabel{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+.cfrow{display:flex;gap:8px;align-items:stretch}
+.cfinput{flex:1 1 auto;min-width:0;height:42px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;
+  background:var(--bg2);color:var(--text);font-size:13px;direction:ltr;text-align:left;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cfinput:focus{outline:none;border-color:var(--accent)}
+.cfbtn{white-space:nowrap;min-width:74px;font-weight:700}
+.fmtblock{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
+.fmtblock:first-of-type{border-top:0;padding-top:0;margin-top:6px}
+.fmtblock h3{margin:0 0 4px;font-size:16px}
+</style>`;
+
+/** حقل عنوان قابل للتحديد والنسخ بزرار واحد. */
+export function copyField(value, label = "") {
+  const v = escapeHtml(String(value));
+  return `<div class="copyfield">
+    ${label ? `<span class="cflabel">${escapeHtml(label)}</span>` : ""}
+    <div class="cfrow">
+      <input class="cfinput" dir="ltr" readonly value="${v}" aria-label="${escapeHtml(label || "العنوان")}" onclick="this.select()">
+      <button class="btn btn-sm copy cfbtn" type="button" data-copy="${v}">نسخ</button>
+    </div>
+  </div>`;
+}
+
 export function docsPage({ user, models, baseUrl }) {
   const modelRows = models
     .map(
@@ -473,12 +499,49 @@ API Key:  sk-suly-YOUR_KEY
 Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   const body = `
+  ${COPY_CSS}
   <h1>التوثيق</h1>
   <p class="lead" style="font-size:17px;color:#4A5468">البوابة بتتكلم نفس صيغة OpenAI، فبتشتغل مع أي مكتبة أو أداة بتدعم <span class="mono">base_url</span> مخصص.</p>
 
   <div class="grid c2" style="margin-top:18px">
-    <div class="card"><h2>العنوان الأساسي</h2>${codeBlock(`${baseUrl}/v1`)}<p class="small muted" style="margin-top:10px">مسار الشات: <span class="mono">/v1/chat/completions</span> — مسار الموديلات: <span class="mono">/v1/models</span></p></div>
+    <div class="card"><h2>العنوان الأساسي — OpenAI</h2>${copyField(`${baseUrl}/v1`, "Base URL")}<p class="small muted" style="margin-top:10px">مسار الشات: <span class="mono">/v1/chat/completions</span> — مسار الموديلات: <span class="mono">/v1/models</span></p></div>
     <div class="card"><h2>المصادقة</h2>${codeBlock('Authorization: Bearer sk-suly-YOUR_KEY')}<p class="small muted" style="margin-top:10px">${user ? 'المفتاح بتاعك موجود في <a href="/dashboard">لوحتك</a>.' : 'المفتاح بيتولد لحسابك بعد التسجيل.'}</p></div>
+  </div>
+
+  <div class="card" id="formats">
+    <div class="sec-title"><h2>تلات صيغ — نفس الموديلات ونفس الرصيد</h2><span class="muted small">اختار الصيغة اللي أداتك بتتكلمها</span></div>
+    <p class="small muted" style="margin-bottom:6px">كل المسارات بتحوّل داخليًا لنفس الموديلات ونفس الحساب: الخصم من الرصيد والحد اليومي بيتحسبوا بنفس الطريقة على التلاتة. اسم الموديل هو نفسه في كل المسارات (زي <span class="mono">suly-onyx-5</span>).</p>
+
+    <div class="fmtblock">
+      <h3>١. OpenAI — الأساسي</h3>
+      ${copyField(`${baseUrl}/v1`, "Base URL (OpenAI SDK / أي أداة متوافقة)")}
+      <p class="small muted">المسار: <span class="mono">POST /v1/chat/completions</span> — المصادقة: <span class="mono">Authorization: Bearer sk-suly-...</span> — بيدعم <span class="mono">stream:true</span>.</p>
+      ${codeBlock(`curl ${baseUrl}/v1/chat/completions \
+  -H "Authorization: Bearer sk-suly-YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"${models[0]?.name || "suly-onyx-5"}","messages":[{"role":"user","content":"اكتب سطر عن القاهرة"}]}'`)}
+    </div>
+
+    <div class="fmtblock">
+      <h3>٢. Anthropic — /v1/messages</h3>
+      ${copyField(baseUrl, "Base URL (Anthropic SDK: ANTHROPIC_BASE_URL)")}
+      <p class="small muted">المسار: <span class="mono">POST /v1/messages</span> — المصادقة: <span class="mono">x-api-key: sk-suly-...</span> (أو <span class="mono">Authorization: Bearer</span>) — بيقبل <span class="mono">system</span> و<span class="mono">max_tokens</span> و<span class="mono">stop_sequences</span>، والرد بيرجع بصيغة Anthropic (<span class="mono">content[].text</span> و<span class="mono">usage.input_tokens</span>). الستريمنج على المسار ده لسه مش مدعوم.</p>
+      ${codeBlock(`curl ${baseUrl}/v1/messages \
+  -H "x-api-key: sk-suly-YOUR_KEY" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"${models[0]?.name || "suly-onyx-5"}","max_tokens":256,"messages":[{"role":"user","content":"اكتب سطر عن القاهرة"}]}'`)}
+    </div>
+
+    <div class="fmtblock">
+      <h3>٣. Gemini — generateContent</h3>
+      ${copyField(baseUrl, "Base URL (Gemini SDK: httpOptions.base_url)")}
+      <p class="small muted">المسار: <span class="mono">POST /v1beta/models/{model}:generateContent</span> — المصادقة: <span class="mono">x-goog-api-key: sk-suly-...</span> أو <span class="mono">?key=</span> — بيقبل <span class="mono">contents[].parts[].text</span> و<span class="mono">systemInstruction</span> و<span class="mono">generationConfig</span>، والرد بيرجع بصيغة Gemini (<span class="mono">candidates[].content.parts[].text</span> و<span class="mono">usageMetadata</span>). <span class="mono">streamGenerateContent</span> لسه مش مدعوم.</p>
+      ${codeBlock(`curl "${baseUrl}/v1beta/models/${models[0]?.name || "suly-onyx-5"}:generateContent" \
+  -H "x-goog-api-key: sk-suly-YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"contents":[{"parts":[{"text":"اكتب سطر عن القاهرة"}]}]}'`)}
+    </div>
   </div>
 
   <div class="card">
@@ -675,7 +738,7 @@ export function errorPage({ title, message, user = null }) {
   return shell({ title, user, body });
 }
 
-export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
+export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl = "" }) {
   const activeKeys = keys.filter((k) => k.status === "active");
   const cards = keys.length
     ? keys
@@ -713,9 +776,18 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
     : `<div class="card"><p class="small muted center" style="margin:14px 0">مفيش مفاتيح لسه. اعمل أول مفتاح.</p></div>`;
 
   const body = `
+  ${COPY_CSS}
   ${flash}
   <div class="sec-title"><h1 style="margin:0">مفاتيح API</h1><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span></div>
   <p class="small muted" style="margin-bottom:14px">أنشئ مفاتيحك واطلع على دليل الربط.</p>
+  <div class="card" style="margin-bottom:14px">
+    ${copyField(`${baseUrl}/v1`, "Base URL (OpenAI)")}
+    <div class="grid c3" style="margin-top:10px;gap:10px">
+      <div>${copyField(baseUrl, "Anthropic")}</div>
+      <div>${copyField(baseUrl, "Gemini")}</div>
+      <div><a class="btn btn-sm" href="/docs#formats">باقي الصيغ في التوثيق</a></div>
+    </div>
+  </div>
   ${newKey ? `<div class="card" style="margin-bottom:14px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
     <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
     <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي.</p></div>` : ""}
@@ -2413,6 +2485,7 @@ console.log(resp.choices[0].message.content);`;
     .guide .gtab{font-size:12px;padding:6px 12px}
   }
   </style>
+  ${COPY_CSS}
   ${flash}
   <div class="guide">
     <div class="ghero">
@@ -2442,10 +2515,7 @@ console.log(resp.choices[0].message.content);`;
       <div class="gbody">
         <h2>نقطة النهاية — Base URL</h2>
         <p>ضع هذا الرابط كـ Base URL في أي مكتبة أو أداة تدعم OpenAI.</p>
-        <div class="gurl">
-          <code>${BASE}</code>
-          <button class="btn btn-sm copy" type="button" data-copy="${BASE}">نسخ</button>
-        </div>
+        ${copyField(BASE, "Base URL")}
         <div class="gcta" style="margin-top:12px"><a class="btn btn-sm" href="/keys">روح للمفاتيح</a></div>
       </div>
     </div>

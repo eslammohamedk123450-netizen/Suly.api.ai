@@ -16,8 +16,12 @@ function apiError(status, message, type = "invalid_request_error", code = null, 
   return json(e.payload, e.status);
 }
 
-async function authenticate(env, request) {
-  const token = bearer(request);
+async function authenticate(env, request, url = null) {
+  const token =
+    bearer(request) ||
+    request.headers.get("x-api-key") ||
+    request.headers.get("x-goog-api-key") ||
+    (url ? url.searchParams.get("key") : null);
   if (!token) return { error: apiError(401, "مفيش مفتاح في الهيدر. ابعت Authorization: Bearer sk-suly-...", "authentication_error", "missing_api_key") };
   const hash = await sha256Hex(token);
   const row = await one(
@@ -368,6 +372,116 @@ export async function runChatCompletion(env, user, keyId, body) {
   };
 }
 
+
+// ---------- توافق مع صيغ تانية (Anthropic / Gemini) ----------
+
+function textFromBlocks(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((b) => b && (b.type === "text" || b.type === "input_text" || b.type === "output_text") && typeof b.text === "string")
+    .map((b) => b.text)
+    .join("\n");
+}
+
+/** جسم Anthropic /v1/messages → جسم OpenAI. */
+function anthropicToOpenAi(body, fallbackModel) {
+  const messages = [];
+  const sys = textFromBlocks(body?.system);
+  if (sys.trim()) messages.push({ role: "system", content: sys });
+  for (const m of Array.isArray(body?.messages) ? body.messages : []) {
+    const text = textFromBlocks(m?.content);
+    if (!text.trim()) continue;
+    messages.push({ role: m?.role === "assistant" ? "assistant" : "user", content: text });
+  }
+  const out = { model: body?.model || fallbackModel || "", messages };
+  if (body?.max_tokens !== undefined) out.max_tokens = body.max_tokens;
+  if (body?.temperature !== undefined) out.temperature = body.temperature;
+  if (body?.top_p !== undefined) out.top_p = body.top_p;
+  if (Array.isArray(body?.stop_sequences) && body.stop_sequences.length) out.stop = body.stop_sequences;
+  if (body?.stream === true) out.stream = true;
+  return out;
+}
+
+/** رد OpenAI → رد Anthropic. */
+function openAiToAnthropic(payload) {
+  const choice = payload?.choices?.[0] || {};
+  const text = typeof choice.message?.content === "string" ? choice.message.content : "";
+  const u = payload?.usage || {};
+  const fr = choice.finish_reason;
+  return {
+    id: "msg_" + newId(""),
+    type: "message",
+    role: "assistant",
+    model: payload?.model || "",
+    content: text ? [{ type: "text", text }] : [],
+    stop_reason: fr === "length" ? "max_tokens" : fr === "tool_calls" ? "tool_use" : "end_turn",
+    stop_sequence: null,
+    usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 },
+  };
+}
+
+function authMessage(status) {
+  if (status === 403) return "المفتاح متوقف أو الحساب موقوف أو البريد لسه مش متأكد.";
+  if (status === 429) return "وصلت للحد اليومي.";
+  return "مفتاح الـ API غير صحيح أو ناقص. ابعت Authorization: Bearer sk-suly-...";
+}
+
+function anthropicError(status, message, type = "invalid_request_error") {
+  const map = { 401: "authentication_error", 403: "permission_error", 404: "not_found_error", 429: "rate_limit_error", 402: "insufficient_quota" };
+  return json({ type: "error", error: { type: map[status] || type, message } }, status);
+}
+
+/** جسم Gemini generateContent → جسم OpenAI. */
+function geminiToOpenAi(body, modelName) {
+  const messages = [];
+  const sysParts = body?.systemInstruction?.parts || body?.system_instruction?.parts;
+  if (Array.isArray(sysParts)) {
+    const sys = sysParts.map((p) => (typeof p?.text === "string" ? p.text : "")).join("\n");
+    if (sys.trim()) messages.push({ role: "system", content: sys });
+  }
+  for (const c of Array.isArray(body?.contents) ? body.contents : []) {
+    const text = (Array.isArray(c?.parts) ? c.parts : []).map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
+    if (!text.trim()) continue;
+    messages.push({ role: c?.role === "model" ? "assistant" : "user", content: text });
+  }
+  const gc = body?.generationConfig || body?.generation_config || {};
+  const out = { model: modelName, messages };
+  if (gc.temperature !== undefined) out.temperature = gc.temperature;
+  if (gc.topP !== undefined) out.top_p = gc.topP;
+  if (gc.maxOutputTokens !== undefined) out.max_tokens = gc.maxOutputTokens;
+  if (Array.isArray(gc.stopSequences) && gc.stopSequences.length) out.stop = gc.stopSequences;
+  return out;
+}
+
+/** رد OpenAI → رد Gemini. */
+function openAiToGemini(payload) {
+  const choice = payload?.choices?.[0] || {};
+  const text = typeof choice.message?.content === "string" ? choice.message.content : "";
+  const u = payload?.usage || {};
+  return {
+    candidates: [
+      {
+        content: { parts: text ? [{ text }] : [], role: "model" },
+        finishReason: choice.finish_reason === "length" ? "MAX_TOKENS" : "STOP",
+        index: 0,
+        safetyRatings: [],
+      },
+    ],
+    usageMetadata: {
+      promptTokenCount: u.prompt_tokens || 0,
+      candidatesTokenCount: u.completion_tokens || 0,
+      totalTokenCount: u.total_tokens || (u.prompt_tokens || 0) + (u.completion_tokens || 0),
+    },
+    modelVersion: payload?.model || "",
+  };
+}
+
+function geminiError(status, message) {
+  const map = { 400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 429: "RESOURCE_EXHAUSTED", 402: "RESOURCE_EXHAUSTED", 502: "INTERNAL" };
+  return json({ error: { code: status, message, status: map[status] || "INTERNAL" } }, status);
+}
+
 export async function handleApi(request, env, url) {
   const path = url.pathname.replace(/\/+$/, "");
   const method = request.method.toUpperCase();
@@ -422,6 +536,47 @@ export async function handleApi(request, env, url) {
     const result = await runChatCompletion(env, auth.user, auth.keyId, body);
     if (result.stream) return new Response(result.stream, { status: result.status, headers: result.headers });
     return json(result.payload, result.status);
+  }
+
+  // ---------- Anthropic-compatible: /v1/messages ----------
+  if (path === "/v1/messages" && method === "POST") {
+    const auth = await authenticate(env, request, url);
+    if (auth.error) return anthropicError(auth.error.status || 401, authMessage(auth.error.status));
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return anthropicError(400, "الجسم لازم يكون JSON صالح.");
+    }
+    if (body?.stream === true) {
+      return anthropicError(400, "الستريمنج على مسار Anthropic لسه مش مدعوم. ابعت stream:false، أو استخدم /v1/chat/completions للستريمنج.");
+    }
+    const oai = anthropicToOpenAi(body);
+    const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
+    if (result.stream) return anthropicError(400, "الستريمنج على مسار Anthropic لسه مش مدعوم.");
+    if (result.status !== 200) return anthropicError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    return json(openAiToAnthropic(result.payload), 200);
+  }
+
+  // ---------- Gemini-compatible: /v1beta/models/{model}:generateContent ----------
+  const gem = path.match(/^\/v1beta\/models\/([^/:]+):(generateContent|streamGenerateContent)$/);
+  if (gem && method === "POST") {
+    const auth = await authenticate(env, request, url);
+    if (auth.error) return geminiError(auth.error.status || 401, authMessage(auth.error.status));
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    if (gem[2] === "streamGenerateContent") {
+      return geminiError(400, "streamGenerateContent لسه مش مدعوم. استخدم generateContent، أو /v1/chat/completions للستريمنج.");
+    }
+    const oai = geminiToOpenAi(body, decodeURIComponent(gem[1]));
+    const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
+    if (result.stream) return geminiError(400, "الستريمنج على مسار Gemini لسه مش مدعوم.");
+    if (result.status !== 200) return geminiError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    return json(openAiToGemini(result.payload), 200);
   }
 
   return apiError(404, `المسار ${path} غير موجود.`, "invalid_request_error", "not_found");

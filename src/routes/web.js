@@ -225,7 +225,7 @@ async function renderKeys(env, request, url, { newKey = null, flash = "" } = {})
        FROM api_keys k WHERE k.user_id = ? ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
     [user.id]
   );
-  return html(pages.keysPage({ user, keys, newKey, flash }));
+  return html(pages.keysPage({ user, keys, newKey, flash, baseUrl: baseUrl(url) }));
 }
 
 export async function handleWeb(request, env, url) {
