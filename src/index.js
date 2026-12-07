@@ -5,6 +5,7 @@ import { json } from "./lib/http.js";
 import { APP_NAME, BRAND } from "./config.js";
 import { brandMark } from "./ui/brand.js";
 import { createBackup } from "./lib/backups.js";
+import { mailerStatus } from "./lib/mailer.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
@@ -52,7 +53,15 @@ export default {
       if (url.pathname.startsWith("/v1/")) return await handleApi(request, env, url);
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return authResponse;
-      if (url.pathname === "/healthz") return json({ ok: true, app: APP_NAME, brand: BRAND });
+      if (url.pathname === "/healthz") {
+        const out = { ok: true, app: APP_NAME, brand: BRAND };
+        // حالة البريد بتظهر بس للي معاه رمز الإعداد.
+        if (env.SETUP_TOKEN && url.searchParams.get("token") === env.SETUP_TOKEN) {
+          const st = mailerStatus(env);
+          out.mail = { ready: st.ready, provider: st.provider, from: st.from, replyTo: st.replyTo };
+        }
+        return json(out);
+      }
       return await handleWeb(request, env, url);
     } catch (err) {
       console.error("unhandled", err && err.stack ? err.stack : err);
