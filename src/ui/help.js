@@ -2,6 +2,7 @@
 import { SOLINA_AVATAR } from "./avatar.js";
 // نفس قائمة الأسئلة بتغذّي: صفحة /support، البحث في الفقاعة، وصفحات /help.
 import { escapeHtml } from "../lib/http.js";
+import { mdToHtml, MD_CSS } from "../lib/markdown.js";
 
 export const SUPPORT_EMAIL = "support@suly.cloud";
 export const SUPPORT_SUBJECT = "مساعدة في Suly AI";
@@ -211,6 +212,8 @@ const WIDGET_CSS = `
   .help-fab{left:12px;bottom:12px;width:54px;height:54px}
   .help-panel{left:12px;right:12px;bottom:76px;width:auto;max-width:none;height:min(76vh,600px)}
 }
+
+${MD_CSS}
 `;
 
 export function helpCss() {
@@ -218,6 +221,7 @@ export function helpCss() {
 }
 
 const WIDGET_JS = `
+var mdToHtml = ${mdToHtml.toString()};
 (function () {
   var fab = document.getElementById('helpFab');
   var panel = document.getElementById('helpPanel');
@@ -290,7 +294,7 @@ const WIDGET_JS = `
     if (text) {
       var t = document.createElement('div');
       t.className = 'help-txt';
-      t.innerHTML = codeify(esc(text));
+      if (cls === 'bot') { t.className = 'help-txt md'; t.innerHTML = mdToHtml(text); } else { t.innerHTML = codeify(esc(text)); }
       d.appendChild(t);
     }
     list.appendChild(d);
