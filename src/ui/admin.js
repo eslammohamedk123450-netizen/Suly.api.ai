@@ -381,11 +381,11 @@ export function adminPage({
   const mailerCard = mailer
     ? `<div class="card" style="margin-bottom:14px">
         <div class="sec-title"><h2>البريد</h2><span class="badge ${mailer.ready ? "ok" : "bad"}">${mailer.ready ? "متوصل" : "مش متوصل"}</span></div>
-        <p class="small">المزوّد: <span class="mono">Brevo</span> · المرسل: <span class="mono">${escapeHtml(mailer.from)}</span> · الاسم: <span class="mono">${escapeHtml(mailer.fromName)}</span></p>
+        <p class="small">المزوّد: <span class="mono">${escapeHtml(mailer.provider === "resend" ? "Resend" : mailer.provider === "brevo" ? "Brevo" : "—")}</span> · المرسل: <span class="mono">${escapeHtml(mailer.from)}</span> · الاسم: <span class="mono">${escapeHtml(mailer.fromName)}</span></p>
         ${
           mailer.ready
             ? '<p class="small">أكواد التأكيد والاستعادة بتتبعت من البريد ده.</p>'
-            : '<p class="small" style="color:#b42318">مفيش <span class="mono">BREVO_API_KEY</span> على السيرفر. الأكواد بتتكتب في اللوج بس ومش بتوصل للمستخدمين، فمحدش يقدر يأكد بريده أو يستعيد كلمة السر.</p>'
+            : '<p class="small" style="color:#b42318">مفيش <span class="mono">RESEND_API_KEY</span> على السيرفر. الأكواد بتتكتب في اللوج بس ومش بتوصل للمستخدمين، فمحدش يقدر يأكد بريده أو يستعيد كلمة السر.</p>'
         }
       </div>`
     : "";
@@ -411,7 +411,7 @@ export function adminPage({
   };
 
   const mailerWarn = mailer && !mailer.ready
-    ? `<div class="flash err">البريد مش متوصل: مفيش <span class="mono">BREVO_API_KEY</span> على السيرفر، فأكواد تأكيد البريد والاستعادة مش بتتبعت.</div>`
+    ? `<div class="flash err">البريد مش متوصل: مفيش <span class="mono">RESEND_API_KEY</span> على السيرفر، فأكواد تأكيد البريد والاستعادة مش بتتبعت.</div>`
     : "";
   const body = `${mailerWarn}${flash}${newInvite ? `<div class="flash ok">كود دعوة جديد: <span class="mono" style="font-size:16px">${escapeHtml(newInvite)}</span></div>` : ""}${PAGES[section] || PAGES.overview}`;
   return adminShell({ title: "لوحة التحكم", admin, active: section === "user" ? "users" : section, body });

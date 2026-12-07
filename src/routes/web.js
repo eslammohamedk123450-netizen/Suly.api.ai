@@ -15,7 +15,8 @@ import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } from "../lib/topups.js";
-import { mailerStatus } from "../lib/mailer.js";
+import { mailerStatus, sendMail } from "../lib/mailer.js";
+import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 
 async function requireAdmin(env, request) {
