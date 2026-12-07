@@ -2,7 +2,7 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
 import { cairoDay, usdMicrosToEgp } from "../lib/money.js";
-import { listModels, getModel, costMicros, isPriced, getCost, chargeMicros } from "../lib/models.js";
+import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity } from "../lib/identity.js";
@@ -71,10 +71,19 @@ const CLIENT_PARAMS = [
   "user",
 ];
 
+// موديلات التفكير بترجع رد فاضي لو max_tokens صغير (بتحرق التوكنز في التفكير)، فبنرفعه لحد أدنى.
+const MIN_MAX_TOKENS = 256;
+
 function buildOpts(body) {
   const opts = {};
   for (const k of CLIENT_PARAMS) {
     if (body?.[k] !== undefined && body[k] !== null) opts[k] = body[k];
+  }
+  for (const k of ["max_tokens", "max_completion_tokens"]) {
+    if (opts[k] !== undefined) {
+      const n = Number(opts[k]);
+      opts[k] = Number.isFinite(n) && n > 0 ? Math.max(Math.floor(n), MIN_MAX_TOKENS) : MIN_MAX_TOKENS;
+    }
   }
   return opts;
 }
@@ -380,6 +389,8 @@ export async function handleApi(request, env, url) {
           input_per_million_egp: m.price_in_egp,
           output_per_million_egp: m.price_out_egp,
           priced: isPriced(m),
+          free_now: isFreeNow(m),
+          free_until: m.free_until || null,
         },
       })),
     });

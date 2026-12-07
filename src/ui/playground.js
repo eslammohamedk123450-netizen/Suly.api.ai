@@ -71,6 +71,8 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
       name: m.name,
       label: m.label || m.name,
       priced: Boolean(m.priced),
+      freeNow: Boolean(m.freeNow),
+      freeLabel: m.freeLabel || "",
       priceIn: m.priceInEgp || "",
       priceOut: m.priceOutEgp || "",
     }))
@@ -207,6 +209,19 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
       var m = modelInfo(modelSel.value);
       priceBox.textContent = "";
       if (!m) { warnBox.hidden = true; return; }
+      if (m.freeNow) {
+        warnBox.hidden = false;
+        warnBox.textContent = "الموديل ده مجاني لحد " + (m.freeLabel || "التاريخ المحدد") + " — الطلبات دلوقتي بتتخصم بصفر.";
+        var f1 = make("div", null, "بعد كده — داخلة: ");
+        f1.appendChild(make("b", null, m.priceIn || "-"));
+        f1.appendChild(document.createTextNode(" لكل مليون توكن"));
+        var f2 = make("div", null, "خارجة: ");
+        f2.appendChild(make("b", null, m.priceOut || "-"));
+        f2.appendChild(document.createTextNode(" لكل مليون توكن"));
+        priceBox.appendChild(f1);
+        priceBox.appendChild(f2);
+        return;
+      }
       if (!m.priced) {
         warnBox.hidden = false;
         warnBox.textContent = "الموديل ده لسه مفيش له سعر متحدد، فالتكلفة هتتسجل صفر لحد ما الإدارة تحدد السعر.";

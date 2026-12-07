@@ -872,15 +872,29 @@ console.log(r.choices[0].message.content);`;
 
 export function playgroundPage({ user, models }) {
   const options = models
-    .map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} — ${escapeHtml(m.label)}</option>`)
+    .map((m) => {
+      const free = m.freeNow && m.freeLabel ? ` — مجاني لحد ${escapeHtml(m.freeLabel)}` : "";
+      return `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} — ${escapeHtml(m.label)}${free}</option>`;
+    })
     .join("");
+  const meta = models.map((m) => ({
+    n: m.name,
+    f: Boolean(m.freeNow),
+    l: m.freeNow ? m.freeLabel || "" : "",
+    i: Number.isFinite(m.price_in_egp) ? Number(m.price_in_egp).toFixed(2) : "",
+    o: Number.isFinite(m.price_out_egp) ? Number(m.price_out_egp).toFixed(2) : "",
+  }));
   const body = `
   <style>${MD_CSS}
-  .chat .msg.md{width:100%;max-width:88%}</style>
+  .chat .msg.md{width:100%;max-width:88%}
+  .pgfree{margin-top:10px;padding:10px 12px;border-radius:11px;border:1px solid rgba(52,211,153,.30);
+    background:rgba(52,211,153,.10);color:var(--ok);font-size:12.5px;line-height:1.9}
+  .pgfree b{font-weight:800}</style>
   <div class="sec-title"><h1 style="margin:0">التجربة السريعة</h1><span class="muted small">جرّب الموديلات من غير كود</span></div>
   <div class="card" style="margin-bottom:12px">
     <label for="pg-model">الموديل</label>
     <select id="pg-model">${options}</select>
+    <div class="pgfree" id="pg-free" hidden></div>
   </div>
   <div class="card">
     <div class="chat" id="pg-chat">
@@ -898,7 +912,22 @@ export function playgroundPage({ user, models }) {
       var form=document.getElementById("pg-form"), input=document.getElementById("pg-input"),
           chat=document.getElementById("pg-chat"), empty=document.getElementById("pg-empty"),
           send=document.getElementById("pg-send"), note=document.getElementById("pg-note"),
-          model=document.getElementById("pg-model"), history=[];
+          model=document.getElementById("pg-model"), history=[],
+          freeBox=document.getElementById("pg-free"), MODELS=${JSON.stringify(meta)};
+      function renderFree(){
+        var m=null;
+        for(var i=0;i<MODELS.length;i++){ if(MODELS[i].n===model.value){ m=MODELS[i]; break; } }
+        if(!m||!m.f){ freeBox.hidden=true; freeBox.textContent=""; return; }
+        freeBox.hidden=false; freeBox.textContent="";
+        var b=document.createElement("b");
+        b.textContent="مجاني لحد "+(m.l||"التاريخ المحدد");
+        freeBox.appendChild(b);
+        freeBox.appendChild(document.createTextNode(" — الطلبات دلوقتي بتتخصم بصفر."));
+        freeBox.appendChild(document.createElement("br"));
+        freeBox.appendChild(document.createTextNode("بعد كده: "+(m.i||"-")+" ج.م داخل / "+(m.o||"-")+" ج.م خارج لكل مليون توكن."));
+      }
+      model.addEventListener("change", renderFree);
+      renderFree();
       function bubble(cls, text){
         if(empty){empty.remove();empty=null;}
         var d=document.createElement("div"); d.className="msg "+cls;

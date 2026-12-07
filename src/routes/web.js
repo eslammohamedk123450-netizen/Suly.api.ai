@@ -5,7 +5,7 @@ import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from 
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, fmtEgpR, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
-import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
+import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { applySchema } from "../lib/schema.js";
@@ -272,7 +272,8 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تجرب الموديلات."));
-    return html(pages.playgroundPage({ user, models: await listModels(env) }));
+    const pgModels = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
+    return html(pages.playgroundPage({ user, models: pgModels }));
   }
 
   if (path === "/playground" && method === "POST") {
@@ -431,6 +432,8 @@ export async function handleWeb(request, env, url) {
     const list = (await listModels(env)).map((m) => ({
       ...m,
       priced: isPriced(m),
+      freeNow: isFreeNow(m),
+      freeLabel: freeUntilLabel(m),
       priceInEgp: isPriced(m) && Number.isFinite(m.price_in_egp) ? `${m.price_in_egp.toFixed(2)} ج.م` : "",
       priceOutEgp: isPriced(m) && Number.isFinite(m.price_out_egp) ? `${m.price_out_egp.toFixed(2)} ج.م` : "",
     }));
@@ -793,6 +796,27 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ سعر ${name} — ${state}`));
   }
 
+  // «مجاني لحد تاريخ» بس (من غير ما نلمس باقي بيانات الموديل).
+  const tFree = path.match(/^\/admin\/models\/([^/]+)\/free$/);
+  if (tFree && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(tFree[1]);
+    const form = await readForm(request);
+    const raw = String(form.get("free_until") || "").trim();
+    let freeUntil = null;
+    if (raw) {
+      const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+      if (m) freeUntil = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+02:00`;
+      else {
+        const t = Date.parse(raw);
+        if (Number.isFinite(t)) freeUntil = new Date(t).toISOString();
+      }
+    }
+    await run(env, "UPDATE models SET free_until = ?, updated_at = ? WHERE name = ?", [freeUntil, nowIso(), name]);
+    return redirect("/admin/models?ok=" + encodeURIComponent(freeUntil ? `تم حفظ: ${name} مجاني لحد ${freeUntil}` : `تم إلغاء مجانية ${name}`));
+  }
+
   const tCost = path.match(/^\/admin\/models\/([^/]+)\/costs$/);
   if (tCost && method === "POST") {
     const { response } = await requireAdmin(env, request);
@@ -912,13 +936,24 @@ export async function handleWeb(request, env, url) {
     const priceIn = priceOf(form.get("price_in_egp"));
     const priceOut = priceOf(form.get("price_out_egp"));
     const level = String(form.get("level") || "").trim().slice(0, 10);
+    // مجاني لحد تاريخ: الخانة بتتبعت من datetime-local زي 2026-12-16T02:00 بتوقيت القاهرة.
+    const freeRaw = String(form.get("free_until") || "").trim();
+    let freeUntil = null;
+    if (freeRaw) {
+      const m = freeRaw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+      if (m) freeUntil = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00+02:00`;
+      else {
+        const t = Date.parse(freeRaw);
+        if (Number.isFinite(t)) freeUntil = new Date(t).toISOString();
+      }
+    }
     // المزوّد وموديله عند المزوّد بقوا في «نماذج هذا الموديل»، فمش بنلمسهم من هنا.
     const caps = form.getAll ? form.getAll("caps") : [String(form.get("caps") || "")].filter(Boolean);
     await run(
       env,
       `UPDATE models SET label = ?, description = ?, enabled = ?, price_in_egp = ?, price_out_egp = ?,
-              level = ?, capabilities = ?, updated_at = ? WHERE name = ?`,
-      [label, description, enabled, priceIn, priceOut, level, JSON.stringify(caps), nowIso(), name]
+              level = ?, capabilities = ?, free_until = ?, updated_at = ? WHERE name = ?`,
+      [label, description, enabled, priceIn, priceOut, level, JSON.stringify(caps), freeUntil, nowIso(), name]
     );
     const state = priceIn === null || priceOut === null ? "السعر لسه غير محدد" : `السعر اتحدد: ${priceIn} / ${priceOut} ج.م لكل مليون توكن`;
     return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ ${name} — ${state}`));

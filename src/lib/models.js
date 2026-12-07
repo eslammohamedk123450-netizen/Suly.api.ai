@@ -42,6 +42,7 @@ function normalize(m, i) {
     enabled: m.enabled === undefined ? true : Boolean(Number(m.enabled)),
     price_in_egp: num(m.price_in_egp),
     price_out_egp: num(m.price_out_egp),
+    free_until: m.free_until || null,
     sort_order: m.sort_order || i,
   };
 }
@@ -125,6 +126,35 @@ export function isPriced(model) {
   return Boolean(model) && Number.isFinite(model.price_in_egp) && Number.isFinite(model.price_out_egp);
 }
 
+// ---------- مجاني لحد تاريخ: قبل التاريخ السعر الفعلي صفر، وبعده بيرجع لسعر البيع المسجل ----------
+const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
+/** الموديل مجاني دلوقتي لو فيه free_until لسه ما عدّاش. */
+export function isFreeNow(model) {
+  if (!model || !model.free_until) return false;
+  const t = Date.parse(String(model.free_until));
+  return Number.isFinite(t) && Date.now() < t;
+}
+
+/** «16 ديسمبر» بتوقيت القاهرة، للعرض في الواجهة. */
+export function freeUntilLabel(model) {
+  if (!model || !model.free_until) return "";
+  const d = new Date(String(model.free_until));
+  if (!Number.isFinite(d.getTime())) return "";
+  let day = 0, month = 0;
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+    const val = (t) => (parts.find((x) => x.type === t) || {}).value || "";
+    day = Number(val("day"));
+    month = Number(val("month"));
+  } catch (e) {
+    day = d.getUTCDate();
+    month = d.getUTCMonth() + 1;
+  }
+  if (!day || !month) return "";
+  return `${day} ${AR_MONTHS[month - 1] || ""}`.trim();
+}
+
 export function isRouted(model) {
   return Boolean(model) && (Boolean(model.upstream) || Boolean(model.provider_id));
 }
@@ -132,6 +162,7 @@ export function isRouted(model) {
 /** تكلفة الطلب: من سعر الجنيه لكل مليون توكن، بترجع بالميكرو دولار (الحساب الداخلي). */
 export function costMicros(model, promptTokens, completionTokens) {
   if (!isPriced(model)) return null;
+  if (isFreeNow(model)) return 0;
   const egp = ((Number(promptTokens) || 0) / 1e6) * model.price_in_egp + ((Number(completionTokens) || 0) / 1e6) * model.price_out_egp;
   return Math.max(0, Math.round((egp / egpRate()) * 1e6));
 }
@@ -202,6 +233,7 @@ export async function saveCost(env, { providerId, upstream, inPrice, outPrice, c
  * ولو مفيش تكلفة مسجّلة خالص، التكلفة صفر (والأدمن بيشوف تنبيه في صفحة الموديل).
  */
 export function chargeMicros(model, costRow, promptTokens, completionTokens) {
+  if (isFreeNow(model)) return 0;
   if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
   if (!costRow) return 0;
   const pt = Number(promptTokens) || 0;

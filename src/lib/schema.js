@@ -123,6 +123,7 @@ const COSTS_DDL = [
 // أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.
 const ALTERS = [
   "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
+  "ALTER TABLE models ADD COLUMN free_until TEXT",
   "ALTER TABLE requests ADD COLUMN target_label TEXT",
   "ALTER TABLE requests ADD COLUMN attempts TEXT",
   "ALTER TABLE topup_requests ADD COLUMN method TEXT",

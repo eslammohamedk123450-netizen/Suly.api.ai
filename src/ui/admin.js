@@ -5,7 +5,7 @@ import { FAMILY_ICON } from "./pages.js";
 import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgpAuto, fmtTokens, fmtWhen, fmtDay } from "../lib/money.js";
-import { CAPABILITIES, isPriced, isRouted } from "../lib/models.js";
+import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel } from "../lib/models.js";
 import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
 
@@ -239,15 +239,32 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs =
   </div>`;
 }
 
+function freeInput(iso) {
+  if (!iso) return "";
+  const d = new Date(String(iso));
+  if (!Number.isFinite(d.getTime())) return "";
+  try {
+    const p = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+    const v = (t) => (p.find((x) => x.type === t) || {}).value || "";
+    return `${v("year")}-${v("month")}-${v("day")}T${v("hour") === "24" ? "00" : v("hour")}:${v("minute")}`;
+  } catch (e) {
+    return "";
+  }
+}
+
 function levelCard(m, providers, providerModels = {}, targets = [], keys = [], addKeyId = "", addModel = "", costs = {}) {
   const priced = isPriced(m);
   const icon = FAMILY_ICON[m.family] || FAMILY_ICON.onyx;
   const digits = String(m.level || "").replace(/\D/g, "");
   const lvlCls = "l" + (digits ? Number(digits) % 6 : 0);
   const lvlTxt = m.level ? `مستوى ${escapeHtml(String(m.level))}` : "بدون مستوى";
-  const priceTxt = priced
-    ? `${escapeHtml(String(m.price_in_egp))} / ${escapeHtml(String(m.price_out_egp))} ج.م`
-    : '<span class="badge bad">السعر لسه مش متحدد</span>';
+  const freeNow = isFreeNow(m);
+  const freeTxt = freeNow ? freeUntilLabel(m) : "";
+  const priceTxt = freeNow
+    ? `<span class="badge ok">مجاني لحد ${escapeHtml(freeTxt || "التاريخ المحدد")}</span> <span class="small muted">بعدها ${escapeHtml(String(m.price_in_egp))} / ${escapeHtml(String(m.price_out_egp))} ج.م</span>`
+    : priced
+      ? `${escapeHtml(String(m.price_in_egp))} / ${escapeHtml(String(m.price_out_egp))} ج.م`
+      : '<span class="badge bad">السعر لسه مش متحدد</span>';
   const onTargets = targets.filter((t) => Number(t.enabled) === 1).length;
   const toggleLabel = m.enabled ? "إيقاف" : "تفعيل";
   const tid = "mt-" + String(m.name).replace(/[^a-z0-9]/gi, "");
@@ -301,6 +318,9 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
               <div><label>سعر الخارج — جنيه لكل مليون توكن</label>
                 <input name="price_out_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_out_egp) ? m.price_out_egp : ""}" placeholder="غير محدد"></div>
             </div>
+            <label style="margin-top:12px">مجاني لحد تاريخ (بتوقيت القاهرة) — فاضي يعني مش مجاني</label>
+            <input type="datetime-local" name="free_until" dir="ltr" value="${freeInput(m.free_until)}">
+            <p class="small muted" style="margin:8px 0 0">قبل التاريخ ده الطلب بيتخصم بصفر، وبعده بيرجع لسعر البيع اللي فوق تلقائيًا.</p>
             <p class="small muted" style="margin:10px 0 0">من غير سعر، الطلب بيرجّع خطأ واضح بدل ما يحسب رقم غلط.</p>
           </div>
 
