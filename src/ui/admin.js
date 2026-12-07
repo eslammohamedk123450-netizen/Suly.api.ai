@@ -133,16 +133,17 @@ export function adminPage({
             : `<tr><td colspan="5" class="muted center">مفيش مفاتيح. أضف مفتاح عشان المزوّد يشتغل.</td></tr>`;
           return `<div class="modelcard" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel)">
             <div class="sec-title" style="margin:0 0 8px"><span style="font-weight:700">${escapeHtml(p.name)}</span><span class="mono small muted">${escapeHtml(p.base_url)}</span></div>
+            <div class="small muted" style="margin:0 0 6px">مفاتيح الـ API بتاعة المزوّد ده:</div>
             <table style="margin-bottom:10px"><thead><tr><th>المفتاح</th><th>الاسم</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${rows}</tbody></table>
             <form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys" class="row">
+              <input name="key" type="password" placeholder="مفتاح الـ API — الصقه هنا" dir="ltr" autocomplete="off" required>
               <input name="label" placeholder="اسم المفتاح — مثال أساسي">
-              <input name="key" type="password" placeholder="المفتاح نفسه" dir="ltr" autocomplete="off" required>
               <button class="btn btn-primary btn-sm" type="submit">أضف مفتاح</button>
             </form>
           </div>`;
         })
         .join("")
-    : `<p class="small muted">مفيش مزوّدين مضافين. زوّد واحد عشان تقدر تربط الموديلات بيه.</p>`;
+    : `<p class="small muted">مفيش مزوّدين مضافين. زوّد المزوّد من الفورم اللي تحت: الاسم، الرابط، والمفتاح — وبعدها اربط الموديلات بيه من صفحة الموديلات.</p>`;
 
   const userRows = users.length
     ? users
@@ -242,10 +243,17 @@ export function adminPage({
   const providersCard = `<div class="card">
     <div class="sec-title"><h2>المزوّدون والمفاتيح</h2><span class="small muted">المفاتيح متشفّرة ومش بتظهر تاني بعد الحفظ</span></div>
     ${providerBlocks}
-    <form method="post" action="/admin/providers" class="row" style="margin-top:6px">
-      <input name="name" placeholder="اسم المزوّد — مثال Google" required>
-      <input name="base_url" placeholder="https://api.example.com/v1" dir="ltr" required>
-      <button class="btn btn-sm btn-primary" type="submit">أضف مزوّد</button>
+    <form method="post" action="/admin/providers" style="margin-top:6px">
+      <div class="row">
+        <input name="name" placeholder="اسم المزوّد — مثال Google" required>
+        <input name="base_url" placeholder="https://api.example.com/v1" dir="ltr" required>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input name="key" type="password" placeholder="مفتاح الـ API بتاع المزوّد" dir="ltr" autocomplete="off">
+        <input name="key_label" placeholder="اسم المفتاح — مثال أساسي" style="max-width:200px">
+        <button class="btn btn-sm btn-primary" type="submit">أضف مزوّد</button>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">المفتاح اختياري هنا — لو سيبته فاضي، ضيفه بعد كده من كارت المزوّد. بيتشفّر قبل الحفظ ومش بيظهر تاني، بس أول ٤ وآخر ٤ حروف.</p>
     </form>
   </div>`;
 

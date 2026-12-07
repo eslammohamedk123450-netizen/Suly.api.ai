@@ -641,7 +641,14 @@ export async function handleWeb(request, env, url) {
     if (response) return response;
     const form = await readForm(request);
     const out = await addProvider(env, { name: form.get("name"), base_url: form.get("base_url") });
-    return redirect("/admin/providers?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? "تمت إضافة المزوّد" : out.error));
+    if (!out.ok) return redirect("/admin/providers?err=" + encodeURIComponent(out.error));
+    const plain = String(form.get("key") || "").trim();
+    if (plain) {
+      const key = await addProviderKey(env, { providerId: out.id, label: form.get("key_label") || "أساسي", plain });
+      if (!key.ok) return redirect("/admin/providers?err=" + encodeURIComponent(`تمت إضافة المزوّد، بس المفتاح مش اتحفظ: ${key.error}`));
+      return redirect("/admin/providers?ok=" + encodeURIComponent(`تمت إضافة المزوّد ومفتاحه (${key.hint})`));
+    }
+    return redirect("/admin/providers?ok=" + encodeURIComponent("تمت إضافة المزوّد. ضيف مفتاحه من الكارت اللي ظهر تحت."));
   }
 
   const providerKeyAdd = path.match(/^\/admin\/providers\/([^/]+)\/keys$/);
