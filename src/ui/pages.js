@@ -13,6 +13,7 @@ const ICONS = {
   model: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7.5 4.3v8.4L12 20l-7.5-4.3V7.3z"/><path d="M12 12l7.5-4.2"/><path d="M12 12v8"/></svg>',
 };
 
+const ICON_KEY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>';
 const ICON_WALLET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2"/></svg>';
 const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M10 19V5M16 19v-6M21 19H3"/></svg>';
 const ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>';
@@ -69,91 +70,182 @@ export function setupPage({ error = "" } = {}) {
   return shell({ title: "إعداد", body, showNav: false });
 }
 
-export function dashboardPage({ user, keys = [], todaySpend, totals, recent, models, daily = [], baseUrl, invite = null, inviteLink = "", newKey = null, flash = "" }) {
+export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null }) {
   const activeKeys = keys.filter((k) => k.status === "active");
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
-  const keyRows = keys.length
-    ? keys
-        .map((k) => {
-          const active = k.status === "active";
-          const last = k.last_used_at ? fmtWhen(k.last_used_at) : "لسه مستخدمش";
-          return `<tr>
-            <td><strong>${escapeHtml(k.label || "مفتاح")}</strong></td>
-            <td class="mono small">${escapeHtml(k.key_prefix)}••••</td>
-            <td class="small hide-sm">${escapeHtml(fmtDay(k.created_at))}</td>
-            <td class="small hide-sm">${escapeHtml(last)}</td>
-            <td>${active ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">متوقف</span>'}</td>
-            <td>${active
-              ? `<form method="post" action="/dashboard/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟ الطلبات اللي بتستخدمه هتترفض على طول.')">
-                   <input type="hidden" name="id" value="${escapeHtml(k.id)}" />
-                   <button class="btn btn-sm" type="submit">إيقاف</button>
-                 </form>`
-              : '<span class="muted small">—</span>'}</td>
-          </tr>`;
-        })
-        .join("")
-    : `<tr><td colspan="6" class="muted center">مفيش مفاتيح على حسابك لسه.</td></tr>`;
-  const modelChips = models.map((m) => `<span class="badge">${escapeHtml(m.name)}</span>`).join(" ");
-  const rows = recent.length
+  const topupLine = lastTopup
+    ? `آخر شحن ${fmtEgpRaw(lastTopup.amount_egp)} ج.م · ${escapeHtml(String(fmtDay(lastTopup.decided_at || lastTopup.created_at)).slice(5))}`
+    : "مفيش شحن لسه";
+
+  const mkChart = (W, H, fs) => {
+    const n = daily.length;
+    if (!n) return "";
+    const padX = 16, padT = Math.round(H * 0.135), padB = Math.round(H * 0.17);
+    const vals = daily.map((d) => Number(d.spend) || 0);
+    const max = Math.max(...vals, 1);
+    const x = (i) => padX + (i * (W - padX * 2)) / Math.max(1, n - 1);
+    const y = (v) => padT + (1 - v / max) * (H - padT - padB);
+    const pts = vals.map((v, i) => [x(i), y(v)]);
+    let line = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      const cx = ((x0 + x1) / 2).toFixed(1);
+      line += ` C ${cx} ${y0.toFixed(1)} ${cx} ${y1.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+    }
+    const base = (H - padB).toFixed(1);
+    const area = `${line} L ${pts[n - 1][0].toFixed(1)} ${base} L ${pts[0][0].toFixed(1)} ${base} Z`;
+    const grid = [0, 0.5, 1]
+      .map((f) => {
+        const gy = (padT + (1 - f) * (H - padT - padB)).toFixed(1);
+        return `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="rgba(27,35,52,.08)" stroke-width="1" stroke-dasharray="4 6" />`;
+      })
+      .join("");
+    const dots = pts
+      .map(([px, py], i) => {
+        const last = i === pts.length - 1;
+        return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${last ? 4 : 2.6}" fill="#FFFFFF" stroke="var(--accent)" stroke-width="${last ? 2.4 : 1.8}" />`;
+      })
+      .join("");
+    const xlabels = daily
+      .map((d, i) => {
+        const label = String(d.day || "").slice(5).replace("-", "/");
+        return `<text x="${x(i).toFixed(1)}" y="${H - Math.round(H * 0.055)}" text-anchor="middle" font-size="${fs}" fill="rgba(27,35,52,.5)" font-family="inherit">${label}</text>`;
+      })
+      .join("");
+    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="الاستهلاك آخر ٧ أيام">
+      <defs>
+        <linearGradient id="dashFill${W}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28" />
+          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      ${grid}
+      <text x="${padX}" y="${padT - 10}" font-size="${fs}" fill="rgba(27,35,52,.45)" font-family="inherit">${fmtEgpAuto(max)}</text>
+      <path d="${area}" fill="url(#dashFill${W})" />
+      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+      ${dots}
+      ${xlabels}
+    </svg>`;
+  };
+  const chartD = daily.length ? mkChart(720, 210, 11) : "";
+  const chartM = daily.length ? mkChart(360, 180, 10) : "";
+
+  const actRows = recent.length
     ? recent
         .map(
-          (r) => `<tr>
-            <td class="mono small">${escapeHtml(fmtWhen(r.created_at))}</td>
-            <td><span class="badge">${escapeHtml(r.model)}</span></td>
-            <td class="num hide-sm">${fmtTokens(r.prompt_tokens)}</td>
-            <td class="num hide-sm">${fmtTokens(r.completion_tokens)}</td>
-            <td class="num">${fmtEgpAuto(r.cost_micros)}</td>
-            <td class="hide-sm">${r.status < 400 ? '<span class="badge ok">تم</span>' : `<span class="badge bad">${r.status}</span>`}</td>
-          </tr>`
+          (r) => `<div class="dact">
+            <span class="dact-m"><span class="dact-dot${r.status < 400 ? "" : " bad"}"></span>${escapeHtml(r.model)}</span>
+            <span class="dact-t">${fmtTokens((Number(r.prompt_tokens) || 0) + (Number(r.completion_tokens) || 0))} توكن</span>
+            <span class="dact-c">${fmtEgpAuto(r.cost_micros)}</span>
+            <span class="dact-w">${escapeHtml(fmtWhen(r.created_at).slice(5))}</span>
+          </div>`
         )
         .join("")
-    : `<tr><td colspan="6" class="muted center">مفيش طلبات لسه.</td></tr>`;
+    : `<p class="small muted center" style="margin:14px 0">مفيش طلبات لسه.</p>`;
 
   const body = `
+  <style>
+  .dash .dtiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 18px}
+  .dash .dtile{padding:13px 14px;border-radius:16px;border:1px solid var(--line);
+    background:var(--panel);box-shadow:0 1px 2px rgba(16,24,40,.04);min-width:0}
+  .dash .dtop{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+  .dash .dtile .di{width:28px;height:28px;flex:0 0 28px;border-radius:9px;display:grid;place-items:center;
+    background:var(--accent-soft);color:var(--accent)}
+  .dash .dtile .di svg{width:16px;height:16px}
+  .dash .dtile .dl{font-size:12px;color:var(--muted);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dash .dtile .dv{font-size:19px;font-weight:800;letter-spacing:-.4px;line-height:1.3;white-space:nowrap}
+  .dash .dtile .dh{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+  .dash .dbar{height:5px;border-radius:999px;background:rgba(77,107,254,.13);overflow:hidden;margin-top:7px}
+  .dash .dbar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .dash .dcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+  .dash .dhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .dash .dhead h2{margin:0;font-size:17px}
+  .dash .dsum{font-size:13px;color:var(--muted)}
+  .dash .dchart svg{width:100%;height:auto;display:block;direction:ltr}
+  .dash .dchart .cm{display:none}
+  @media (max-width:640px){ .dash .dchart .cd{display:none} .dash .dchart .cm{display:block} }
+  .dash .dkeys{display:flex;align-items:center;gap:14px}
+  .dash .dkeys .di{width:44px;height:44px;flex:0 0 44px;border-radius:13px;display:grid;place-items:center;
+    background:var(--accent-soft);color:var(--accent)}
+  .dash .dkeys .di svg{width:22px;height:22px}
+  .dash .dkeys .dk1{font-size:15px;font-weight:800}
+  .dash .dkeys .dk2{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .dash .dkeys .btn{margin-inline-start:auto}
+  .dash .dact{display:grid;grid-template-columns:1.3fr .9fr .8fr .8fr;gap:8px;align-items:center;
+    padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+  .dash .dact:first-of-type{border-top:0}
+  .dash .dact-m{display:flex;align-items:center;gap:8px;font-weight:700;min-width:0}
+  .dash .dact-m span.dact-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex:0 0 7px}
+  .dash .dact-m span.dact-dot.bad{background:var(--bad)}
+  .dash .dact-t{color:var(--muted)}
+  .dash .dact-c{font-weight:700;direction:ltr;unicode-bidi:isolate;text-align:start}
+  .dash .dact-w{color:var(--muted);direction:ltr;unicode-bidi:isolate;text-align:end;font-size:12px}
+  @media(max-width:900px){
+    .dash .dtiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+    .dash .dtile{padding:12px;gap:10px}
+    .dash .dtile .dv{font-size:17px}
+    .dash .dact{grid-template-columns:1fr auto;row-gap:4px}
+    .dash .dact-t{grid-column:1;font-size:12px}
+    .dash .dact-w{grid-column:2;text-align:end}
+  }
+  </style>
   ${flash}
+  <div class="dash">
   <div class="sec-title"><h1 style="margin:0">لوحتي</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
-  <div class="grid c2">
-    <div class="card stat"><div class="ico">${ICON_WALLET}</div><div class="body"><div class="label">الرصيد الحالي</div><div class="value">${fmtEgpAuto(user.balance_micros)}</div><div class="hint">يتحدد من الإدارة</div></div></div>
-    <div class="card stat"><div class="ico">${ICON_CHART}</div><div class="body"><div class="label">استهلاك النهارده</div><div class="value">${fmtEgpAuto(todaySpend)}</div>
-      ${user.daily_cap_micros > 0 ? `<div class="bar"><i style="width:${capPct}%"></i></div><div class="hint">من حد ${fmtEgpAuto(user.daily_cap_micros)} يوميًا</div>` : `<div class="hint">مفيش حد يومي</div>`}
-    </div></div>
-    <div class="card stat"><div class="ico">${ICON_BOLT}</div><div class="body"><div class="label">إجمالي الطلبات</div><div class="value">${totals.count}</div><div class="hint">${fmtTokens(totals.tokens)} توكن</div></div></div>
-    <div class="card stat"><div class="ico">${ICON_COIN}</div><div class="body"><div class="label">إجمالي الاستهلاك</div><div class="value">${fmtEgpAuto(totals.spend)}</div><div class="hint">من أول يوم</div></div></div>
+
+  <div class="dtiles">
+    <div class="dtile">
+      <div class="dtop"><span class="di">${ICON_WALLET}</span><span class="dl">الرصيد الحالي</span></div>
+      <div class="dv">${fmtEgpAuto(user.balance_micros)}</div>
+        <div class="dh">${topupLine}</div>
+    </div>
+    <div class="dtile">
+      <div class="dtop"><span class="di">${ICON_CHART}</span><span class="dl">تكلفة النهارده</span></div>
+      <div class="dv">${fmtEgpAuto(todaySpend)}</div>
+        ${user.daily_cap_micros > 0 ? `<div class="dbar"><i style="width:${capPct}%"></i></div><div class="dh">من حد ${fmtEgpAuto(user.daily_cap_micros)} يوميًا</div>` : `<div class="dh">إجمالي الاستهلاك ${fmtEgpAuto(totals.spend)}</div>`}
+    </div>
+    <div class="dtile">
+      <div class="dtop"><span class="di">${ICON_BOLT}</span><span class="dl">Tokens الشهر ده</span></div>
+      <div class="dv">${fmtTokens(monthTokens)}</div>
+        <div class="dh">إجمالي ${fmtTokens(totals.tokens)} توكن</div>
+    </div>
+    <div class="dtile">
+      <div class="dtop"><span class="di">${ICON_COIN}</span><span class="dl">طلبات آخر ٧ أيام</span></div>
+      <div class="dv">${Number(weekRequests) || 0}</div>
+        <div class="dh">إجمالي ${totals.count} طلب</div>
+    </div>
   </div>
 
-  ${daily.length ? `<div class="card chart-card">
-    <div class="sec-title" style="margin:0"><h2 style="font-size:17px">الاستهلاك آخر ٧ أيام</h2><span class="muted small">${fmtEgpAuto(daily.reduce((a, b) => a + b.spend, 0))}</span></div>
-    <div class="chart">${daily.map((d) => {
-      const max = Math.max(...daily.map((x) => x.spend), 1);
-      const h = Math.max(4, Math.round((d.spend / max) * 100));
-      const label = d.day.slice(5).replace("-", "/");
-      return `<div class="col"><span class="v">${d.spend > 0 ? fmtEgpAuto(d.spend) : ""}</span><i style="height:${h}%"></i><span class="d">${label}</span></div>`;
-    }).join("")}</div>
-  </div>` : ""}
-
-  ${newKey ? `<div class="card" style="margin-bottom:18px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
+  ${newKey ? `<div class="dcard"><div class="dhead"><h2>مفتاحك الجديد</h2></div>
     <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
     <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي.</p></div>` : ""}
-  <div class="card" style="margin-top:18px">
-    <div class="sec-title" style="margin:0"><h2 style="font-size:17px">مفاتيح الـ API</h2><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span><a class="btn btn-sm" href="/keys">إدارة المفاتيح</a></div>
+
+  ${daily.length ? `<div class="dcard dchart">
+    <div class="dhead"><h2>الاستهلاك آخر ٧ أيام</h2><span class="dsum">${fmtEgpAuto(daily.reduce((a, b) => a + (Number(b.spend) || 0), 0))}</span></div>
+    <div class="cd">${chartD}</div><div class="cm">${chartM}</div>
+  </div>` : ""}
+
+  <div class="dcard dkeys">
+    <div class="di">${ICON_KEY}</div>
+    <div>
+      <div class="dk1">مفاتيح الـ API</div>
+      <div class="dk2">${activeKeys.length} شغال من ${keys.length} مفتاح</div>
+    </div>
+    <a class="btn btn-sm" href="/keys">إدارة المفاتيح</a>
   </div>
 
-  ${user.role === "admin" ? `<div class="card"><div class="sec-title"><h2>لوحة التحكم</h2><a class="btn btn-sm btn-primary" href="/admin">افتح لوحة التحكم</a></div><p class="small muted">الأرصدة والمستخدمين وطلبات الشحن.</p></div>` : ""}
-
-  <div class="card">
-    <div class="sec-title"><h2>آخر ٢٠ طلب</h2><a class="small" href="/usage">كل الاستخدام</a></div>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>الوقت</th><th>الموديل</th><th class="num hide-sm">توكنز داخلة</th><th class="num hide-sm">توكنز خارجة</th><th class="num">التكلفة</th><th class="hide-sm">الحالة</th></tr></thead>
-      <tbody>${rows}</tbody>
-    </table></div>
+  <div class="dcard">
+    <div class="dhead"><h2>الأنشطة</h2><a class="small" href="/usage">كل الاستخدام</a></div>
+    ${actRows}
   </div>
 
-  <div class="card">
-    <h2>الموديلات</h2>
-    <p class="small muted">العنوان الأساسي: <span class="mono">${escapeHtml(baseUrl)}/v1</span></p>
-    <div style="margin:12px 0">${modelChips}</div>
-    <a class="btn btn-sm" href="/docs">أمثلة كود جاهزة</a>
+  ${user.role === "admin" ? `<div class="dcard dkeys">
+    <div class="di">${ICON_CHART}</div>
+    <div><div class="dk1">لوحة التحكم</div><div class="dk2">الأرصدة والمستخدمين وطلبات الشحن</div></div>
+    <a class="btn btn-sm" href="/admin">افتح لوحة التحكم</a>
+  </div>` : ""}
   </div>`;
   return shell({ title: "لوحتي", user, active: "dashboard", body, brand: true });
 }

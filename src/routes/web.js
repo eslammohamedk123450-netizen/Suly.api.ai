@@ -128,18 +128,36 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
     "SELECT * FROM api_keys WHERE user_id = ? ORDER BY (status = 'active') DESC, created_at DESC",
     [user.id]
   );
+  const month = await one(
+    env,
+    "SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens FROM requests WHERE user_id = ? AND day LIKE ?",
+    [user.id, day.slice(0, 7) + "%"]
+  );
+  const week = await one(
+    env,
+    "SELECT COUNT(*) AS c FROM requests WHERE user_id = ? AND created_at >= ?",
+    [user.id, new Date(Date.now() - 7 * 86400000).toISOString()]
+  );
+  const lastTopup = await one(
+    env,
+    "SELECT amount_egp, credit_micros, decided_at, created_at FROM topup_requests WHERE user_id = ? AND status = 'approved' ORDER BY COALESCE(decided_at, created_at) DESC LIMIT 1",
+    [user.id]
+  );
   return html(
     pages.dashboardPage({
       user,
       keys,
       todaySpend,
       totals,
-      recent,
+      recent: recent.slice(0, 5),
       models: await listModels(env),
       daily,
       baseUrl: baseUrl(url),
       newKey,
       flash,
+      monthTokens: month?.tokens || 0,
+      weekRequests: week?.c || 0,
+      lastTopup,
     })
   );
 }
