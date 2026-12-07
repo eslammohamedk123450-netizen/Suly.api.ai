@@ -1,31 +1,26 @@
-// توكن استخدام-مرة-واحدة لأي فورم بيغيّر فلوس: بيتولد مع عرض الصفحة، وبيتستهلك بأول تنفيذ.
-// ده بيمنع الضغط المزدوج وإعادة إرسال نفس الطلب بعد الريفريش.
-import { newId, nowIso } from "./db.js";
+// توكن استخدام-مرة-واحدة لأي فورم بيغيّر فلوس.
+// التنفيذ الأول بيكتب الصف في settings، وأي محاولة تانية بنفس التوكن بتتصادم وترجع false.
+// (مش محتاج جدول جديد، والكتابة ذرّية بـINSERT OR IGNORE.)
+import { nowIso } from "./db.js";
 
 export async function issueMoneyToken(env, userId, purpose) {
-  const token = newId("mt_");
-  try {
-    await env.DB.prepare("INSERT INTO form_tokens (token, user_id, purpose, created_at) VALUES (?, ?, ?, ?)")
-      .bind(token, userId, purpose, nowIso())
-      .run();
-    await env.DB.prepare("DELETE FROM form_tokens WHERE created_at < ?")
-      .bind(new Date(Date.now() - 24 * 3600 * 1000).toISOString())
-      .run();
-  } catch (err) {
-    console.log("money-token-issue-failed", String((err && err.message) || err).slice(0, 120));
-  }
-  return token;
+  return "mt_" + crypto.randomUUID().replace(/-/g, "");
 }
 
-/** بيرجع true أول مرة بس. أي محاولة تانية بنفس التوكن بترجع false. */
 export async function consumeMoneyToken(env, token, purpose) {
-  if (!token) return false;
+  const t = String(token || "");
+  if (!t.startsWith("mt_") || t.length < 20) return false;
   try {
-    const res = await env.DB.prepare(
-      "UPDATE form_tokens SET used_at = ? WHERE token = ? AND purpose = ? AND used_at IS NULL"
-    )
-      .bind(nowIso(), token, purpose)
+    const res = await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)")
+      .bind("once:" + t, purpose + ":" + nowIso())
       .run();
+    if (Math.random() < 0.05) {
+      try {
+        await env.DB.prepare("DELETE FROM settings WHERE key LIKE 'once:%' AND value < ?")
+          .bind(new Date(Date.now() - 24 * 3600 * 1000).toISOString())
+          .run();
+      } catch {}
+    }
     return Number(res?.meta?.changes ?? 0) > 0;
   } catch (err) {
     console.log("money-token-consume-failed", String((err && err.message) || err).slice(0, 120));
