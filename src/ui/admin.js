@@ -4,7 +4,7 @@ import { adminShell } from "./layout.js";
 import { FAMILY_ICON } from "./pages.js";
 import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtEgpAuto, fmtTokens, fmtWhen, fmtDay } from "../lib/money.js";
+import { fmtEgpAuto, fmtTokens, fmtWhen, fmtWhenSeconds, fmtDay } from "../lib/money.js";
 import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel } from "../lib/models.js";
 import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
@@ -366,6 +366,9 @@ export function adminPage({
   lastBackup = null,
   keepBackups = 30,
   series = [],
+  notifList = [],
+  notifPreview = null,
+  notifForm = {},
   target = null,
   targetRequests = [],
   targetKeys = 0,
@@ -847,6 +850,103 @@ export function adminPage({
       </div>`
     : "";
 
+  // ---------- الإشعارات ----------
+  const KIND_LABELS = { topup: "شحن رصيد", approval: "موافقة", free: "إشعار حر" };
+  const nf = notifForm || {};
+  const kindLabel = (k) => KIND_LABELS[k] || KIND_LABELS.free;
+  const notifCompose = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>إرسال إشعار</h2><span class="small muted">لكل المستخدمين أو لمستخدم واحد — بمعاينة قبل الإرسال</span></div>
+    <form method="post" action="/admin/notifications/preview" id="nform">
+      <div class="row" style="gap:10px;flex-wrap:wrap">
+        <div style="flex:1 1 230px"><label>المستلم</label>
+          <select name="target">
+            <option value="all"${(nf.target || "all") === "all" ? " selected" : ""}>كل المستخدمين (${users.length})</option>
+            ${users
+              .map(
+                (u) =>
+                  `<option value="${escapeHtml(u.id)}"${nf.target === u.id ? " selected" : ""}>${escapeHtml(u.email)}${u.name ? " — " + escapeHtml(u.name) : ""}</option>`
+              )
+              .join("")}
+          </select>
+        </div>
+        <div style="flex:0 1 200px"><label>النوع</label>
+          <select name="kind" id="nkind">
+            ${["topup", "approval", "free"]
+              .map((k) => `<option value="${k}"${(nf.kind || "free") === k ? " selected" : ""}>${kindLabel(k)}</option>`)
+              .join("")}
+          </select>
+        </div>
+      </div>
+      <label>العنوان</label>
+      <input name="title" maxlength="120" value="${escapeHtml(nf.title || "")}" placeholder="مثال: تم شحن رصيدك" required>
+      <label>النص</label>
+      <textarea name="body" rows="4" placeholder="نص الإشعار اللي هيوصله">${escapeHtml(nf.body || "")}</textarea>
+      <label>رابط (اختياري)</label>
+      <input name="link" value="${escapeHtml(nf.link || "")}" placeholder="/billing" dir="ltr" style="text-align:left">
+      <div style="margin-top:14px"><button class="btn btn-primary" type="submit">معاينة</button></div>
+    </form>
+    <script>
+    (function(){
+      var t={topup:{title:"تم شحن رصيدك",body:"رصيدك اتزود في محفظة سولي. تقدر تشوف الرصيد والاستخدام من لوحتك."},
+             approval:{title:"طلبك اتوافق عليه",body:"الطلب اللي بعتّه اتوافق عليه والرصيد بقى في محفظتك."},
+             free:{title:"",body:""}};
+      var k=document.getElementById("nkind"),ti=document.querySelector("#nform input[name=title]"),bo=document.querySelector("#nform textarea[name=body]");
+      if(!k)return;
+      k.addEventListener("change",function(){
+        var v=t[k.value]||{title:"",body:""};
+        if(!ti.value.trim())ti.value=v.title;
+        if(!bo.value.trim())bo.value=v.body;
+      });
+    })();
+    </script>
+  </div>`;
+
+  const notifPreviewCard = !notifPreview
+    ? ""
+    : `<div class="card" style="margin-bottom:14px">
+        <div class="sec-title"><h2>معاينة الإشعار</h2><span class="badge">${escapeHtml(kindLabel(notifPreview.kind))}</span></div>
+        <p class="small muted">كده هيظهر ${notifPreview.target === "all" ? "لكل المستخدمين" : "للمستخدم " + escapeHtml(notifPreview.targetEmail || "")} بعد الإرسال:</p>
+        <div style="border:1px solid var(--line);border-radius:14px;background:var(--bg2);padding:14px 16px">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="badge">${escapeHtml(kindLabel(notifPreview.kind))}</span>
+            <b style="font-size:15px">${escapeHtml(notifPreview.title)}</b>
+          </div>
+          ${notifPreview.body ? `<div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7">${escapeHtml(notifPreview.body)}</div>` : ""}
+          ${notifPreview.link ? `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:var(--accent);direction:ltr;unicode-bidi:isolate;text-align:right">${escapeHtml(notifPreview.link)}</div>` : ""}
+        </div>
+        <form method="post" action="/admin/notifications/send" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <input type="hidden" name="target" value="${escapeHtml(notifPreview.target)}">
+          <input type="hidden" name="kind" value="${escapeHtml(notifPreview.kind)}">
+          <input type="hidden" name="title" value="${escapeHtml(notifPreview.title)}">
+          <input type="hidden" name="body" value="${escapeHtml(notifPreview.body)}">
+          <input type="hidden" name="link" value="${escapeHtml(notifPreview.link)}">
+          <button class="btn btn-primary" type="submit">إرسال الآن</button>
+          <a class="btn" href="/admin/notifications">رجوع للتعديل</a>
+        </form>
+      </div>`;
+
+  const notifRecent = `<div class="card">
+    <div class="sec-title"><h2>آخر الإشعارات المرسلة</h2><span class="small muted">${notifList.length}</span></div>
+    ${
+      notifList.length
+        ? `<table>
+            <thead><tr><th>العنوان</th><th>النوع</th><th>المستلم</th><th>التاريخ</th><th>الحالة</th></tr></thead>
+            <tbody>${notifList
+              .map(
+                (n) => `<tr>
+                  <td><b>${escapeHtml(n.title)}</b></td>
+                  <td><span class="badge">${escapeHtml(kindLabel(n.kind))}</span></td>
+                  <td class="small mono">${escapeHtml(n.email || "—")}</td>
+                  <td class="small mono" style="white-space:nowrap">${escapeHtml(fmtWhen(n.created_at).slice(5))}</td>
+                  <td style="white-space:nowrap">${n.read_at ? '<span class="badge" style="white-space:nowrap">مقروء</span>' : '<span class="badge ok" style="white-space:nowrap">غير مقروء</span>'}</td>
+                </tr>`
+              )
+              .join("")}</tbody>
+          </table>`
+        : '<p class="small muted center" style="margin:18px 0">مفيش إشعارات مرسلة لسه.</p>'
+    }
+  </div>`;
+
   const H = (t, note = "") => `<div class="sec-title"><h1 style="margin:0">${t}</h1><span class="muted small">${note}</span></div>`;
 
   const PAGES = {
@@ -864,6 +964,7 @@ export function adminPage({
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
     settings: `${H("الإعدادات", "")}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
+    notifications: `${H("الإشعارات", "لكل المستخدمين أو لمستخدم واحد")}${notifPreviewCard}${notifCompose}${notifRecent}`,
   };
 
   const mailerWarn = mailer && !mailer.ready

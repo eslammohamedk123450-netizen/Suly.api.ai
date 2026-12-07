@@ -197,6 +197,7 @@ const ICONS = {
   help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.5 2.5c-.7.3-1 .9-1 1.7v.2"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></svg>',
   logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 12H4M8 8l-4 4 4 4M14 4h5v16h-5"/></svg>',
   wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16.5 14.5h1.5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 15V10a6 6 0 1 0-12 0v5l-1.6 2.2h15.2z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>',
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M12 9v11M12 9c-2.2 0-4-1.3-4-3a2 2 0 0 1 4 0c0 1.7-1.8 3-4 3zM12 9c2.2 0 4-1.3 4-3a2 2 0 0 0-4 0c0 1.7 1.8 3 4 3z"/></svg>',
 };
 
@@ -215,6 +216,7 @@ const NAV = [
   ["/usage", "الاستخدام", "usage", "usage"],
   ["/docs", "التوثيق", "docs", "docs"],
   ["/support", "الدعم", "support", "help"],
+  ["/notifications", "الإشعارات", "notifications", "bell"],
   ["/account", "الحساب", "account", "account"],
 ];
 
@@ -226,6 +228,7 @@ const ADMIN_NAV = [
   ["/admin/topups", "طلبات الشحن", "topups", "usage"],
   ["/admin/usage", "الاستخدامات", "usage", "usage"],
   ["/admin/codes", "الأكواد", "codes", "keys"],
+  ["/admin/notifications", "الإشعارات", "notifications", "bell"],
   ["/admin/backups", "النسخ الاحتياطية", "backups", "docs"],
   ["/admin/settings", "الإعدادات", "settings", "docs"],
 ];
@@ -259,7 +262,7 @@ ${brand ? brandHead() : ""}
   <a class="brand" href="${back ? "/admin" : "/dashboard"}"><span class="mark">${brand ? brandMark() : "S"}</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
   <nav class="snav">${items}${adminLink}</nav>
   <div class="sidebar-foot">
-    <span class="who">${escapeHtml(user.email)}</span>
+    ${active === "dashboard" ? "" : `<span class="who">${escapeHtml(user.email)}</span>`}
     <a href="/support" style="display:flex;align-items:center;gap:8px;color:var(--muted);margin-bottom:7px">${ICONS.help}<span>الدعم والمساعدة</span></a>
     <a href="/logout" style="display:flex;align-items:center;gap:8px;color:var(--muted)">${ICONS.logout}<span>خروج</span></a>
   </div>

@@ -143,6 +143,13 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
     "SELECT amount_egp, credit_micros, decided_at, created_at FROM topup_requests WHERE user_id = ? AND status = 'approved' ORDER BY COALESCE(decided_at, created_at) DESC LIMIT 1",
     [user.id]
   );
+  let unread = 0;
+  try {
+    const u = await one(env, "SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL", [user.id]);
+    unread = u ? Number(u.c) || 0 : 0;
+  } catch (e) {
+    unread = 0;
+  }
   return html(
     pages.dashboardPage({
       user,
@@ -158,6 +165,7 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
       monthTokens: month?.tokens || 0,
       weekRequests: week?.c || 0,
       lastTopup,
+      unread,
     })
   );
 }
@@ -324,12 +332,72 @@ export async function handleWeb(request, env, url) {
   if (path === "/account" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
+    let notifCount = 0;
+    try {
+      const u = await one(env, "SELECT COUNT(*) AS c FROM notifications WHERE user_id = ? AND read_at IS NULL", [user.id]);
+      notifCount = u ? Number(u.c) || 0 : 0;
+    } catch (e) {
+      notifCount = 0;
+    }
     return html(
       pages.accountPage({
         user,
+        notifCount,
+        flash: url.searchParams.get("ok")
+          ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>`
+          : url.searchParams.get("err")
+            ? `<div class="flash err">${escapeHtml(url.searchParams.get("err"))}</div>`
+            : "",
+      })
+    );
+  }
+
+  if (path === "/account/name" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const name = String(form.get("name") || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    if (name.length < 2) return redirect("/account?err=" + encodeURIComponent("الاسم لازم يكون حرفين على الأقل."));
+    await run(env, "UPDATE users SET name = ?, updated_at = ? WHERE id = ?", [name, nowIso(), user.id]);
+    return redirect("/account?ok=" + encodeURIComponent("اتحفظ الاسم."));
+  }
+
+  // ---------- الإشعارات ----------
+  if (path === "/notifications" && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    let items = [];
+    try {
+      items = await all(env, "SELECT * FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50", [user.id]);
+    } catch (e) {
+      items = [];
+    }
+    const unread = items.filter((n) => !n.read_at).length;
+    return html(
+      pages.notificationsPage({
+        user,
+        items,
+        unread,
         flash: url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "",
       })
     );
+  }
+
+  if (path === "/notifications/read" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "").trim();
+    try {
+      if (form.get("all")) {
+        await run(env, "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", [nowIso(), user.id]);
+      } else if (id) {
+        await run(env, "UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL", [nowIso(), id, user.id]);
+      }
+    } catch (e) {
+      console.log("notif read", e && e.message);
+    }
+    return redirect("/notifications");
   }
 
   // ---------- الرصيد والشحن ----------
@@ -583,7 +651,7 @@ export async function handleWeb(request, env, url) {
   }
 
   // ---------- الأدمن ----------
-  const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings", "/admin/backups"];
+  const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings", "/admin/backups", "/admin/notifications"];
   const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)$/);
   if (method === "GET" && (ADMIN_GETS.includes(path) || adminUserMatch)) {
     const { user: admin, response } = await requireAdmin(env, request);
@@ -659,6 +727,17 @@ export async function handleWeb(request, env, url) {
         backupList = [];
       }
     }
+    let notifList = [];
+    if (section === "notifications") {
+      try {
+        notifList = await all(
+          env,
+          "SELECT n.*, u.email FROM notifications n LEFT JOIN users u ON u.id = n.user_id ORDER BY n.created_at DESC LIMIT 30"
+        );
+      } catch (e) {
+        notifList = [];
+      }
+    }
     if (section === "usage") {
       const clauses = [], params = [];
       if (filterUser) { clauses.push("u.email LIKE ?"); params.push(`%${filterUser}%`); }
@@ -714,6 +793,7 @@ export async function handleWeb(request, env, url) {
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, identity, targets: targetMap, keys: keyChoices, costs: costList,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
+        notifList,
       })
     );
   }
@@ -766,6 +846,62 @@ export async function handleWeb(request, env, url) {
     await run(env, "INSERT INTO settings (key, value) VALUES ('usd_to_egp', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(n)]);
     setEgpRate(n);
     return redirect("/admin/settings?ok=" + encodeURIComponent(`اتحفظ سعر التحويل: 1$ = ${n} ج.م`));
+  }
+
+  if ((path === "/admin/notifications/preview" || path === "/admin/notifications/send") && method === "POST") {
+    const { user: admin, response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const target = String(form.get("target") || "all").trim();
+    const kindRaw = String(form.get("kind") || "free").trim();
+    const kind = ["topup", "approval", "free"].includes(kindRaw) ? kindRaw : "free";
+    const title = String(form.get("title") || "").trim().slice(0, 120);
+    const notifBody = String(form.get("body") || "").trim().slice(0, 600);
+    const link = String(form.get("link") || "").trim().slice(0, 200);
+    if (!title) return redirect("/admin/notifications?err=" + encodeURIComponent("العنوان مطلوب."));
+
+    const allUsers = await all(env, "SELECT id, email, name, role, status, balance_micros FROM users ORDER BY created_at ASC");
+    let targetEmail = "";
+    if (target !== "all") {
+      const t = allUsers.find((u) => u.id === target);
+      if (!t) return redirect("/admin/notifications?err=" + encodeURIComponent("المستخدم غير موجود."));
+      targetEmail = t.email;
+    }
+
+    if (path === "/admin/notifications/preview") {
+      let notifList = [];
+      try {
+        notifList = await all(env, "SELECT n.*, u.email FROM notifications n LEFT JOIN users u ON u.id = n.user_id ORDER BY n.created_at DESC LIMIT 30");
+      } catch (e) {
+        notifList = [];
+      }
+      return html(
+        adminUi.adminPage({
+          admin,
+          section: "notifications",
+          users: allUsers,
+          notifList,
+          notifPreview: { target, targetEmail, kind, title, body: notifBody, link },
+          notifForm: { target, kind, title, body: notifBody, link },
+          totals: { users: allUsers.length, requests: 0, spend: 0, balances: allUsers.reduce((a, u) => a + (u.balance_micros || 0), 0) },
+        })
+      );
+    }
+
+    const targets = target === "all" ? allUsers.map((u) => u.id) : [target];
+    const createdAt = nowIso();
+    try {
+      for (const uid of targets) {
+        await run(
+          env,
+          "INSERT INTO notifications (id, user_id, kind, title, body, link, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+          [newId("ntf_"), uid, kind, title, notifBody, link, createdAt, admin.id]
+        );
+      }
+    } catch (e) {
+      return redirect("/admin/notifications?err=" + encodeURIComponent("جدول الإشعارات مش موجود. اضغط «تحديث قاعدة البيانات» من الإعدادات الأول."));
+    }
+    return redirect("/admin/notifications?ok=" + encodeURIComponent(`اتبعث الإشعار لـ ${targets.length} مستخدم.`));
   }
 
   if (path === "/admin/schema" && method === "POST") {

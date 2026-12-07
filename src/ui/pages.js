@@ -18,6 +18,10 @@ const ICON_WALLET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M10 19V5M16 19v-6M21 19H3"/></svg>';
 const ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>';
 const ICON_COIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-4"/></svg>';
+const ICON_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 15V10a6 6 0 1 0-12 0v5l-1.6 2.2h15.2z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>';
+const ICON_USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.6"/><path d="M4.6 20a7.4 7.4 0 0 1 14.8 0"/></svg>';
+const ICON_GOOGLE = '<svg viewBox="0 0 24 24" fill="none"><path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4"/><path d="M12 22c2.7 0 4.9-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1a5.9 5.9 0 0 1-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853"/><path d="M6.4 14a6 6 0 0 1 0-3.8V7.6H3.1a10 10 0 0 0 0 8.9z" fill="#FBBC05"/><path d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.6l3.3 2.6A5.9 5.9 0 0 1 12 6.1z" fill="#EA4335"/></svg>';
+const ICON_MAIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.6 7.5 12 13l8.4-5.5"/></svg>';
 
 export function landing({ models }) {
   const cards = models
@@ -70,7 +74,7 @@ export function setupPage({ error = "" } = {}) {
   return shell({ title: "إعداد", body, showNav: false });
 }
 
-export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null }) {
+export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null, unread = 0 }) {
   const activeKeys = keys.filter((k) => k.status === "active");
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
   const topupLine = lastTopup
@@ -181,7 +185,28 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   .dash .dact-t{color:var(--muted)}
   .dash .dact-c{font-weight:700;direction:ltr;unicode-bidi:isolate;text-align:start}
   .dash .dact-w{color:var(--muted);direction:ltr;unicode-bidi:isolate;text-align:end;font-size:12px}
+  .dash .dtopbar{display:flex;align-items:center;gap:10px;margin:0 0 6px}
+  .dash .dtopbar h1{margin:0;font-size:26px;line-height:1.2}
+  .dash .dquick{display:flex;align-items:center;gap:8px;margin-inline-start:auto}
+  .dash .dchip{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 13px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel);color:var(--text);font-weight:800;font-size:13.5px;
+    text-decoration:none;box-shadow:0 1px 2px rgba(16,24,40,.04);white-space:nowrap}
+  .dash .dchip svg{width:18px;height:18px;color:var(--accent);flex:0 0 18px}
+  .dash .dchip:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+  .dash .dbell{position:relative;width:38px;height:38px;flex:0 0 38px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--muted);display:grid;place-items:center;text-decoration:none;
+    box-shadow:0 1px 2px rgba(16,24,40,.04)}
+  .dash .dbell svg{width:19px;height:19px}
+  .dash .dbell:hover{color:var(--accent);border-color:var(--accent-line)}
+  .dash .dbell.has{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+  .dash .dbell i{position:absolute;top:-4px;inset-inline-end:-4px;min-width:18px;height:18px;border-radius:999px;
+    background:#E5484D;color:#fff;font-style:normal;font-size:10.5px;font-weight:800;display:grid;place-items:center;
+    padding:0 4px;border:2px solid var(--panel)}
   @media(max-width:900px){
+    .dash .dtopbar h1{font-size:22px}
+    .dash .dchip{height:34px;padding:0 11px;font-size:12.5px}
+    .dash .dbell{width:34px;height:34px;flex-basis:34px}
+    .dash .dbell svg{width:17px;height:17px}
     .dash .dtiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
     .dash .dtile{padding:12px;gap:10px}
     .dash .dtile .dv{font-size:17px}
@@ -192,7 +217,13 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   </style>
   ${flash}
   <div class="dash">
-  <div class="sec-title"><h1 style="margin:0">لوحتي</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
+  <div class="dtopbar">
+    <h1>لوحتي</h1>
+    <div class="dquick">
+      <a class="dchip" href="/billing" title="المحفظة والشحن">${ICON_WALLET}<span>${fmtEgpAuto(user.balance_micros)}</span></a>
+      <a class="dbell${unread > 0 ? " has" : ""}" href="/notifications" title="الإشعارات" aria-label="الإشعارات">${ICON_BELL}${unread > 0 ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</a>
+    </div>
+  </div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
 
   <div class="dtiles">
@@ -628,23 +659,126 @@ export function keysPage({ user, keys = [], newKey = null, flash = "" }) {
   return shell({ title: "المفاتيح", user, active: "keys", body });
 }
 
-export function accountPage({ user, invite = null, inviteLink = "", flash = "" }) {
+export function accountPage({ user, flash = "", notifCount = 0 }) {
+  const google = !!user.google_id;
+  const providerIcon = google ? ICON_GOOGLE : ICON_MAIL;
+  const providerLabel = google ? "حساب جوجل" : "بريد وكلمة سر";
   const body = `
+  <style>
+  .acct .acard{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;margin-bottom:14px}
+  .acct .arow{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+  .acct .arow:first-of-type{border-top:0;padding-top:0}
+  .acct .arow:last-of-type{padding-bottom:0}
+  .acct .alab{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);min-width:118px}
+  .acct .alab svg{width:17px;height:17px;flex:0 0 17px;color:var(--accent)}
+  .acct .aval{font-weight:800;font-size:15px}
+  .acct .amail{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;direction:ltr;
+    unicode-bidi:isolate;overflow-wrap:anywhere;font-weight:600}
+  .acct .aprov{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);
+    border:1px solid var(--line2);border-radius:999px;padding:3px 9px;background:var(--bg2)}
+  .acct .aprov svg{width:13px;height:13px;flex:0 0 13px}
+  .acct .aform{display:flex;gap:8px;align-items:center;flex:1 1 240px;min-width:0}
+  .acct .aform input{flex:1 1 auto;max-width:340px;height:38px}
+  .acct .aform button{flex:0 0 auto}
+  .acct .asub{font-size:11.5px;color:var(--muted);margin-inline-start:auto}
+  @media(max-width:640px){
+    .acct .aform{width:100%;margin-inline-start:0}
+    .acct .aform input{max-width:none;flex:1 1 140px}
+    .acct .asub{margin-inline-start:0;width:100%}
+  }
+  </style>
   ${flash}
-  <div class="sec-title"><h1 style="margin:0">الحساب</h1></div>
-  <div class="card">
-    <div class="sec-title"><h2>بياناتك</h2></div>
-    <table>
-      <tr><td class="muted small" style="width:150px">الاسم</td><td>${escapeHtml(user.name || "—")}</td></tr>
-      <tr><td class="muted small" style="width:150px">البريد</td><td class="mono small">${escapeHtml(user.email)}</td></tr>
-      <tr><td class="muted small" style="width:150px">الرصيد</td><td class="num">${fmtEgpAuto(user.balance_micros)}</td></tr>
-      <tr><td class="muted small" style="width:150px">الحد اليومي</td><td class="num">${user.daily_cap_micros > 0 ? fmtEgpAuto(user.daily_cap_micros) : "—"}</td></tr>
-    </table>
-  </div>
-  <div class="card">
-    <div class="sec-title"><h2>الخروج</h2><a class="btn btn-sm" href="/logout">خروج من الحساب</a></div>
+  <div class="acct">
+    <div class="sec-title"><h1 style="margin:0">الحساب</h1></div>
+
+    <div class="acard">
+      <div class="arow">
+        <span class="alab">${ICON_USER}الاسم</span>
+        <form class="aform" method="post" action="/account/name">
+          <input name="name" value="${escapeHtml(user.name || "")}" placeholder="اسمك" maxlength="40" aria-label="اسم المستخدم">
+          <button class="btn btn-sm btn-primary" type="submit">حفظ</button>
+        </form>
+      </div>
+      <div class="arow">
+        <span class="alab">${ICON_MAIL}البريد</span>
+        <span class="amail">${escapeHtml(user.email)}</span>
+        <span class="aprov" title="طريقة الدخول">${providerIcon}${providerLabel}</span>
+      </div>
+      <div class="arow">
+        <span class="alab">${ICON_WALLET}الرصيد</span>
+        <span class="aval num">${fmtEgpAuto(user.balance_micros)}</span>
+        <a class="btn btn-sm asub" href="/billing">شحن الرصيد</a>
+      </div>
+      <div class="arow">
+        <span class="alab">${ICON_CHART}الحد اليومي</span>
+        <span class="aval num">${user.daily_cap_micros > 0 ? fmtEgpAuto(user.daily_cap_micros) : "بدون حد"}</span>
+      </div>
+      <div class="arow">
+        <span class="alab">${ICON_BELL}الإشعارات</span>
+        <span class="aval">${notifCount > 0 ? `${notifCount} غير مقروء` : "مفيش جديد"}</span>
+        <a class="btn btn-sm asub" href="/notifications">شوف الإشعارات</a>
+      </div>
+    </div>
+
+    <div class="acard">
+      <div class="sec-title"><h2>الخروج</h2><a class="btn btn-sm" href="/logout">خروج من الحساب</a></div>
+    </div>
   </div>`;
   return shell({ title: "الحساب", user, active: "account", body });
+}
+
+export const NOTIF_KINDS = {
+  topup: { label: "شحن رصيد", cls: "ok" },
+  approval: { label: "موافقة", cls: "" },
+  free: { label: "إشعار", cls: "" },
+};
+
+export function notificationsPage({ user, items = [], unread = 0, flash = "" }) {
+  const rows = items.length
+    ? items
+        .map((n) => {
+          const kind = NOTIF_KINDS[n.kind] || NOTIF_KINDS.free;
+          const isNew = !n.read_at;
+          return `<div class="nrow${isNew ? " new" : ""}">
+            <div class="nmain">
+              <div class="ntop">
+                <span class="badge ${kind.cls}">${escapeHtml(kind.label)}</span>
+                <span class="ntitle">${escapeHtml(n.title)}</span>
+                ${isNew ? '<span class="ndot" title="غير مقروء"></span>' : ""}
+                <span class="nwhen">${escapeHtml(fmtWhenSeconds(n.created_at))}</span>
+              </div>
+              ${n.body ? `<div class="nbody">${escapeHtml(n.body)}</div>` : ""}
+              ${n.link ? `<a class="nlink" href="${escapeHtml(n.link)}">افتح</a>` : ""}
+            </div>
+            ${isNew ? `<form method="post" action="/notifications/read"><input type="hidden" name="id" value="${escapeHtml(n.id)}"><button class="btn btn-sm" type="submit">مقروء</button></form>` : ""}
+          </div>`;
+        })
+        .join("")
+    : `<p class="small muted center" style="margin:22px 0">مفيش إشعارات لسه.</p>`;
+
+  const body = `
+  <style>
+  .notif .nlist{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:6px 16px;margin-bottom:14px}
+  .notif .nrow{display:flex;align-items:flex-start;gap:12px;padding:14px 0;border-top:1px solid var(--line)}
+  .notif .nrow:first-child{border-top:0}
+  .notif .nrow.new{background:linear-gradient(90deg,transparent,rgba(14,124,107,.04))}
+  .notif .nmain{flex:1 1 auto;min-width:0}
+  .notif .ntop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .notif .ntitle{font-weight:800;font-size:14.5px}
+  .notif .ndot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px}
+  .notif .nwhen{font-size:11.5px;color:var(--muted);margin-inline-start:auto;direction:ltr;unicode-bidi:isolate}
+  .notif .nbody{font-size:13px;color:var(--muted);margin-top:5px;line-height:1.7}
+  .notif .nlink{display:inline-block;margin-top:7px;font-size:12.5px;font-weight:700;color:var(--accent);text-decoration:none}
+  .notif .nrow form{flex:0 0 auto;margin-top:2px}
+  </style>
+  ${flash}
+  <div class="notif">
+    <div class="sec-title"><h1 style="margin:0">الإشعارات</h1>
+      ${unread > 0 ? `<form method="post" action="/notifications/read"><input type="hidden" name="all" value="1"><button class="btn btn-sm" type="submit">تحديد الكل كمقروء (${unread})</button></form>` : `<span class="muted small">كله مقروء</span>`}
+    </div>
+    <div class="nlist">${rows}</div>
+  </div>`;
+  return shell({ title: "الإشعارات", user, active: "notifications", body });
 }
 
 const CAP_TAGS = {
