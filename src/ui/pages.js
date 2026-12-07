@@ -528,7 +528,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
     <div class="fmtblock">
       <h3>٢. Anthropic — /v1/messages</h3>
       ${copyField(baseUrl, "Base URL (Anthropic SDK: ANTHROPIC_BASE_URL)")}
-      <p class="small muted">المسار: <span class="mono">POST /v1/messages</span> — المصادقة: <span class="mono">x-api-key: sk-suly-...</span> (أو <span class="mono">Authorization: Bearer</span>) — بيقبل <span class="mono">system</span> و<span class="mono">max_tokens</span> و<span class="mono">stop_sequences</span>، والرد بيرجع بصيغة Anthropic (<span class="mono">content[].text</span> و<span class="mono">usage.input_tokens</span>). الستريمنج على المسار ده لسه مش مدعوم.</p>
+      <p class="small muted">المسار: <span class="mono">POST /v1/messages</span> — المصادقة: <span class="mono">x-api-key: sk-suly-...</span> (أو <span class="mono">Authorization: Bearer</span>) — بيقبل <span class="mono">system</span> و<span class="mono">max_tokens</span> و<span class="mono">stop_sequences</span>، والرد بيرجع بصيغة Anthropic (<span class="mono">content[].text</span> و<span class="mono">usage.input_tokens</span>). الستريمنج مدعوم: زوّد <span class="mono">stream:true</span>.</p>
       ${codeBlock(`curl ${baseUrl}/v1/messages \
   -H "x-api-key: sk-suly-YOUR_KEY" \
   -H "anthropic-version: 2023-06-01" \
@@ -540,7 +540,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
     <div class="fmtblock">
       <h3>٣. Gemini — generateContent</h3>
       ${copyField(baseUrl, "Base URL (Gemini SDK: httpOptions.base_url)")}
-      <p class="small muted">المسار: <span class="mono">POST /v1beta/models/{model}:generateContent</span> — المصادقة: <span class="mono">x-goog-api-key: sk-suly-...</span> أو <span class="mono">?key=</span> — بيقبل <span class="mono">contents[].parts[].text</span> و<span class="mono">systemInstruction</span> و<span class="mono">generationConfig</span>، والرد بيرجع بصيغة Gemini (<span class="mono">candidates[].content.parts[].text</span> و<span class="mono">usageMetadata</span>). <span class="mono">streamGenerateContent</span> لسه مش مدعوم.</p>
+      <p class="small muted">المسار: <span class="mono">POST /v1beta/models/{model}:generateContent</span> — المصادقة: <span class="mono">x-goog-api-key: sk-suly-...</span> أو <span class="mono">?key=</span> — بيقبل <span class="mono">contents[].parts[].text</span> و<span class="mono">systemInstruction</span> و<span class="mono">generationConfig</span>، والرد بيرجع بصيغة Gemini (<span class="mono">candidates[].content.parts[].text</span> و<span class="mono">usageMetadata</span>). الستريمنج عبر <span class="mono">:streamGenerateContent?alt=sse</span> مدعوم.</p>
       ${codeBlock(`curl "${baseUrl}/v1beta/models/${models[0]?.name || "suly-onyx-5"}:generateContent" \
   -H "x-goog-api-key: sk-suly-YOUR_KEY" \
   -H "Content-Type: application/json" \
