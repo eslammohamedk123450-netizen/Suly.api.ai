@@ -782,11 +782,8 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
   <p class="small muted" style="margin-bottom:14px">أنشئ مفاتيحك واطلع على دليل الربط.</p>
   <div class="card" style="margin-bottom:14px">
     ${copyField(`${baseUrl}/v1`, "Base URL (OpenAI)")}
-    <div class="grid c3" style="margin-top:10px;gap:10px">
-      <div>${copyField(baseUrl, "Anthropic")}</div>
-      <div>${copyField(baseUrl, "Gemini")}</div>
-      <div><a class="btn btn-sm" href="/docs#formats">باقي الصيغ في التوثيق</a></div>
-    </div>
+    ${copyField(baseUrl, "Anthropic و Gemini — نفس العنوان بدون /v1")}
+    <p class="small muted" style="margin:2px 0 0"><a href="/docs#formats">صيغة كل مسار وأمثلة curl في التوثيق</a></p>
   </div>
   ${newKey ? `<div class="card" style="margin-bottom:14px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
     <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
