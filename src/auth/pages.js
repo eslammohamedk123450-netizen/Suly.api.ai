@@ -49,6 +49,9 @@ const STYLE = `<style>
   .auth-err{background:#fef3f2;border:1px solid #fbd6d2;color:#b42318;font-size:13.5px;padding:10px 12px;border-radius:9px;margin:0 0 6px}
   .auth-note{font-size:12.5px;color:#5F6571;margin:16px 0 0;text-align:center;line-height:1.7}
   .auth-note a{color:#3B56D9;text-decoration:none;font-weight:600}
+  .auth-legalnav{display:flex;gap:14px;flex-wrap:wrap;justify-content:center;max-width:720px;margin:0 auto;padding:14px 18px 28px;font-size:12px}
+  .auth-legalnav a{color:#6B7488;text-decoration:none}
+  .auth-legalnav a:hover{color:#3B56D9;text-decoration:underline}
   .auth-consent{font-size:12px;line-height:1.9;color:#6B7488;margin:2px 0 12px}
   .auth-consent a{color:#3B56D9;text-decoration:none}
   .auth-consent a:hover{text-decoration:underline}
@@ -77,6 +80,13 @@ ${STYLE}<style>${helpCss()}${brandCss()}</style>
 </head>
 <body class="brand-suly">
 ${body}
+<nav class="auth-legalnav" aria-label="الصفحات القانونية">
+  <a href="/terms">شروط الاستخدام</a>
+  <a href="/privacy">سياسة الخصوصية</a>
+  <a href="/refunds">سياسة الشحن والاسترداد</a>
+  <a href="/acceptable-use">سياسة الاستخدام المقبول</a>
+  <a href="/security">الأمان</a>
+</nav>
 ${helpBubble()}
 </body>
 </html>`;
