@@ -1,10 +1,103 @@
 // لوحة التحكم — الموديلات وعائلاتها وأسعارها، المزوّدون ومفاتيحهم، المستخدمون، طلبات الشحن، السجل، والتسجيل.
 import { SOLINA_AVATAR } from "./avatar.js";
 import { adminShell } from "./layout.js";
+import { FAMILY_ICON } from "./pages.js";
+import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgpAuto, fmtTokens, fmtWhen, fmtDay } from "../lib/money.js";
 import { CAPABILITIES, isPriced, isRouted } from "../lib/models.js";
 import { EGP_PER_USD } from "../config.js";
+
+
+
+// ستايل لوحة التحكم بس: صفوف مدمجة، تابات تعديل الموديل، وفلتر. مش بيتحمّل في أي صفحة للمستخدم.
+const ADMIN_CSS = `<style>
+.mfilters{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:8px;margin:12px 0 4px}
+.mfilters input,.mfilters select{height:36px;font-size:12.5px}
+.mlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.mrow{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.mrow[open]{border-color:var(--accent-line)}
+.mrow>summary{display:grid;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;list-style:none;
+  grid-template-columns:24px minmax(0,1fr) auto auto auto auto;
+  grid-template-areas:"ico name lvl price state acts"}
+.mrow>summary::-webkit-details-marker{display:none}
+.mrow>summary::marker{content:""}
+.mrow .c-ico{grid-area:ico}.mrow .c-name{grid-area:name}.mrow .c-lvl{grid-area:lvl}
+.mrow .c-price{grid-area:price}.mrow .c-state{grid-area:state}.mrow .c-acts{grid-area:acts}
+.mrow .mico24{width:24px;height:24px;flex:0 0 24px;border-radius:7px;display:grid;place-items:center;
+  background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent)}
+.mrow .mico24 svg{width:14px;height:14px;max-width:14px;max-height:14px}
+.mrow .mname{display:flex;flex-direction:column;gap:1px;min-width:0}
+.mrow .mname b{font-size:12.5px;color:var(--text);line-height:1.25;font-weight:700}
+.mrow .mname i{font-style:normal;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;
+  color:var(--muted);direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+.mrow .mprice2{font-size:11.5px;font-weight:700;color:var(--text);direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.mrow .mprice2.na{color:var(--warn);direction:rtl;font-weight:600;font-size:11.5px}
+.mrow .macts{display:flex;align-items:center;gap:6px;justify-self:end;flex-wrap:wrap}
+.mrow .mact{height:26px;width:26px;padding:0;border-radius:7px;border:1px solid var(--line2);background:var(--bg2);
+  color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;
+  align-items:center;justify-content:center;white-space:nowrap}
+.mrow .mact svg{width:14px;height:14px;max-width:14px;max-height:14px}
+.mrow .mact:hover{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+.mrow .mact.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.mrow .mact.primary:hover{filter:brightness(1.06);color:#fff}
+.mrow .mbody{padding:12px;border-top:1px solid var(--line);background:var(--panel2)}
+.mrow .mbody .modelcard{border:none;background:transparent;padding:0;margin:0}
+.lvl{font-size:10px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid transparent}
+.lvl.l0{background:rgba(14,124,107,.10);border-color:rgba(14,124,107,.22);color:#0B6B5C}
+.lvl.l1{background:rgba(77,107,254,.10);border-color:rgba(77,107,254,.22);color:#2F49CF}
+.lvl.l2{background:rgba(180,120,20,.12);border-color:rgba(180,120,20,.24);color:#8A5B0E}
+.lvl.l3{background:rgba(150,70,190,.10);border-color:rgba(150,70,190,.22);color:#7A3AA0}
+.lvl.l4{background:rgba(200,60,90,.10);border-color:rgba(200,60,90,.22);color:#A8304A}
+.lvl.l5{background:rgba(30,140,190,.10);border-color:rgba(30,140,190,.22);color:#166F97}
+.famcard{border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:10px;overflow:hidden}
+.famcard>summary{display:flex;align-items:center;gap:10px;padding:11px 13px;cursor:pointer;list-style:none}
+.famcard>summary::-webkit-details-marker{display:none}
+.famcard>summary::marker{content:""}
+.famcard>summary .fchev{margin-inline-start:auto;color:var(--muted);transition:transform .15s ease;display:inline-flex}
+.famcard[open]>summary .fchev{transform:rotate(180deg)}
+.famcard>summary b{font-size:14px;color:var(--text)}
+.famcard>summary .fcount{font-size:11px;color:var(--muted)}
+.famcard .fbody{padding:0 13px 12px}
+.mtabs{background:var(--panel);border-radius:12px}
+.mtabbar{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 8px;margin-bottom:12px}
+.mtab{border:1px solid transparent;background:transparent;color:var(--muted);border-radius:9px;padding:6px 12px;
+  font:inherit;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.mtab:hover{background:var(--panel2);color:var(--text)}
+.mtab.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+.mtabnum{font-size:10px;padding:1px 6px;border-radius:999px;background:var(--bg2);border:1px solid var(--line2);color:var(--muted)}
+.mpane{display:none}
+.mpane.on{display:block}
+.capwrap{display:flex;flex-wrap:wrap;gap:8px}
+.msticky{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:10px 0 2px;margin-top:12px;background:var(--panel2);z-index:3}
+.addsearch{width:100%;height:34px;margin-bottom:8px}
+.addrows{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.addrow{display:flex;align-items:center;gap:9px;padding:6px 10px;font-size:12px;margin:0;cursor:pointer;
+  border-bottom:1px solid var(--line)}
+.addrow:last-child{border-bottom:none}
+.addrow:hover{background:var(--panel2)}
+.addrow input{width:15px;height:15px;flex:0 0 15px;margin:0}
+.addrow .mono{font-size:11.5px;color:var(--text);overflow-wrap:anywhere}
+@media(max-width:820px){
+  .mfilters{grid-template-columns:1fr 1fr}
+  .mfilters input{grid-column:1/-1}
+  .mrow>summary{grid-template-columns:24px minmax(0,1fr) auto;row-gap:6px;column-gap:8px;
+    grid-template-areas:"ico name lvl" "state price acts"}
+  .mrow .c-price{justify-self:start;font-size:11px}
+  .mrow .macts{justify-self:end}
+  .mtab{padding:5px 9px;font-size:11.5px}
+  .mtabbar{gap:4px}
+  .msticky{padding:8px 0 0}
+}
+</style>`;
+
+const IC = {
+  play: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M8 5.5l11 6.5-11 6.5z"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3.5v8"/><path d="M6.5 7.2a7.5 7.5 0 1 0 11 0"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10-10-4-4L4 16z"/><path d="M13.5 5.5l4 4"/></svg>',
+  chev: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+};
 
 function capBoxes(model) {
   return CAPABILITIES.map(
@@ -99,10 +192,11 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
     const k = keys.find((x) => x.id === addKeyId);
     const models = k ? providerModels[k.provider_id]?.models || [] : [];
     addList = models.length
-      ? `<form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/add" style="margin-top:10px">
+      ? `<form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/add" style="margin-top:10px" data-addlist>
           <input type="hidden" name="key_id" value="${escapeHtml(addKeyId)}">
-          <div style="max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:9px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:5px">
-            ${models.map((id) => `<label style="display:flex;align-items:center;gap:7px;font-size:12px;margin:0"><input type="checkbox" name="upstream" value="${escapeHtml(id)}" style="width:15px;height:15px"><span class="mono">${escapeHtml(id)}</span></label>`).join("")}
+          <input type="search" class="addsearch" placeholder="ابحث في نماذج المفتاح…" autocomplete="off">
+          <div class="addrows">
+            ${models.map((id) => `<label class="addrow"><input type="checkbox" name="upstream" value="${escapeHtml(id)}"><span class="mono">${escapeHtml(id)}</span></label>`).join("")}
           </div>
           <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
             <button class="btn btn-primary btn-sm" type="submit">أضف المحدد</button>
@@ -131,36 +225,83 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
 
 function levelCard(m, providers, providerModels = {}, targets = [], keys = [], addKeyId = "", addModel = "") {
   const priced = isPriced(m);
-  const routed = isRouted(m);
-  return `<div class="modelcard" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel)">
-    <div class="sec-title" style="margin:0 0 10px;flex-wrap:wrap;gap:8px">
-      <span class="mono" style="font-weight:700">${escapeHtml(m.name)}</span>
-      <span class="badge ${m.enabled ? "ok" : "bad"}">${m.enabled ? "مفعّل" : "موقوف"}</span>
-      ${priced ? `<span class="badge ok">${m.price_in_egp} / ${m.price_out_egp} ج.م</span>` : '<span class="badge warn">السعر غير محدد</span>'}
-      ${targets.length ? `<span class="badge">${targets.filter((t) => Number(t.enabled) === 1).length} نموذج مفعّل</span>` : '<span class="badge warn">مفيش نماذج</span>'}
+  const icon = FAMILY_ICON[m.family] || FAMILY_ICON.onyx;
+  const digits = String(m.level || "").replace(/\D/g, "");
+  const lvlCls = "l" + (digits ? Number(digits) % 6 : 0);
+  const lvlTxt = m.level ? `مستوى ${escapeHtml(String(m.level))}` : "بدون مستوى";
+  const priceTxt = priced
+    ? `${escapeHtml(String(m.price_in_egp))} / ${escapeHtml(String(m.price_out_egp))} ج.م`
+    : "غير محدد";
+  const onTargets = targets.filter((t) => Number(t.enabled) === 1).length;
+  const toggleLabel = m.enabled ? "إيقاف" : "تفعيل";
+  const tid = "mt-" + String(m.name).replace(/[^a-z0-9]/gi, "");
+  const row = `<details class="mrow" data-name="${escapeHtml(String(m.name).toLowerCase())}" data-label="${escapeHtml(String(m.label || "").toLowerCase())}" data-level="${escapeHtml(digits || "0")}" data-state="${m.enabled ? "on" : "off"}">
+    <summary>
+      <span class="mico24 c-ico">${icon}</span>
+      <span class="mname c-name"><b>${escapeHtml(m.label || m.name)}</b><i>${escapeHtml(m.name)}</i></span>
+      <span class="lvl ${lvlCls} c-lvl">${lvlTxt}</span>
+      <span class="mprice2 ${priced ? "" : "na"} c-price">${priceTxt}</span>
+      <span class="c-state">${m.enabled ? '<span class="badge ok">مفعّل</span>' : '<span class="badge bad">موقوف</span>'}</span>
+      <span class="macts c-acts">
+        <a class="mact" href="/playground?model=${encodeURIComponent(m.name)}" title="تجربة الموديل" aria-label="تجربة الموديل">${IC.play}</a>
+        <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/toggle" style="display:inline"><button class="mact" type="submit" title="${toggleLabel}" aria-label="${toggleLabel}">${IC.power}</button></form>
+        <span class="mact primary" title="تعديل" aria-label="تعديل">${IC.pencil}</span>
+      </span>
+    </summary>
+    <div class="mbody">
+      <div class="mtabs" id="${tid}">
+        <div class="mtabbar">
+          <button class="mtab on" type="button" data-mtab="basic">أساسي</button>
+          <button class="mtab" type="button" data-mtab="caps">الإمكانيات</button>
+          <button class="mtab" type="button" data-mtab="keys">المفاتيح <span class="mtabnum">${targets.length}</span></button>
+          <button class="mtab" type="button" data-mtab="limits">الحدود والأسعار</button>
+        </div>
+
+        <form method="post" action="/admin/models/${escapeHtml(m.name)}">
+          <div class="mpane on" data-pane="basic">
+            <div class="grid c2" style="gap:10px">
+              <div><label>الاسم الظاهر</label><input name="label" value="${escapeHtml(m.label)}" maxlength="40"></div>
+              <div><label>المعرّف</label><input value="${escapeHtml(m.name)}" dir="ltr" disabled></div>
+              <div><label>المستوى</label><input name="level" value="${escapeHtml(m.level || "")}" maxlength="10" dir="ltr"></div>
+              <div><label>الحالة</label>
+                <label style="display:flex;align-items:center;gap:8px;margin:0;height:40px">
+                  <input type="checkbox" name="enabled" value="1" ${m.enabled ? "checked" : ""} style="width:18px;height:18px"> مفعّل للمستخدمين
+                </label>
+              </div>
+            </div>
+            <label style="margin-top:12px">الوصف</label>
+            <input name="description" value="${escapeHtml(m.description)}" maxlength="200">
+          </div>
+
+          <div class="mpane" data-pane="caps">
+            <label style="margin:0 0 6px">إمكانيات الموديل</label>
+            <div class="capwrap">${capBoxes(m)}</div>
+          </div>
+
+          <div class="mpane" data-pane="limits">
+            <div class="grid c2" style="gap:10px">
+              <div><label>سعر الداخل — جنيه لكل مليون توكن</label>
+                <input name="price_in_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_in_egp) ? m.price_in_egp : ""}" placeholder="غير محدد"></div>
+              <div><label>سعر الخارج — جنيه لكل مليون توكن</label>
+                <input name="price_out_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_out_egp) ? m.price_out_egp : ""}" placeholder="غير محدد"></div>
+            </div>
+            <p class="small muted" style="margin:10px 0 0">من غير سعر، الطلب بيرجّع خطأ واضح بدل ما يحسب رقم غلط.</p>
+          </div>
+
+          <div class="msticky">
+            <button class="btn btn-primary btn-sm" type="submit">حفظ</button>
+            <button class="btn btn-sm" type="button" data-mclose>إلغاء</button>
+            <span class="small muted">${onTargets ? `${onTargets} نموذج مفعّل` : "مفيش نماذج مربوطة"}</span>
+          </div>
+        </form>
+
+        <div class="mpane" data-pane="keys">
+          ${targetsBlock(m, targets, keys, providerModels, addKeyId, addModel)}
+        </div>
+      </div>
     </div>
-    <form method="post" action="/admin/models/${escapeHtml(m.name)}">
-      <div class="grid c2" style="gap:10px">
-        <div><label>الاسم الظاهر</label><input name="label" value="${escapeHtml(m.label)}" maxlength="40"></div>
-        <div><label>المستوى</label><input name="level" value="${escapeHtml(m.level || "")}" maxlength="10" dir="ltr"></div>
-        <div><label>سعر الداخل — جنيه لكل مليون توكن</label>
-          <input name="price_in_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_in_egp) ? m.price_in_egp : ""}" placeholder="غير محدد"></div>
-        <div><label>سعر الخارج — جنيه لكل مليون توكن</label>
-          <input name="price_out_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_out_egp) ? m.price_out_egp : ""}" placeholder="غير محدد"></div>
-      </div>
-      <label style="margin-top:12px">الوصف</label>
-      <input name="description" value="${escapeHtml(m.description)}" maxlength="200">
-      <div style="margin-top:12px"><label style="margin:0 0 6px">الإمكانيات</label><div>${capBoxes(m)}</div></div>
-      <div style="display:flex;align-items:center;gap:14px;margin-top:12px;flex-wrap:wrap">
-        <label style="display:flex;align-items:center;gap:8px;margin:0">
-          <input type="checkbox" name="enabled" value="1" ${m.enabled ? "checked" : ""} style="width:18px;height:18px"> مفعّل للمستخدمين
-        </label>
-        <button class="btn btn-primary btn-sm" type="submit">حفظ</button>
-        <span class="small muted">بدون سعر أو بدون نموذج مربوط، الطلب بيرجّع خطأ واضح بدل ما يحسب رقم غلط.</span>
-      </div>
-    </form>
-    ${targetsBlock(m, targets, keys, providerModels, addKeyId, addModel)}
-  </div>`;
+  </details>`;
+  return row;
 }
 
 export function adminPage({
@@ -194,6 +335,7 @@ export function adminPage({
   filterUser = "",
   filterModel = "",
   providerModels = {},
+  payInfo = {},
 }) {
   const familyBlocks = families.length
     ? families
@@ -202,10 +344,17 @@ export function adminPage({
           const cards = levels.length
             ? levels.map((m) => levelCard(m, providers, providerModels, targets[m.name] || [], keys, addKey, addModel)).join("")
             : `<p class="small muted">مفيش مستويات في العائلة دي لسه.</p>`;
-          return `<div class="card" style="margin-bottom:14px">
-            <div class="sec-title"><h2>${escapeHtml(f.label)}</h2><span class="mono small muted">${escapeHtml(f.name)}</span></div>
-            <p class="small muted" style="margin-top:-4px">${escapeHtml(f.description || "")}</p>
-            ${cards}
+          return `<details class="famcard">
+            <summary>
+              <b>${escapeHtml(f.label)}</b>
+              <span class="mono small muted" dir="ltr">${escapeHtml(f.name)}</span>
+              <span class="fcount">${levels.length} مستوى</span>
+              <span class="fchev">${IC.chev}</span>
+            </summary>
+            <div class="fbody">
+            <p class="small muted" style="margin:0 0 8px">${escapeHtml(f.description || "")}</p>
+            <div class="mlist">${cards}</div>
+            <p class="small muted mempty" style="display:none">مفيش موديل مطابق للفلتر في العائلة دي.</p>
             <form method="post" action="/admin/models/new" class="row" style="margin-top:6px">
               <input type="hidden" name="family" value="${escapeHtml(f.name)}">
               <input name="level" placeholder="مستوى جديد — مثال 6" dir="ltr" style="max-width:150px" required>
@@ -213,7 +362,8 @@ export function adminPage({
               <input name="description" placeholder="وصف قصير">
               <button class="btn btn-sm" type="submit">أضف مستوى</button>
             </form>
-          </div>`;
+            </div>
+          </details>`;
         })
         .join("")
     : `<p class="small muted">مفيش عائلات.</p>`;
@@ -289,23 +439,38 @@ export function adminPage({
   const pending = topups.filter((t) => t.status === "pending");
   const topupRows = topups.length
     ? topups
-        .map(
-          (t) => `<tr>
-          <td class="mono small">${escapeHtml(t.id.slice(-6))}</td>
+        .map((t) => {
+          const badge =
+            t.status === "approved"
+              ? '<span class="badge ok">اتوافق</span>'
+              : t.status === "rejected"
+                ? '<span class="badge bad">مرفوض</span>'
+                : t.status === "canceled"
+                  ? '<span class="badge">ملغي</span>'
+                  : t.status === "review"
+                    ? '<span class="badge warn">بانتظار المراجعة</span>'
+                    : '<span class="badge warn">بانتظار التحويل</span>';
+          const open = ["pending", "review"].includes(t.status);
+          return `<tr>
+          <td class="mono small" dir="ltr">${escapeHtml(t.code || t.id.slice(-6))}</td>
           <td class="small mono">${escapeHtml(t.email || t.user_id)}</td>
           <td class="num">${Number(t.amount_egp || 0).toFixed(2)} ج.م</td>
+          <td class="small">${escapeHtml(methodLabel(t.method) || "—")}<br><span class="mono small muted" dir="ltr">${escapeHtml(t.sender || "")}</span></td>
           <td class="mono small">${escapeHtml(fmtWhen(t.created_at))}</td>
-          <td>${t.status === "pending" ? '<span class="badge warn">منتظر</span>' : t.status === "approved" ? '<span class="badge ok">تمت الموافقة</span>' : '<span class="badge bad">مرفوض</span>'}</td>
-          <td>${t.status === "pending"
+          <td>${badge}</td>
+          <td>${t.proof_at
+            ? `<a class="btn btn-sm" href="/admin/topups/${encodeURIComponent(t.id)}/proof" target="_blank" rel="noopener">عرض الإيصال</a>`
+            : '<span class="muted small">مفيش إيصال</span>'}</td>
+          <td>${open
             ? `<div class="actions">
                  <form method="post" action="/admin/topups/${escapeHtml(t.id)}/approve"><button class="btn btn-sm btn-ok" type="submit">موافقة وإضافة</button></form>
                  <form method="post" action="/admin/topups/${escapeHtml(t.id)}/reject"><button class="btn btn-sm btn-danger" type="submit">رفض</button></form>
                </div>`
             : '<span class="muted small">—</span>'}</td>
-        </tr>`
-        )
+        </tr>`;
+        })
         .join("")
-    : `<tr><td colspan="6" class="muted center">مفيش طلبات شحن لسه.</td></tr>`;
+    : `<tr><td colspan="8" class="muted center">مفيش طلبات شحن لسه.</td></tr>`;
 
   // المحوّل اللي رد فعليًا + أي محاولات فشلت قبله (fallback)
   const logTarget = (r) => {
@@ -349,9 +514,71 @@ export function adminPage({
     : `<tr><td colspan="6" class="muted center">مفيش أكواد دعوة.</td></tr>`;
 
 
+  const levelOptions = Array.from(new Set(models.map((m) => String(m.level || "").trim()).filter(Boolean)))
+    .sort((a, b) => (parseFloat(a) || 0) - (parseFloat(b) || 0))
+    .map((l) => `<option value="${escapeHtml(l)}">مستوى ${escapeHtml(l)}</option>`)
+    .join("");
+  const modelsFilter = `<div class="mfilters">
+      <input id="mf-q" type="search" placeholder="ابحث بالاسم أو المعرّف…" autocomplete="off">
+      <select id="mf-lvl"><option value="">كل المستويات</option>${levelOptions}</select>
+      <select id="mf-state"><option value="">كل الحالات</option><option value="on">مفعّل</option><option value="off">موقوف</option></select>
+    </div>`;
+
   const modelsCard = `<div class="card" style="margin-top:18px">
     <div class="sec-title"><h2>الموديلات والمستويات</h2><span class="small muted">الأسعار بالجنيه المصري لكل مليون توكن</span></div>
+    ${modelsFilter}
     ${familyBlocks}
+    <script>
+      (function(){
+        // تابات صفحة تعديل الموديل + قايمة المفاتيح المضغوطة
+        document.addEventListener("click", function(e){
+          var t = e.target.closest ? e.target.closest(".mtab") : null;
+          if (t) {
+            var box = t.closest(".mtabs");
+            var key = t.getAttribute("data-mtab");
+            box.querySelectorAll(".mtab").forEach(function(x){ x.classList.toggle("on", x === t); });
+            box.querySelectorAll(".mpane").forEach(function(x){ x.classList.toggle("on", x.getAttribute("data-pane") === key); });
+            return;
+          }
+          var close = e.target.closest ? e.target.closest("[data-mclose]") : null;
+          if (close) {
+            var det = close.closest("details.mrow");
+            if (det) det.open = false;
+          }
+        });
+        document.addEventListener("input", function(e){
+          if (!e.target.classList || !e.target.classList.contains("addsearch")) return;
+          var form = e.target.closest("[data-addlist]");
+          var term = e.target.value.trim().toLowerCase();
+          form.querySelectorAll(".addrow").forEach(function(row){
+            row.style.display = !term || row.textContent.toLowerCase().indexOf(term) !== -1 ? "" : "none";
+          });
+        });
+      })();
+      (function(){
+        var q = document.getElementById("mf-q"), lvl = document.getElementById("mf-lvl"), st = document.getElementById("mf-state");
+        if(!q) return;
+        function apply(){
+          var term = (q.value || "").trim().toLowerCase();
+          var want = lvl.value, state = st.value;
+          var active = Boolean(term || want || state);
+          document.querySelectorAll(".famcard").forEach(function(f){ f.open = active; });
+          document.querySelectorAll(".mrow").forEach(function(row){
+            var name = row.getAttribute("data-name") || "", label = row.getAttribute("data-label") || "";
+            var okName = !term || name.indexOf(term) !== -1 || label.indexOf(term) !== -1;
+            var okLvl = !want || row.getAttribute("data-level") === want;
+            var okState = !state || row.getAttribute("data-state") === state;
+            row.style.display = (okName && okLvl && okState) ? "" : "none";
+          });
+          document.querySelectorAll(".mlist").forEach(function(list){
+            var any = Array.prototype.some.call(list.querySelectorAll(".mrow"), function(r){ return r.style.display !== "none"; });
+            var empty = list.parentNode.querySelector(".mempty");
+            if(empty) empty.style.display = any ? "none" : "";
+          });
+        }
+        [q, lvl, st].forEach(function(el){ el.addEventListener("input", apply); el.addEventListener("change", apply); });
+      })();
+    </script>
     <form method="post" action="/admin/families" class="row" style="margin-top:6px">
       <input name="name" placeholder="اسم العائلة بالإنجليزي — مثال nova" dir="ltr" style="max-width:220px" required>
       <input name="label" placeholder="الاسم الظاهر — مثال Suly Nova">
@@ -380,7 +607,7 @@ export function adminPage({
   const topupsCard = `<div class="card">
     <div class="sec-title"><h2>طلبات الشحن</h2><span class="small muted">${pending.length} منتظر</span></div>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>رقم</th><th>المستخدم</th><th class="num">المبلغ</th><th>الوقت</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>كود الطلب</th><th>المستخدم</th><th class="num">المبلغ</th><th>الطريقة والرقم</th><th>الوقت</th><th>الحالة</th><th>الإيصال</th><th></th></tr></thead>
       <tbody>${topupRows}</tbody>
     </table></div>
   </div>`;
@@ -418,6 +645,27 @@ export function adminPage({
       <button class="btn btn-primary" type="submit">توليد كود</button>
     </form>
     <div style="overflow-x:auto"><table><thead><tr><th>الكود</th><th>ملاحظة</th><th class="num">الاستخدام</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${inviteRows}</tbody></table></div>
+  </div>`;
+
+  const payCard = `<div class="card">
+    <div class="sec-title"><h2>بيانات التحويل</h2><span class="small muted">اللي بتظهر للمستخدم في صفحة الشحن</span></div>
+    <p class="small muted">سيب أي خانة فاضية لو لسه مش متحددة — الصفحة بتقول «بيانات التحويل هتظهر قريبًا» بدل ما تعرض رقم غلط.</p>
+    <form method="post" action="/admin/settings/pay">
+      <div class="grid c2" style="gap:10px">
+        <div><label>رقم محفظة فودافون كاش / المحفظة</label><input name="pay_wallet_number" dir="ltr" value="${escapeHtml(payInfo.pay_wallet_number || "")}" placeholder="01xxxxxxxxx"></div>
+        <div><label>اسم صاحب المحفظة</label><input name="pay_wallet_name" value="${escapeHtml(payInfo.pay_wallet_name || "")}"></div>
+        <div><label>عنوان انستاباي</label><input name="pay_instapay" dir="ltr" value="${escapeHtml(payInfo.pay_instapay || "")}" placeholder="name@instapay"></div>
+        <div><label>اسم البنك</label><input name="pay_bank_name" value="${escapeHtml(payInfo.pay_bank_name || "")}"></div>
+        <div><label>رقم الحساب / IBAN</label><input name="pay_bank_account" dir="ltr" value="${escapeHtml(payInfo.pay_bank_account || "")}"></div>
+        <div><label>اسم صاحب الحساب</label><input name="pay_bank_holder" value="${escapeHtml(payInfo.pay_bank_holder || "")}"></div>
+      </div>
+      <label style="margin-top:12px">ملاحظات تظهر تحت البيانات</label>
+      <input name="pay_notes" value="${escapeHtml(payInfo.pay_notes || "")}" maxlength="200">
+      <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" type="submit">حفظ بيانات التحويل</button>
+        <span class="small muted">مفيش أي رقم مكتوب في الكود — كله من هنا.</span>
+      </div>
+    </form>
   </div>`;
 
   const schemaCard = `<div class="card">
@@ -549,7 +797,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
   };
 
@@ -557,6 +805,6 @@ export function adminPage({
     ? `<div class="flash err">البريد مش متوصل: مفيش <span class="mono">RESEND_API_KEY</span> على السيرفر، فأكواد تأكيد البريد والاستعادة مش بتتبعت.</div>`
     : "";
   const body = `${mailerWarn}${flash}${newInvite ? `<div class="flash ok">كود دعوة جديد: <span class="mono" style="font-size:16px">${escapeHtml(newInvite)}</span></div>` : ""}${PAGES[section] || PAGES.overview}`;
-  return adminShell({ title: "لوحة التحكم", admin, active: section === "user" ? "users" : section, body });
+  return adminShell({ title: "لوحة التحكم", admin, active: section === "user" ? "users" : section, body: ADMIN_CSS + body });
 }
 

@@ -37,9 +37,21 @@ export const EGP_PER_USD = 58;
 // باكدجات شحن الرصيد بالجنيه المصري. مفيش بوابة دفع: الطلب بيروح للأدمن يوافق عليه.
 export const TOPUP_PACKAGES = [
   { id: "egp-100", egp: 100 },
-  { id: "egp-250", egp: 250 },
+  { id: "egp-200", egp: 200 },
   { id: "egp-500", egp: 500 },
   { id: "egp-1000", egp: 1000 },
+  { id: "egp-2000", egp: 2000 },
+];
+
+// حدود مبلغ الشحن بالجنيه المصري.
+export const TOPUP_MIN_EGP = 10;
+export const TOPUP_MAX_EGP = 50000;
+
+// طرق التحويل اليدوي. المفاتيح بتتطابق مع إعدادات الأدمن (payinfo).
+export const PAY_METHODS = [
+  { key: "wallet", label: "محفظة إلكترونية", hint: "فودافون كاش أو أي محفظة موبايل" },
+  { key: "instapay", label: "انستاباي", hint: "تحويل فوري من تطبيق بنكك" },
+  { key: "bank", label: "تحويل بنكي", hint: "من حسابك البنكي لحساب الشركة" },
 ];
 
 export function findTopupPackage(id) {

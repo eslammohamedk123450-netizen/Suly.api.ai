@@ -67,6 +67,13 @@ const BILLING_DDL = [
     decided_at    TEXT,
     created_at    TEXT NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS topup_proofs (
+    topup_id   TEXT PRIMARY KEY,
+    mime       TEXT NOT NULL DEFAULT 'image/jpeg',
+    bytes      INTEGER NOT NULL DEFAULT 0,
+    data       TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
   "CREATE INDEX IF NOT EXISTS idx_topup_user ON topup_requests(user_id, created_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_topup_status ON topup_requests(status, created_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code)",
@@ -109,6 +116,12 @@ const ALTERS = [
   "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
   "ALTER TABLE requests ADD COLUMN target_label TEXT",
   "ALTER TABLE requests ADD COLUMN attempts TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN method TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN sender TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN code TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN proof_at TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN proof_mime TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN proof_bytes INTEGER",
 ];
 
 export async function applySchema(env) {

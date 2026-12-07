@@ -1,7 +1,8 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtWhenSeconds, fmtDay, fmtTokens } from "../lib/money.js";
-import { APP_NAME, BRAND } from "../config.js";
+import { APP_NAME, BRAND, PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
+import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 
 const ICONS = {
@@ -577,7 +578,7 @@ const STRENGTHS = {
   vision: "بيقدر يقرأ الصور اللي تبعتها مع الطلب.",
 };
 
-const FAMILY_ICON = {
+export const FAMILY_ICON = {
   onyx: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 5-7 13L5 8z"/><path d="M5 8h14"/></svg>',
   apex: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l3.2 6.4 7 1-5 4.9 1.2 7-6.4-3.4L5.6 22l1.2-7-5-4.9 7-1z"/></svg>',
 };
@@ -929,11 +930,62 @@ export function playgroundPage({ user, models }) {
 // ---------- الرصيد والشحن ----------
 
 const TOPUP_STATUS = {
-  pending: ['<span class="badge warn">قيد المراجعة</span>', "مستني موافقة الإدارة"],
+  pending: ['<span class="badge warn">بانتظار التحويل</span>', "سجّلنا طلبك، محتاج تحوّل المبلغ وترفع الإيصال"],
+  review: ['<span class="badge warn">بانتظار المراجعة</span>', "الإيصال وصل — الإدارة بتراجعه"],
   approved: ['<span class="badge ok">اتوافق</span>', "الرصيد اتضاف"],
   rejected: ['<span class="badge bad">مرفوض</span>', "الإدارة رفضت الطلب"],
   canceled: ['<span class="badge">ملغي</span>', "إنت لغيت الطلب"],
 };
+
+
+const BILLING_CSS = `<style>
+.fieldlabel{display:block;font-size:12.5px;font-weight:700;color:var(--text);margin:0 0 8px}
+.amt-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.amt{min-width:78px;height:42px;padding:0 14px;border-radius:11px;border:1px solid var(--line2);background:var(--bg2);
+  color:var(--text);font:inherit;font-size:14px;font-weight:700;cursor:pointer;direction:ltr}
+.amt:hover{border-color:var(--accent-line);background:var(--panel2)}
+.amt.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.amt-custom{flex:1 1 160px;min-width:150px}
+.amt-custom input{height:42px;width:100%}
+.pay-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pay-opt{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid var(--line2);border-radius:12px;
+  background:var(--bg2);cursor:pointer;margin:0}
+.pay-opt input{margin:2px 0 0;width:16px;height:16px;flex:0 0 16px;accent-color:var(--accent)}
+.pay-opt span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pay-opt b{font-size:13px;color:var(--text);font-weight:700}
+.pay-opt small{font-size:11px;color:var(--muted);line-height:1.5}
+.pay-opt:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.btn-lg{height:50px;padding:0 26px;border-radius:13px;font-size:15px;font-weight:800;width:100%;max-width:320px}
+.openrow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.openrow>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.openrow b{font-size:14.5px;color:var(--text)}
+.okhead{font-size:15px;font-weight:800;color:var(--ok)}
+.paybox{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.copyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:9px 11px;border:1px solid var(--line);
+  border-radius:11px;background:var(--panel2)}
+.copyrow code{flex:1 1 180px;min-width:0;font-family:ui-monospace,Menlo,monospace;font-size:13.5px;color:var(--text);
+  overflow-wrap:anywhere}
+.copybtn{height:30px;padding:0 11px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);
+  color:var(--text);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.copybtn:hover{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent)}
+.noticebox{padding:11px 12px;border-radius:11px;border:1px solid rgba(180,120,20,.28);background:rgba(245,185,66,.12);
+  color:var(--warn);font-size:12.5px;line-height:1.8}
+.proofdone{padding:11px 12px;border-radius:11px;border:1px solid rgba(16,185,129,.25);background:rgba(16,185,129,.10);
+  color:var(--ok);font-size:12.5px;font-weight:600}
+.proofdrop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:22px 14px;
+  border:1.5px dashed var(--line2);border-radius:14px;background:var(--panel2);cursor:pointer;text-align:center}
+.proofdrop:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+.proofdrop span{font-size:13.5px;font-weight:700;color:var(--text)}
+.proofdrop small{font-size:11.5px;color:var(--muted)}
+.proofprev{margin-top:10px}
+.proofprev img{max-width:100%;max-height:260px;border-radius:12px;border:1px solid var(--line);display:block}
+@media(max-width:820px){
+  .pay-row{grid-template-columns:1fr}
+  .openrow{grid-template-columns:1fr 1fr}
+  .amt{min-width:0;flex:1 1 calc(33% - 8px);padding:0 8px}
+  .btn-lg{max-width:none}
+}
+</style>`;
 
 function topupBadge(status) {
   return (TOPUP_STATUS[status] || TOPUP_STATUS.pending)[0];
@@ -956,22 +1008,27 @@ function whenCell(iso) {
   return `<span dir="ltr" style="white-space:nowrap">${escapeHtml(d)}</span><br><span dir="ltr" style="white-space:nowrap">${escapeHtml(t)}</span>`;
 }
 
-export function billingPage({ user, todaySpend = 0, recent = [], packages = [], pending = null, lastDecided = null, flash = "" }) {
+export function billingPage({ user, todaySpend = 0, recent = [], packages = [], pending = null, lastDecided = null, payInfo = {}, flash = "" }) {
   const cap = Number(user.daily_cap_micros) || 0;
   const capPct = cap > 0 ? Math.min(100, Math.round((todaySpend / cap) * 100)) : 0;
+  const presets = packages.map((p) => p.egp);
 
-  const pendingCard = pending
+  const openCard = pending
     ? `<div class="card">
-        <div class="sec-title"><h2>طلب شحن قيد المراجعة</h2>${topupBadge("pending")}</div>
-        <table>
-          <tr><td class="muted small" style="width:170px">المبلغ المطلوب</td><td><strong>${fmtEgpRaw(pending.amount_egp)} ج.م</strong></td></tr>
-          <tr><td class="muted small">اتطلب</td><td class="small" style="white-space:nowrap">${whenText(pending.created_at)}</td></tr>
-          <tr><td class="muted small">الحالة</td><td class="small muted">${topupHint("pending")} — الرصيد مش هيتغير لحد ما القرار يطلع.</td></tr>
-        </table>
-        <form method="post" action="/billing/topup/cancel" style="margin-top:14px" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
-          <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
-          <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
-        </form>
+        <div class="sec-title"><h2>طلب شحن مفتوح</h2>${topupBadge(pending.status)}</div>
+        <div class="openrow">
+          <div><span class="small muted">المبلغ</span><b>${fmtEgpRaw(pending.amount_egp)} ج.م</b></div>
+          <div><span class="small muted">كود الطلب</span><b class="mono" dir="ltr">${escapeHtml(pending.code || pending.id.slice(-6))}</b></div>
+          <div><span class="small muted">اتسجل</span><b class="small">${whenText(pending.created_at)}</b></div>
+        </div>
+        <p class="small muted" style="margin:10px 0 0">${escapeHtml(topupHint(pending.status))}.</p>
+        <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+          <a class="btn btn-primary btn-sm" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
+          <form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+            <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
+            <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
+          </form>
+        </div>
       </div>`
     : "";
 
@@ -985,18 +1042,40 @@ export function billingPage({ user, todaySpend = 0, recent = [], packages = [], 
         </div>`
       : "";
 
-  const packageCards = packages
-    .map(
-      (p) => `<div class="card stat">
-        <div class="label">باكدج شحن</div>
-        <div class="value">${fmtEgpRaw(p.egp)} ${EGP_UNIT}</div>
-        <form method="post" action="/billing/topup" style="margin-top:14px">
-          <input type="hidden" name="package" value="${escapeHtml(p.id)}">
-          <button class="btn btn-sm ${pending ? "" : "btn-primary"}" type="submit" style="width:100%"${pending ? " disabled" : ""}>اطلب شحن</button>
-        </form>
-      </div>`
-    )
+  const presetBtns = presets
+    .map((egp) => `<button class="amt" type="button" data-amt="${egp}">${egp}</button>`)
     .join("");
+
+  const payOpts = PAY_METHODS.map(
+    (m, i) => `<label class="pay-opt">
+      <input type="radio" name="method" value="${escapeHtml(m.key)}" ${i === 0 ? "checked" : ""}>
+      <span><b>${escapeHtml(m.label)}</b><small>${escapeHtml(m.hint)}</small></span>
+    </label>`
+  ).join("");
+
+  const topupCard = pending
+    ? `<div class="card"><div class="sec-title"><h2>شحن رصيد جديد</h2></div>
+        <p class="small muted" style="margin:0">عندك طلب مفتوح — كمّله أو الغيه قبل ما تعمل طلب جديد.</p></div>`
+    : `<div class="card">
+    <div class="sec-title"><h2>شحن رصيد جديد</h2><span class="small muted">الرصيد بيزيد بعد موافقة الإدارة</span></div>
+    <form method="post" action="/billing/topup" id="topupForm">
+      <label class="fieldlabel">مبلغ الشحن</label>
+      <div class="amt-row">${presetBtns}
+        <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr"></div>
+      </div>
+      <p class="small muted" style="margin:8px 0 0">الحد الأدنى ${TOPUP_MIN_EGP.toFixed(2)} — الأقصى ${TOPUP_MAX_EGP.toLocaleString("en-US", { minimumFractionDigits: 2 })} ج.م</p>
+
+      <label class="fieldlabel" style="margin-top:16px">طريقة الدفع</label>
+      <div class="pay-row">${payOpts}</div>
+
+      <label class="fieldlabel" style="margin-top:16px">رقم المحفظة اللي هتحوّل منه</label>
+      <input id="senderInput" name="sender" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="01xxxxxxxxx" dir="ltr" style="max-width:260px">
+      <p class="small muted" id="senderHint" style="margin:8px 0 0">١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.</p>
+
+      <button class="btn btn-primary btn-lg" type="submit" style="margin-top:16px">تأكيد الشحن</button>
+      <p class="small muted" style="margin:10px 0 0">مفيش دفع بالكارت. بعد التأكيد هتظهر لك بيانات التحويل وكود الطلب.</p>
+    </form>
+  </div>`;
 
   const chargeRows = recent.length
     ? recent
@@ -1013,9 +1092,10 @@ export function billingPage({ user, todaySpend = 0, recent = [], packages = [], 
     : `<tr><td colspan="5" class="muted center">مفيش عمليات لسه — أول طلب هيتخصم من الرصيد هيظهر هنا.</td></tr>`;
 
   const body = `
+  ${BILLING_CSS}
   ${flash}
   <div class="sec-title"><h1 style="margin:0">الرصيد والشحن</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
-  <p class="muted">كل المبالغ بالجنيه المصري. مفيش دفع بالكارت على الموقع: بتطلب شحن، والإدارة بتراجع الطلب، وأول ما توافق المبلغ بيظهر في رصيدك.</p>
+  <p class="muted">كل المبالغ بالجنيه المصري. مفيش دفع بالكارت على الموقع: بتطلب شحن، بتحوّل المبلغ، بترفع صورة التحويل، والإدارة بتراجع وتضيف الرصيد.</p>
 
   <div class="grid c3">
     <div class="card stat">
@@ -1039,18 +1119,9 @@ export function billingPage({ user, todaySpend = 0, recent = [], packages = [], 
     </div>
   </div>
 
-  ${pendingCard}
+  ${openCard}
   ${lastCard}
-
-  <div class="card">
-    <div class="sec-title"><h2>باكدجات الشحن</h2><span class="small muted">اختار المبلغ وابعت الطلب</span></div>
-    <div class="grid c4">${packageCards}</div>
-    <p class="small muted" style="margin-top:14px">${
-      pending
-        ? "عندك طلب معلق — استنى قرار الإدارة قبل ما تبعت طلب جديد."
-        : "مفيش دفع أونلاين. الطلب بيروح للإدارة، وبعد الموافقة الرصيد بيزيد بنفس المبلغ."
-    }</p>
-  </div>
+  ${topupCard}
 
   <div class="card">
     <div class="sec-title"><h2>آخر ١٠ عمليات</h2><a class="small" href="/usage">كل الاستخدام</a></div>
@@ -1063,12 +1134,198 @@ export function billingPage({ user, todaySpend = 0, recent = [], packages = [], 
   <div class="card">
     <h2>إزاي الشحن بيشتغل</h2>
     <ol class="list-reset small muted" style="list-style:decimal;padding-inline-start:20px">
-      <li>تختار باكدج وتضغط «اطلب شحن» — الطلب بيتسجل معلق ومش بيتخصم منك أي حاجة.</li>
-      <li>الإدارة بتراجع الطلب من لوحة التحكم وتوافق أو ترفض.</li>
-      <li>بعد الموافقة المبلغ بيتضاف لرصيدك، والطلب بيظهر هنا بحالته.</li>
+      <li>تختار المبلغ وطريقة الدفع وتكتب رقم المحفظة اللي هتحوّل منه.</li>
+      <li>بعد «تأكيد الشحن» بتظهر لك بيانات التحويل وكود الطلب — بتحوّل المبلغ وبتكتب الكود في ملاحظات التحويل.</li>
+      <li>بترفع صورة التحويل من نفس الصفحة، والطلب يبقى «بانتظار المراجعة».</li>
+      <li>الإدارة بتراجع الإيصال، وأول ما توافق المبلغ بيتضاف لرصيدك.</li>
     </ol>
-  </div>`;
+  </div>
+  <script>
+    (function(){
+      var form = document.getElementById('topupForm');
+      if (!form) return;
+      var amt = document.getElementById('amtInput');
+      var btns = form.querySelectorAll('.amt');
+      function clearOn(){ for (var i=0;i<btns.length;i++) btns[i].classList.remove('on'); }
+      for (var i=0;i<btns.length;i++) {
+        (function(b){
+          b.addEventListener('click', function(){
+            clearOn(); b.classList.add('on'); amt.value = b.getAttribute('data-amt'); amt.focus();
+          });
+        })(btns[i]);
+      }
+      amt.addEventListener('input', function(){ clearOn(); });
+      var sender = document.getElementById('senderInput');
+      var hint = document.getElementById('senderHint');
+      sender.addEventListener('input', function(){
+        var v = sender.value.replace(/\\D/g,'').slice(0,11);
+        if (sender.value !== v) sender.value = v;
+        var ok = /^01\\d{9}$/.test(v);
+        hint.textContent = !v ? '١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.' : ok ? 'الرقم صحيح.' : 'لازم ١١ رقم ويبدأ بـ 01.';
+        hint.style.color = !v ? '' : ok ? 'var(--ok)' : 'var(--bad)';
+      });
+      form.addEventListener('submit', function(e){
+        var a = Number(String(amt.value).replace(/,/g,''));
+        if (!a || a < ${TOPUP_MIN_EGP} || a > ${TOPUP_MAX_EGP}) {
+          e.preventDefault(); amt.focus();
+          hint.textContent = 'المبلغ لازم يكون بين ${TOPUP_MIN_EGP} و${TOPUP_MAX_EGP} ج.م.';
+          hint.style.color = 'var(--bad)';
+          return;
+        }
+        if (!/^01\\d{9}$/.test(sender.value)) {
+          e.preventDefault(); sender.focus();
+          hint.textContent = 'اكتب رقم المحفظة اللي هتحوّل منه (١١ رقم يبدأ بـ 01).';
+          hint.style.color = 'var(--bad)';
+        }
+      });
+    })();
+  </script>`;
   return shell({ title: "الرصيد والشحن", user, active: "billing", body });
+}
+
+/** صفحة التحويل: بتظهر بعد تأكيد الشحن — بيانات التحويل + الكود + رفع الإيصال. */
+export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
+  const code = req.code || req.id.slice(-6);
+  const amount = `${fmtEgpRaw(req.amount_egp)} ج.م`;
+  const methodName = methodLabel(req.method) || "تحويل";
+  const hasProof = Boolean(req.proof_at);
+
+  const copyRow = (label, value) =>
+    value
+      ? `<div class="copyrow"><span class="small muted">${label}</span>
+          <code dir="ltr">${escapeHtml(String(value))}</code>
+          <button class="copybtn" type="button" data-copy="${escapeHtml(String(value))}">نسخ</button></div>`
+      : "";
+
+  const walletBlock =
+    req.method === "wallet"
+      ? `<div class="paybox">
+          ${copyRow("رقم المحفظة", payInfo.pay_wallet_number)}
+          ${copyRow("اسم صاحب المحفظة", payInfo.pay_wallet_name)}
+        </div>`
+      : req.method === "instapay"
+        ? `<div class="paybox">${copyRow("عنوان انستاباي", payInfo.pay_instapay)}</div>`
+        : `<div class="paybox">
+            ${copyRow("اسم البنك", payInfo.pay_bank_name)}
+            ${copyRow("رقم الحساب / IBAN", payInfo.pay_bank_account)}
+            ${copyRow("اسم صاحب الحساب", payInfo.pay_bank_holder)}
+          </div>`;
+
+  const noPayInfo =
+    payInfo.pay_wallet_number || payInfo.pay_instapay || payInfo.pay_bank_account
+      ? ""
+      : `<div class="noticebox">بيانات التحويل هتظهر قريبًا. طلبك متسجل بالكود <b class="mono" dir="ltr">${escapeHtml(
+          code
+        )}</b> — أول ما البيانات تتحدد هتظهر في الصفحة دي، وهنبلّغك.</div>`;
+
+  const proofBlock = hasProof
+    ? `<div class="proofdone">✓ الإيصال وصل ${whenText(req.proof_at)} — الطلب بانتظار مراجعة الإدارة.</div>
+       <form method="post" action="/billing/topup/${encodeURIComponent(req.id)}/proof" id="proofForm" style="margin-top:10px">
+         <input type="hidden" name="proof" id="proofData">
+         <label class="btn btn-sm" style="cursor:pointer">ارفع صورة تانية بدل دي<input type="file" id="proofFile" accept="image/*" style="display:none"></label>
+         <button class="btn btn-primary btn-sm" type="submit" id="proofSend" style="display:none">إرسال الصورة</button>
+       </form>`
+    : `<form method="post" action="/billing/topup/${encodeURIComponent(req.id)}/proof" id="proofForm">
+        <input type="hidden" name="proof" id="proofData">
+        <label class="proofdrop" for="proofFile">
+          <span>ارفع صورة التحويل</span>
+          <small>صورة من تطبيق المحفظة أو البنك — JPG أو PNG</small>
+          <input type="file" id="proofFile" accept="image/*" style="display:none">
+        </label>
+        <div id="proofPreview" class="proofprev" style="display:none"></div>
+        <button class="btn btn-primary" type="submit" id="proofSend" style="display:none;margin-top:10px">إرسال الإيصال</button>
+      </form>`;
+
+  const body = `
+  ${BILLING_CSS}
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">تحويل مبلغ الشحن</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
+
+  <div class="card">
+    <div class="okhead">✓ تم تسجيل طلب الشحن</div>
+    <div class="openrow" style="margin-top:12px">
+      <div><span class="small muted">المبلغ</span><b>${amount}</b></div>
+      <div><span class="small muted">كود الطلب</span><b class="mono" dir="ltr">${escapeHtml(code)}</b></div>
+      <div><span class="small muted">طريقة الدفع</span><b class="small">${escapeHtml(methodName)}</b></div>
+      <div><span class="small muted">الحالة</span>${topupBadge(req.status)}</div>
+    </div>
+    <p class="small muted" style="margin:12px 0 0">اكتب الكود <b class="mono" dir="ltr">${escapeHtml(code)}</b> في ملاحظات التحويل عشان الإدارة تلاقي طلبك بسرعة.</p>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><h2>١. حوّل المبلغ</h2><span class="small muted">${escapeHtml(methodName)}</span></div>
+    ${noPayInfo}
+    ${walletBlock}
+    ${payInfo.pay_notes ? `<p class="small muted" style="margin-top:10px">${escapeHtml(payInfo.pay_notes)}</p>` : ""}
+    ${copyRow("المبلغ المطلوب", String(req.amount_egp))}
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><h2>٢. ارفع صورة التحويل</h2><span class="small muted">${hasProof ? "وصل بالفعل" : "خطوة أخيرة"}</span></div>
+    ${proofBlock}
+  </div>
+
+  <div class="card">
+    <h2>الخطوات</h2>
+    <ol class="list-reset small muted" style="list-style:decimal;padding-inline-start:20px">
+      <li>حوّل ${amount} على ${escapeHtml(methodName)} بالبيانات اللي فوق.</li>
+      <li>اكتب كود الطلب <b class="mono" dir="ltr">${escapeHtml(code)}</b> في الملاحظات أو في وصف التحويل.</li>
+      <li>صوّر الإيصال وارفعه من الصفحة دي.</li>
+      <li>الإدارة بتراجع وتضيف الرصيد — الحالة هتتغير هنا وفي صفحة الشحن.</li>
+    </ol>
+    <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
+      <a class="btn btn-sm" href="/billing">رجوع للرصيد</a>
+      ${["pending", "review"].includes(req.status)
+        ? `<form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+             <input type="hidden" name="id" value="${escapeHtml(req.id)}">
+             <button class="btn btn-sm btn-danger" type="submit">إلغاء الطلب</button>
+           </form>`
+        : ""}
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      var copyBtns = document.querySelectorAll('[data-copy]');
+      for (var i=0;i<copyBtns.length;i++) {
+        (function(b){
+          b.addEventListener('click', function(){
+            var v = b.getAttribute('data-copy');
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v);
+              else { var t=document.createElement('textarea'); t.value=v; document.body.appendChild(t); t.select(); document.execCommand('copy'); document.body.removeChild(t); }
+              var old = b.textContent; b.textContent = 'اتنسخ ✓'; setTimeout(function(){ b.textContent = old; }, 1400);
+            } catch(e) {}
+          });
+        })(copyBtns[i]);
+      }
+      var file = document.getElementById('proofFile');
+      var data = document.getElementById('proofData');
+      var send = document.getElementById('proofSend');
+      var prev = document.getElementById('proofPreview');
+      if (!file) return;
+      file.addEventListener('change', function(){
+        var f = file.files && file.files[0];
+        if (!f) return;
+        var img = new Image();
+        var url = URL.createObjectURL(f);
+        img.onload = function(){
+          var max = 1000;
+          var scale = Math.min(1, max / Math.max(img.width, img.height));
+          var c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var out = c.toDataURL('image/jpeg', 0.72);
+          data.value = out;
+          if (prev) { prev.style.display = 'block'; prev.innerHTML = '<img src="' + out + '" alt="إيصال التحويل">'; }
+          if (send) send.style.display = 'inline-flex';
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      });
+    })();
+  </script>`;
+  return shell({ title: "تحويل مبلغ الشحن", user, active: "billing", body });
 }
 
 // ---------- الدعوات ----------

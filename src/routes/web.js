@@ -4,7 +4,7 @@ import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from "../auth/index.js";
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
-import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES } from "../config.js";
+import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
 import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
@@ -15,7 +15,8 @@ import { flashFromUrl } from "../ui/layout.js";
 import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
-import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } from "../lib/topups.js";
+import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest, requestFor, attachProof, proofFor, methodLabel } from "../lib/topups.js";
+import { getPayInfo, savePayInfo } from "../lib/payinfo.js";
 import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
@@ -327,6 +328,7 @@ export async function handleWeb(request, env, url) {
         packages: TOPUP_PACKAGES,
         pending,
         lastDecided: history[0] || null,
+        payInfo: await getPayInfo(env),
         flash: flashFromUrl(url),
       })
     );
@@ -336,9 +338,44 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     const form = await readForm(request);
-    const result = await createRequest(env, user, form.get("package"));
+    const result = await createRequest(env, user, {
+      egp: form.get("amount"),
+      method: form.get("method"),
+      sender: form.get("sender"),
+    });
     if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
-    return redirect("/billing?ok=" + encodeURIComponent("تم إرسال طلب الشحن. هيظهر في رصيدك بعد موافقة الإدارة."));
+    return redirect(`/billing/topup/${encodeURIComponent(result.id)}?ok=` + encodeURIComponent("تم تسجيل الطلب. حوّل المبلغ وارفع الإيصال."));
+  }
+
+  const transferPage = path.match(/^\/billing\/topup\/([^/]+)$/);
+  if (transferPage && method === "GET") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const req = await requestFor(env, user.id, decodeURIComponent(transferPage[1]));
+    if (!req) return redirect("/billing?err=" + encodeURIComponent("الطلب مش موجود."));
+    return html(
+      pages.topupTransferPage({
+        user,
+        req,
+        payInfo: await getPayInfo(env),
+        flash: flashFromUrl(url),
+      })
+    );
+  }
+
+  const proofUpload = path.match(/^\/billing\/topup\/([^/]+)\/proof$/);
+  if (proofUpload && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const id = decodeURIComponent(proofUpload[1]);
+    const form = await readForm(request);
+    const raw = String(form.get("proof") || "");
+    const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
+    const out = await attachProof(env, user.id, id, { mime, data: raw });
+    return redirect(
+      `/billing/topup/${encodeURIComponent(id)}?` +
+        (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب بقى بانتظار مراجعة الإدارة.") : "err=" + encodeURIComponent(out.error))
+    );
   }
 
   if (path === "/billing/topup/cancel" && method === "POST") {
@@ -665,6 +702,7 @@ export async function handleWeb(request, env, url) {
       adminUi.adminPage({
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
+        payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, targets: targetMap, keys: keyChoices,
@@ -813,6 +851,18 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/providers?ok=" + encodeURIComponent(msg));
   }
 
+  const modelToggle = path.match(/^\/admin\/models\/([^/]+)\/toggle$/);
+  if (modelToggle && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(modelToggle[1]);
+    const model = await getModel(env, name);
+    if (!model) return redirect("/admin/models?err=" + encodeURIComponent("الموديل غير موجود"));
+    const next = Number(model.enabled) === 1 ? 0 : 1;
+    await run(env, `UPDATE models SET enabled = ?, updated_at = ? WHERE name = ?`, [next, nowIso(), name]);
+    return redirect("/admin/models?ok=" + encodeURIComponent(next ? `اتفعّل ${name}` : `اتوقف ${name}`));
+  }
+
   const modelEdit = path.match(/^\/admin\/models\/([^/]+)$/);
   if (modelEdit && method === "POST") {
     const { response } = await requireAdmin(env, request);
@@ -899,6 +949,32 @@ export async function handleWeb(request, env, url) {
       await run(env, "UPDATE invite_codes SET revoked = 1 WHERE code = ?", [targetId]);
       return redirect("/admin/codes?ok=" + encodeURIComponent("تم إلغاء الكود"));
     }
+  }
+
+  const adminProof = path.match(/^\/admin\/topups\/([^/]+)\/proof$/);
+  if (adminProof && method === "GET") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const proof = await proofFor(env, decodeURIComponent(adminProof[1]));
+    if (!proof) return new Response("لا يوجد إيصال", { status: 404 });
+    const bin = atob(proof.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Response(bytes, {
+      headers: { "content-type": proof.mime || "image/jpeg", "cache-control": "no-store" },
+    });
+  }
+
+  if (path === "/admin/settings/pay" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const data = {};
+    for (const key of ["pay_wallet_number", "pay_wallet_name", "pay_instapay", "pay_bank_name", "pay_bank_account", "pay_bank_holder", "pay_notes"]) {
+      if (form.has(key)) data[key] = form.get(key);
+    }
+    await savePayInfo(env, data);
+    return redirect("/admin/settings?ok=" + encodeURIComponent("اتحفظت بيانات التحويل."));
   }
 
   const topupAction = path.match(/^\/admin\/topups\/([^/]+)\/(approve|reject)$/);

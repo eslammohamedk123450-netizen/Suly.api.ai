@@ -174,6 +174,9 @@ const WIDGET_CSS = `
 .help-who strong{display:block;font-size:14px;font-weight:800;color:#0E1729;line-height:1.2}
 .help-who small{display:block;font-size:11px;color:#7C889B;line-height:1.4;margin-top:2px}
 .help-dot{width:8px;height:8px;border-radius:999px;background:#12B76A;flex:0 0 auto;box-shadow:0 0 0 3px rgba(18,183,106,.16)}
+.help-head-btns{display:flex;align-items:center;gap:6px}
+.help-clear{padding:4px 9px;border-radius:8px;border:1px solid #E2E8F4;background:#fff;color:#6B7789;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.help-clear:hover{background:#F3F6FE;color:#1B2436}
 .help-x{background:none;border:none;color:#7C889B;font-size:14px;line-height:1;cursor:pointer;padding:5px 7px;border-radius:8px;font-family:inherit}
 .help-x:hover{background:#F1F5FD;color:#1B2436}
 .help-list{overflow-y:auto;padding:12px;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:9px}
@@ -226,9 +229,33 @@ const WIDGET_JS = `
   var closeBtn = document.getElementById('helpClose');
   var history = [];
   var historyTs = 0;
-  var HISTORY_MS = 5 * 60 * 1000; // الذاكرة ٥ دقايق بس
+  var HISTORY_MS = 5 * 60 * 1000; // ذاكرة الموديل ٥ دقايق
   var busy = false;
   var started = false;
+  var rendered = false;
+
+  // المحادثة بتتحفظ في المتصفح، فبترجع كاملة بعد قفل الأيقونة أو reload أو قفل التاب.
+  var STORE_KEY = 'suly-solina-chat-v1';
+  var MAX_STORED = 60;
+  var stored = [];
+
+  function loadStore() {
+    try {
+      var raw = window.localStorage.getItem(STORE_KEY);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || !o.msgs || !o.msgs.length) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function saveStore() {
+    try { window.localStorage.setItem(STORE_KEY, JSON.stringify({ ts: Date.now(), msgs: stored.slice(-MAX_STORED) })); } catch (e) {}
+  }
+  function pushStored(role, text, link) {
+    stored.push({ r: role, t: String(text == null ? '' : text), l: link && link.path ? { path: link.path, label: link.label || '' } : null });
+    stored = stored.slice(-MAX_STORED);
+    saveStore();
+  }
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -320,6 +347,7 @@ const WIDGET_JS = `
     if (sendBtn) sendBtn.disabled = true;
     if (input) { input.value = ''; }
     bubble('me', q);
+    pushStored('me', q, null);
     var typing = document.createElement('div');
     typing.className = 'help-msg bot';
     typing.innerHTML = '<span class="help-typing"><i></i><i></i><i></i></span>';
@@ -337,6 +365,7 @@ const WIDGET_JS = `
         if (data && data.ok && data.answer) {
           var d = bubble('bot', data.answer);
           if (data.link) addLink(d, data.link);
+          pushStored('bot', data.answer, data.link);
           history.push({ role: 'user', content: q });
           history.push({ role: 'assistant', content: String(data.answer).slice(0, 600) });
           history = history.slice(-6);
@@ -356,10 +385,28 @@ const WIDGET_JS = `
       });
   }
 
+  function restore() {
+    var saved = loadStore();
+    if (!saved) { greeting(); return; }
+    stored = saved.msgs.slice();
+    for (var i = 0; i < stored.length; i++) {
+      var m = stored[i];
+      var d = bubble(m.r === 'me' ? 'me' : 'bot', m.t);
+      if (m.l && m.l.path) addLink(d, m.l);
+    }
+    // ذاكرة الموديل تفضل ٥ دقايق: بعد كده الردود بتبدأ من غير سياق، لكن الكلام نفسه بيفضل معروض.
+    if (Date.now() - (saved.ts || 0) <= HISTORY_MS) {
+      var tail = stored.slice(-6);
+      history = tail.map(function (x) { return { role: x.r === 'me' ? 'user' : 'assistant', content: x.t.slice(0, 600) }; });
+      historyTs = saved.ts || 0;
+    }
+    scrollDown();
+  }
+
   function open() {
     panel.classList.add('open');
     fab.setAttribute('aria-expanded', 'true');
-    greeting();
+    if (!rendered) { rendered = true; restore(); }
     if (input) input.focus();
   }
   function close() {
@@ -372,6 +419,14 @@ const WIDGET_JS = `
     if (panel.classList.contains('open')) close(); else open();
   });
   if (closeBtn) closeBtn.addEventListener('click', close);
+  var clearBtn = document.getElementById('helpClear');
+  if (clearBtn) clearBtn.addEventListener('click', function () {
+    stored = []; history = []; historyTs = 0; started = false; rendered = true;
+    try { window.localStorage.removeItem(STORE_KEY); } catch (e) {}
+    list.innerHTML = '';
+    greeting();
+    if (input) input.focus();
+  });
   if (form) form.addEventListener('submit', function (e) {
     e.preventDefault();
     send(input ? input.value : '');
@@ -402,7 +457,10 @@ export function helpBubble() {
       <img class="help-ava" src="${SOLINA_AVATAR}" alt="">
       <div><strong>سولينا</strong><small>مساعدة شركة سولي تكنولوجيز</small></div>
     </div>
-    <button class="help-x" id="helpClose" type="button" aria-label="إغلاق">✕</button>
+    <div class="help-head-btns">
+      <button class="help-clear" id="helpClear" type="button" title="مسح المحادثة">مسح</button>
+      <button class="help-x" id="helpClose" type="button" aria-label="إغلاق">✕</button>
+    </div>
   </div>
   <div class="help-list" id="helpList" aria-live="polite"></div>
   <form class="help-compose" id="helpForm" autocomplete="off">
