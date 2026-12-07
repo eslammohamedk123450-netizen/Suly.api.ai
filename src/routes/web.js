@@ -21,7 +21,7 @@ import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 import { askAssistant, assistantOptions } from "../lib/assistant.js";
 
-// حدود استخدام مساعد المنصة: في الذاكرة لكل IP، وسقف يومي مشترك في الإعدادات.
+// حدود استخدام سولينا: في الذاكرة لكل IP، وسقف يومي مشترك في الإعدادات.
 const ASSISTANT_DAILY_CAP = 400;
 const assistantHits = new Map();
 
@@ -477,7 +477,7 @@ export async function handleWeb(request, env, url) {
     return json(payload, result.status);
   }
 
-  // ---------- مساعد المنصة ----------
+  // ---------- سولينا، مساعد المنصة ----------
   if (path === "/assistant/chat" && method === "POST") {
     const user = await currentUser(env, request);
     const role = user && user.role === "admin" ? "admin" : user ? "user" : "guest";
@@ -495,13 +495,13 @@ export async function handleWeb(request, env, url) {
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
     if (!assistantAllow(ip)) return json({ ok: false, message: "الأسئلة كتير في وقت قصير. جرّب بعد شوية أو ابعت للدعم." });
     const gate = await assistantDayGate(env);
-    if (!gate.ok) return json({ ok: false, message: "المساعد مشغول جدًا دلوقتي. جرّب بعد شوية أو ابعت للدعم." });
+    if (!gate.ok) return json({ ok: false, message: "سولينا مشغولة جدًا دلوقتي. جرّب بعد شوية أو ابعت للدعم." });
 
     const out = await askAssistant(env, { question, history, role });
     if (!out.ok) {
       console.log("assistant-fail", out.reason, out.detail || "");
       const messages = {
-        not_configured: "مساعد المنصة مش متوصّل بمزوّد دلوقتي، فمش هقدر أجاوب.",
+        not_configured: "سولينا مش متوصّلة بمزوّد دلوقتي، فمش هقدر أجاوب.",
         upstream: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
         empty: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
       };
