@@ -151,7 +151,7 @@ body.brand-suly .note{border-inline-start:3px solid rgba(77,107,254,.35);color:v
 body.brand-suly .art-list a:hover{color:#3B56D9}
 
 /* ===== فقاعة المساعدة ===== */
-body.brand-suly .help-fab{background:linear-gradient(90deg,#3B56D9,#4D6BFE);border-color:transparent;box-shadow:0 12px 26px -10px rgba(77,107,254,.8)}
+body.brand-suly .help-fab{background:#FFFFFF;border-color:transparent;box-shadow:0 0 0 1px rgba(27,35,52,.06),0 14px 30px -12px rgba(77,107,254,.5)}
 body.brand-suly .help-panel{background:#FFFFFF;color:#1B2334;border:1px solid var(--line2);box-shadow:0 24px 60px -20px rgba(27,35,52,.35)}
 body.brand-suly .help-head{border-bottom:1px solid var(--line)}
 body.brand-suly .help-head,body.brand-suly .help-head strong,body.brand-suly .help-q,body.brand-suly .help-empty{color:#1B2334}

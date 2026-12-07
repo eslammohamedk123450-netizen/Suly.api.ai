@@ -1,4 +1,5 @@
 // بيانات المساعدة المشتركة + فقاعة المساعدة اللي بتظهر في كل صفحة.
+import { SOLINA_AVATAR } from "./avatar.js";
 // نفس قائمة الأسئلة بتغذّي: صفحة /support، البحث في الفقاعة، وصفحات /help.
 import { escapeHtml } from "../lib/http.js";
 
@@ -161,13 +162,14 @@ export function articleBySlug(slug) {
 }
 
 const WIDGET_CSS = `
-.help-fab{position:fixed;left:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border-radius:999px;border:none;background:linear-gradient(135deg,#4D6BFE,#6E8BFF);color:#fff;box-shadow:0 12px 26px -10px rgba(77,107,254,.75);cursor:pointer}
-.help-fab svg{width:22px;height:22px}
-.help-fab:hover{filter:brightness(1.05)}
+.help-fab{position:fixed;left:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:62px;height:62px;padding:0;border-radius:999px;border:none;background:#FFFFFF;box-shadow:0 0 0 1px rgba(27,35,52,.06),0 14px 30px -12px rgba(77,107,254,.55);cursor:pointer;overflow:hidden}
+.help-fab img{width:100%;height:100%;display:block;border-radius:999px}
+.help-fab:hover{transform:translateY(-1px);box-shadow:0 0 0 1px rgba(27,35,52,.08),0 18px 34px -12px rgba(77,107,254,.65)}
 .help-fab:focus-visible,.help-panel:focus-visible{outline:2px solid #4D6BFE;outline-offset:3px}
-.help-panel{color:#1B2436;position:fixed;left:16px;bottom:74px;z-index:60;width:364px;max-width:calc(100vw - 32px);height:min(72vh,540px);display:none;flex-direction:column;background:#fff;border:1px solid #E4EAF5;border-radius:18px;box-shadow:0 26px 60px -24px rgba(16,32,64,.4);overflow:hidden;direction:rtl;text-align:right}
+.help-panel{color:#1B2436;position:fixed;left:16px;bottom:88px;z-index:60;width:364px;max-width:calc(100vw - 32px);height:min(72vh,540px);display:none;flex-direction:column;background:#fff;border:1px solid #E4EAF5;border-radius:18px;box-shadow:0 26px 60px -24px rgba(16,32,64,.4);overflow:hidden;direction:rtl;text-align:right}
 .help-panel.open{display:flex}
 .help-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-bottom:1px solid #EEF2F9;background:#fff}
+.help-ava{width:40px;height:40px;flex:0 0 40px;border-radius:999px;display:block;box-shadow:0 0 0 1px rgba(27,35,52,.06)}
 .help-who{display:flex;align-items:center;gap:10px;min-width:0}
 .help-who strong{display:block;font-size:14px;font-weight:800;color:#0E1729;line-height:1.2}
 .help-who small{display:block;font-size:11px;color:#7C889B;line-height:1.4;margin-top:2px}
@@ -203,8 +205,8 @@ const WIDGET_CSS = `
 .help-foot a{color:#7C889B;font-weight:600}
 .help-foot a:hover{color:#3B5BF5;text-decoration:none}
 @media(max-width:640px){
-  .help-fab{left:12px;bottom:12px;width:46px;height:46px}
-  .help-panel{left:12px;right:12px;bottom:66px;width:auto;max-width:none;height:min(76vh,600px)}
+  .help-fab{left:12px;bottom:12px;width:54px;height:54px}
+  .help-panel{left:12px;right:12px;bottom:76px;width:auto;max-width:none;height:min(76vh,600px)}
 }
 `;
 
@@ -392,12 +394,12 @@ const WIDGET_JS = `
 export function helpBubble() {
   return `
 <button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel" aria-label="سولينا — مساعدة سولي تكنولوجيز" title="سولينا">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.5A8.1 8.1 0 0 1 3.5 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg>
+  <img src="${SOLINA_AVATAR}" alt="" aria-hidden="true">
 </button>
 <div class="help-panel" id="helpPanel" role="dialog" aria-label="سولينا">
   <div class="help-head">
     <div class="help-who">
-      <span class="help-dot" aria-hidden="true"></span>
+      <img class="help-ava" src="${SOLINA_AVATAR}" alt="">
       <div><strong>سولينا</strong><small>مساعدة شركة سولي تكنولوجيز</small></div>
     </div>
     <button class="help-x" id="helpClose" type="button" aria-label="إغلاق">✕</button>
