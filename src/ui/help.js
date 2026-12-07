@@ -223,6 +223,8 @@ const WIDGET_JS = `
   var sendBtn = document.getElementById('helpSend');
   var closeBtn = document.getElementById('helpClose');
   var history = [];
+  var historyTs = 0;
+  var HISTORY_MS = 5 * 60 * 1000; // الذاكرة ٥ دقايق بس
   var busy = false;
   var started = false;
 
@@ -310,6 +312,8 @@ const WIDGET_JS = `
   function send(question) {
     var q = String(question || '').trim();
     if (!q || busy) return;
+    // لو عدّت ٥ دقايق من غير كلام، بنمسح اللي فات ونبدأ من الأول.
+    if (historyTs && Date.now() - historyTs > HISTORY_MS) { history = []; historyTs = 0; }
     busy = true;
     if (sendBtn) sendBtn.disabled = true;
     if (input) { input.value = ''; }
@@ -323,7 +327,7 @@ const WIDGET_JS = `
     fetch('/assistant/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ question: q, history: history.slice(-6) })
+      body: JSON.stringify({ question: q, history: history.slice(-6), history_ts: historyTs })
     })
       .then(function (r) { return r.json().catch(function () { return { ok: false, message: 'حصلت مشكلة في الاتصال.' }; }); })
       .then(function (data) {
@@ -333,6 +337,8 @@ const WIDGET_JS = `
           if (data.link) addLink(d, data.link);
           history.push({ role: 'user', content: q });
           history.push({ role: 'assistant', content: String(data.answer).slice(0, 600) });
+          history = history.slice(-6);
+          historyTs = Date.now();
         } else {
           fail((data && data.message) || 'مش قادر أجاوب دلوقتي. جرّب تاني بعد لحظة.');
         }

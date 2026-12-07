@@ -19,7 +19,7 @@ import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } f
 import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
-import { askAssistant, assistantOptions } from "../lib/assistant.js";
+import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
 
 // حدود استخدام سولينا: في الذاكرة لكل IP، وسقف يومي مشترك في الإعدادات.
 const ASSISTANT_DAILY_CAP = 400;
@@ -490,7 +490,18 @@ export async function handleWeb(request, env, url) {
     const question = String(body?.question ?? "").trim();
     if (question.length < 2) return json({ ok: false, message: "اكتب سؤالك الأول." }, 400);
     if (question.length > 500) return json({ ok: false, message: "السؤال طويل شوية. اختصره وابعت تاني." }, 400);
-    const history = Array.isArray(body?.history) ? body.history.slice(-6) : [];
+    // الذاكرة ٥ دقايق بس: لو آخر نشاط أقدم من كده، المحادثة بتبدأ من الأول.
+    const MEMORY_MS = 5 * 60 * 1000;
+    const lastTs = Number(body?.history_ts) || 0;
+    const fresh = lastTs > 0 && Date.now() - lastTs <= MEMORY_MS;
+    const history = fresh && Array.isArray(body?.history) ? body.history.slice(-6) : [];
+
+    // رد فوري من غير موديل: أسئلة شائعة أو سؤال برّه المنصة.
+    const quick = quickAnswer(question, role, { hasHistory: history.length > 0 });
+    if (quick) {
+      console.log("solina-quick", quick.id, quick.source);
+      return json({ ok: true, answer: quick.text, link: quick.link || null, source: quick.source, memory: history.length });
+    }
 
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
     if (!assistantAllow(ip)) return json({ ok: false, message: "الأسئلة كتير في وقت قصير. جرّب بعد شوية أو ابعت للدعم." });
@@ -507,7 +518,7 @@ export async function handleWeb(request, env, url) {
       };
       return json({ ok: false, message: messages[out.reason] || messages.upstream });
     }
-    return json({ ok: true, answer: out.text, link: out.link || null });
+    return json({ ok: true, answer: out.text, link: out.link || null, source: "model", memory: history.length });
   }
 
   // ---------- التوثيق ----------
