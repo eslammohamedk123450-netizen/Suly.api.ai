@@ -84,6 +84,12 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .badge.bad{color:#FFBDBD;background:rgba(242,109,109,.12);border-color:rgba(242,109,109,.25)}
 .badge.warn{color:#FBD98A;background:rgba(245,185,66,.12);border-color:rgba(245,185,66,.25)}
 .badge.accent{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line)}
+@media(max-width:760px){
+  table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .code{max-width:100%}
+  .card{max-width:100%}
+  .content,main{max-width:100%;overflow-x:hidden}
+}
 .code{position:relative;background:#06080C;border:1px solid var(--line);border-radius:12px;padding:38px 14px 12px;overflow-x:auto;direction:ltr;text-align:left}
 .code pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65;color:#C7D2E0;white-space:pre}
 .code .copy{position:absolute;top:7px;left:7px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--muted);border-radius:7px;padding:3px 9px;font:inherit;font-size:11.5px;cursor:pointer}

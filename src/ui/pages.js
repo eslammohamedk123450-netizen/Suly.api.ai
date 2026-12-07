@@ -409,8 +409,10 @@ const COPY_CSS = `<style>
 .cflabel{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
 .cfrow{display:flex;gap:8px;align-items:stretch}
 .cfinput{flex:1 1 auto;min-width:0;height:42px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;
-  background:var(--bg2);color:var(--text);font-size:13px;direction:ltr;text-align:left;
+  background:var(--bg2);color:var(--text);font-size:12.5px;direction:ltr;text-align:left;
   font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.cfshow{margin-top:6px;font-size:11.5px;color:var(--muted);direction:ltr;text-align:left;
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;line-height:1.6}
 .cfinput:focus{outline:none;border-color:var(--accent)}
 .cfbtn{white-space:nowrap;min-width:74px;font-weight:700}
 .fmtblock{border-top:1px solid var(--line);padding-top:14px;margin-top:16px}
@@ -427,6 +429,7 @@ export function copyField(value, label = "") {
       <input class="cfinput" dir="ltr" readonly value="${v}" aria-label="${escapeHtml(label || "العنوان")}" onclick="this.select()">
       <button class="btn btn-sm copy cfbtn" type="button" data-copy="${v}">نسخ</button>
     </div>
+    <div class="cfshow" dir="ltr">${v}</div>
   </div>`;
 }
 
@@ -510,7 +513,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   <div class="card" id="formats">
     <div class="sec-title"><h2>تلات صيغ — نفس الموديلات ونفس الرصيد</h2><span class="muted small">اختار الصيغة اللي أداتك بتتكلمها</span></div>
-    <p class="small muted" style="margin-bottom:6px">كل المسارات بتحوّل داخليًا لنفس الموديلات ونفس الحساب: الخصم من الرصيد والحد اليومي بيتحسبوا بنفس الطريقة على التلاتة. اسم الموديل هو نفسه في كل المسارات (زي <span class="mono">suly-onyx-5</span>).</p>
+    <p class="small muted" style="margin-bottom:6px">كل المسارات بتحوّل داخليًا لنفس الموديلات ونفس الحساب: الخصم من الرصيد والحد اليومي بيتحسبوا بنفس الطريقة على التلاتة. اسم الموديل هو نفسه في كل المسارات (زي <span class="mono">suly-onyx-3.0</span>).</p>
 
     <div class="fmtblock">
       <h3>١. OpenAI — الأساسي</h3>
@@ -541,6 +544,16 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
   -H "x-goog-api-key: sk-suly-YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"contents":[{"parts":[{"text":"اكتب سطر عن القاهرة"}]}]}'`)}
+    </div>
+
+    <div class="fmtblock">
+      <h3>اللي مش مدعوم حاليًا</h3>
+      <ul class="small muted" style="margin:0;padding-inline-start:18px;line-height:1.9">
+        <li>الستريمنج على مساري Anthropic (<span class="mono">stream:true</span>) وGemini (<span class="mono">streamGenerateContent</span>) — بيرجع 400 برسالة واضحة. الستريمنج شغال على مسار OpenAI.</li>
+        <li>الصور والصوت على المسارين دول: بيتمرّر النص بس، مش بيتبعت للصور.</li>
+        <li>الأدوات (<span class="mono">tools</span> / <span class="mono">tool_use</span>): مش مترجمة على مساري Anthropic وGemini.</li>
+        <li>على مسار OpenAI كل ده شغال زي الأول.</li>
+      </ul>
     </div>
   </div>
 
