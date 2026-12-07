@@ -270,7 +270,7 @@ const WIDGET_JS = `
   function greeting() {
     if (started) return;
     started = true;
-    bubble('bot', 'أهلاً، أنا سولينا، مساعد شركة سولي تكنولوجي. اسألني عن الموديلات، المفاتيح، الرصيد، أو أي خطوة على صفحات المنصة.');
+    bubble('bot', 'أهلاً، أنا سولينا، مساعدة شركة سولي تكنولوجيز. اسألني عن الموديلات، المفاتيح، الرصيد، أو أي خطوة على صفحات المنصة.');
     var chips = document.createElement('div');
     chips.className = 'help-chips';
     var qs = ['إزاي أعمل مفتاح API؟', 'إزاي أزوّد رصيدي؟', 'إيه الفرق بين Onyx و Apex؟'];
@@ -385,14 +385,14 @@ const WIDGET_JS = `
  */
 export function helpBubble() {
   return `
-<button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel" aria-label="سولينا — مساعد سولي تكنولوجي" title="سولينا">
+<button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel" aria-label="سولينا — مساعدة سولي تكنولوجيز" title="سولينا">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.5A8.1 8.1 0 0 1 3.5 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg>
 </button>
 <div class="help-panel" id="helpPanel" role="dialog" aria-label="سولينا">
   <div class="help-head">
     <div class="help-who">
       <span class="help-dot" aria-hidden="true"></span>
-      <div><strong>سولينا</strong><small>مساعد شركة سولي تكنولوجي</small></div>
+      <div><strong>سولينا</strong><small>مساعدة شركة سولي تكنولوجيز</small></div>
     </div>
     <button class="help-x" id="helpClose" type="button" aria-label="إغلاق">✕</button>
   </div>

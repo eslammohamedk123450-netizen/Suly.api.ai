@@ -524,7 +524,7 @@ export function adminPage({
 
   const assistantCard = assistant
     ? `<div class="card" style="margin-bottom:14px">
-        <div class="sec-title"><h2>سولينا — مساعد المنصة</h2><span class="small muted">الموديل اللي بيرد على أسئلة الزوار والمستخدمين</span></div>
+        <div class="sec-title"><h2>سولينا — مساعدة المنصة</h2><span class="small muted">الموديل اللي بيرد على أسئلة الزوار والمستخدمين</span></div>
         <p class="small">سولينا بتشتغل بمفتاح أحد المزوّدين، وبيختار أرخص موديل قادر من قائمة النماذج اللي اتجابت من المزوّد. تقدر تثبّت موديل معيّن من هنا.</p>
         <p class="small">الشغّال دلوقتي: <span class="mono">${escapeHtml(assistant.auto || "مفيش مزوّد جاهز")}</span>${assistant.current ? ' <span class="badge">محدد يدويًا</span>' : ' <span class="badge">تلقائي</span>'}</p>
         <form method="post" action="/admin/settings/assistant" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">

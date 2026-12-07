@@ -1,7 +1,7 @@
 // إعدادات البوابة. أسعار الموديلات بتتحدد من لوحة التحكم بالجنيه المصري لكل مليون توكن.
 
 export const APP_NAME = "Suly AI";
-export const BRAND = "Suly Technology";
+export const BRAND = "Suly Technologies";
 
 export const DEFAULT_MODELS = [
   {

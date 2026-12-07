@@ -477,7 +477,7 @@ export async function handleWeb(request, env, url) {
     return json(payload, result.status);
   }
 
-  // ---------- سولينا، مساعد المنصة ----------
+  // ---------- سولينا، مساعدة المنصة ----------
   if (path === "/assistant/chat" && method === "POST") {
     const user = await currentUser(env, request);
     const role = user && user.role === "admin" ? "admin" : user ? "user" : "guest";

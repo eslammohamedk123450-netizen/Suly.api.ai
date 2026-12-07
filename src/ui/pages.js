@@ -583,30 +583,48 @@ const FAMILY_ICON = {
 };
 
 const MODEL_CSS = `<style>
-  .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:16px;margin-top:18px}
-  .mcard{position:relative;border:1px solid rgba(255,255,255,.07);border-radius:18px;background:linear-gradient(180deg,rgba(124,92,255,.06),rgba(255,255,255,.015));padding:18px;display:flex;flex-direction:column;gap:14px;min-height:280px;box-shadow:0 0 0 1px rgba(124,92,255,.05),0 18px 40px -28px rgba(124,92,255,.55);transition:border-color .15s ease,box-shadow .15s ease}
-  .mcard:hover{border-color:rgba(124,92,255,.45);box-shadow:0 0 0 1px rgba(124,92,255,.18),0 22px 46px -26px rgba(124,92,255,.7)}
-  .mtop{display:flex;align-items:center;gap:10px}
-  .mfam{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#8B6BFF,#5B7CFF)}
-  .mfam svg{width:18px;height:18px}
-  .mfam-name{display:flex;flex-direction:column;line-height:1.15}
-  .mfam-name b{font-size:13.5px}
-  .mfam-name span{font-size:11.5px;color:var(--muted)}
-  .mbadge{margin-inline-start:auto;font-size:11px;padding:4px 10px;border-radius:999px;background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--text)}
-  .mprice-hero{display:flex;flex-direction:column;gap:2px}
-  .mprice-hero .big{font-size:26px;font-weight:800;letter-spacing:-.5px}
-  .mprice-hero .unit{font-size:11.5px;color:var(--muted)}
-  .mpair{display:flex;gap:18px;border-top:1px solid rgba(255,255,255,.06);padding-top:12px}
-  .mpair>div{display:flex;flex-direction:column;gap:2px}
-  .mpair .plabel{font-size:11px;color:var(--muted)}
-  .mpair b{font-size:13.5px}
-  .mtags{display:flex;flex-wrap:wrap;gap:6px}
-  .mtag{font-size:11px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);color:var(--muted)}
-  .mfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto}
-  .mgradient{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 18px;border-radius:11px;font-weight:700;font-size:13px;color:#fff;background:linear-gradient(135deg,#8B6BFF,#5B7CFF);box-shadow:0 8px 22px -12px rgba(124,92,255,.9)}
-  .mlink{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted)}
-  .mlink:hover{color:var(--text)}
-  @media(max-width:700px){.mcard{min-height:0}.mprice-hero .big{font-size:23px}}
+  .mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(292px,1fr));gap:18px;margin-top:20px}
+  .mcard3{position:relative;display:flex;flex-direction:column;gap:15px;padding:20px 18px 18px;border-radius:20px;
+    border:1px solid rgba(255,255,255,.08);
+    background:radial-gradient(130% 95% at 50% 0%,#182034 0%,#0D1322 52%,#080C15 100%);
+    color:#E8EDF9;box-shadow:0 1px 2px rgba(10,14,26,.35),0 26px 52px -32px rgba(10,14,26,.8);
+    transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease}
+  .mcard3:hover{border-color:rgba(77,107,254,.5);box-shadow:0 1px 2px rgba(10,14,26,.4),0 30px 62px -28px rgba(77,107,254,.5);transform:translateY(-1px)}
+  .m3-top{display:flex;align-items:center;gap:8px}
+  .m3-prov{font-size:11px;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.13);color:#C9D4EA;white-space:nowrap}
+  .m3-flag{margin-inline-start:auto;font-size:11px;padding:4px 11px;border-radius:999px;
+    background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.34);color:#63E3B4;white-space:nowrap}
+  .m3-head{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center}
+  .m3-name{font-size:23px;font-weight:800;letter-spacing:-.4px;line-height:1.15;color:#FFFFFF}
+  .m3-id{font-size:11.5px;color:#8A96B0;direction:ltr;unicode-bidi:isolate;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .m3-desc{font-size:12.5px;line-height:1.75;color:#A8B3CA;text-align:center;margin:0;min-height:44px}
+  .m3-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+  .m3-chip{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:5px 10px;border-radius:999px;
+    background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);color:#C3CDE1}
+  .m3-chip svg{width:12px;height:12px;flex:0 0 12px;opacity:.9}
+  .m3-price{display:grid;grid-template-columns:1fr 1fr;border-radius:14px;border:1px solid rgba(255,255,255,.09);
+    background:rgba(255,255,255,.03);overflow:hidden}
+  .m3-price>div{padding:11px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+  .m3-price>div+div{border-inline-start:1px solid rgba(255,255,255,.09)}
+  .m3-plabel{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#98A4BC}
+  .m3-pval{font-size:19px;font-weight:800;color:#FFFFFF;letter-spacing:-.3px;direction:ltr;unicode-bidi:isolate}
+  .m3-pval.na{font-size:13px;font-weight:700;color:#C9A24B;direction:rtl}
+  .m3-punit{font-size:10.5px;color:#7E8AA3}
+  .m3-foot{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;margin-top:auto}
+  .m3-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:41px;border-radius:12px;
+    font-size:13px;font-weight:700;border:1px solid transparent}
+  .mcard3 a.m3-primary{background:linear-gradient(90deg,#3B56D9,#4D6BFE);color:#FFFFFF;box-shadow:0 12px 26px -16px rgba(77,107,254,.95)}
+  .mcard3 a.m3-primary:hover{filter:brightness(1.06);color:#FFFFFF}
+  .mcard3 a.m3-secondary{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#DDE5F5}
+  .mcard3 a.m3-secondary:hover{background:rgba(255,255,255,.1);color:#FFFFFF}
+  @media(max-width:700px){
+    .mgrid{grid-template-columns:1fr;gap:14px}
+    .mcard3{padding:18px 16px 16px;border-radius:18px}
+    .m3-name{font-size:21px}
+    .m3-desc{min-height:0}
+  }
 </style>`;
 
 function familyMark(m, families) {
@@ -650,20 +668,60 @@ function pricePair(m) {
   </div>`;
 }
 
+const CAP_ICON = {
+  reasoning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></svg>',
+  speed: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4.5 13.5H11l-1 8.5L19 10.5h-6.4z"/></svg>',
+  long_context: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/></svg>',
+  coding: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 8l-4 4 4 4M15 8l4 4-4 4"/></svg>',
+  vision: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-4 4 3 3-2 4 3"/></svg>',
+  arabic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16c2.5 0 4-1.6 4-4V7"/><path d="M8 16c2.6 0 4.4-1.4 4.4-3.4"/><path d="M15 8.5c1.8 0 3 1.2 3 3.2 0 2.4-1.6 4.3-4 4.3"/><circle cx="17.6" cy="7" r="1"/></svg>',
+};
+
+function capChips(m) {
+  const caps = m.capabilities || [];
+  if (!caps.length) return '<span class="m3-chip">—</span>';
+  return caps
+    .map((c) => `<span class="m3-chip">${CAP_ICON[c] || ""}${CAP_TAGS[c] || escapeHtml(c)}</span>`)
+    .join("");
+}
+
+function priceCell(label, value) {
+  const has = Number.isFinite(value);
+  const num = has ? Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "غير محدد";
+  return `<div>
+    <span class="m3-plabel">${label}</span>
+    <span class="m3-pval${has ? "" : " na"}">${num}</span>
+    <span class="m3-punit">${has ? "ج.م / 1M توكن" : "لسه متحددش"}</span>
+  </div>`;
+}
+
 export function modelsPage({ user, families = [], models = [] }) {
-  const badges = badgesFor(models);
-  const cards = models
+  // ترتيب مقروء: عائلة أونيكس الأول، وبعدها أبيكس، وكل عائلة من الأعلى مستوى للأقل
+  const famRank = (m) => (String(m.name || "").startsWith("suly-onyx") ? 0 : String(m.name || "").startsWith("suly-apex") ? 1 : 2);
+  const ver = (m) => {
+    const hit = String(m.label || m.name || "").match(/(\d+(?:\.\d+)?)/);
+    return hit ? parseFloat(hit[1]) : 0;
+  };
+  const ordered = [...models].sort((a, b) => famRank(a) - famRank(b) || ver(b) - ver(a));
+  const badges = badgesFor(ordered);
+  const cards = ordered
     .map((m) => {
-      const tags = (m.capabilities || []).map((c) => `<span class="mtag">${CAP_TAGS[c] || escapeHtml(c)}</span>`).join("");
-      const badge = badges[m.name] ? `<span class="mbadge">${badges[m.name]}</span>` : "";
-      return `<div class="mcard">
-        <div class="mtop">${familyMark(m, families)}${badge}</div>
-        ${priceHero(m)}
-        ${pricePair(m)}
-        <div class="mtags">${tags || '<span class="mtag">—</span>'}</div>
-        <div class="mfoot">
-          <a class="mgradient" href="/playground?model=${encodeURIComponent(m.name)}">تجربة</a>
-          <a class="mlink" href="/models/${encodeURIComponent(m.name)}">تفاصيل <span aria-hidden="true">←</span></a>
+      const flag = badges[m.name] ? `<span class="m3-flag">${badges[m.name]}</span>` : "";
+      return `<div class="mcard3">
+        <div class="m3-top"><span class="m3-prov">Suly Technologies</span>${flag}</div>
+        <div class="m3-head">
+          <span class="m3-name" dir="ltr">${escapeHtml(m.label || m.name)}</span>
+          <span class="m3-id">${escapeHtml(m.name)}</span>
+        </div>
+        <p class="m3-desc">${escapeHtml(m.description || "")}</p>
+        <div class="m3-chips">${capChips(m)}</div>
+        <div class="m3-price">
+          ${priceCell("إدخال", m.price_in_egp)}
+          ${priceCell("إخراج", m.price_out_egp)}
+        </div>
+        <div class="m3-foot">
+          <a class="m3-btn m3-primary" href="/playground?model=${encodeURIComponent(m.name)}">تجربة الموديل</a>
+          <a class="m3-btn m3-secondary" href="/models/${encodeURIComponent(m.name)}">التفاصيل والكود</a>
         </div>
       </div>`;
     })
