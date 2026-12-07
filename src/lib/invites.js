@@ -5,8 +5,8 @@ import { randomCode } from "./auth.js";
 // التسجيل مفتوح افتراضيًا. القيمة دي بتتغير بس من لوحة التحكم (مفتاح «تفعيل الدعوات»).
 export async function signupOpen(env) {
   const row = await one(env, "SELECT value FROM settings WHERE key = 'signup_open'");
-  // الافتراضي مقفول: لو الإعداد مش موجود، التسجيل بيدخل بكود دعوة بس.
-  if (!row) return false;
+  // الافتراضي مفتوح: لو الإعداد مش موجود، أي حد يقدر يعمل حساب من غير كود.
+  if (!row) return true;
   return String(row.value) !== "0";
 }
 

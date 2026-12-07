@@ -746,7 +746,7 @@ export function adminPage({ admin, users, invites, totals, flash = "", newInvite
   </div>
 
   <div class="card">
-    <div class="sec-title"><h2>أكواد الدعوة</h2></div>
+    <div class="sec-title"><h2>أكواد الدعوة (اختياري — مقفول افتراضيًا)</h2></div>
     <form method="post" action="/admin/invites" class="row" style="margin-bottom:14px">
       <input name="note" placeholder="ملاحظة (اختياري)">
       <input name="max_uses" placeholder="عدد الاستخدامات" value="1" dir="ltr" style="text-align:left;max-width:160px">

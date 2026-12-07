@@ -103,19 +103,8 @@ const EYE_JS = `<script>
 
 export function authPage({ mode = "login", google = false, open = false, code = "", error = "", values = {}, notice = "" } = {}) {
   const isSignup = mode === "signup";
-  const inviteKnown = Boolean(code);
-  const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
-  const noticeHtml = notice ? `<div class="flash-ok-inline">${escapeHtml(notice)}</div>` : "";
-
-  const inviteField = open
-    ? ""
-    : inviteKnown
-    ? `<input type="hidden" name="invite" value="${escapeHtml(code)}">`
-    : `<a class="invite-link" id="show-invite">عندي كود دعوة</a>
-       <div id="invite-wrap" style="display:none">
-         <label for="invite">كود الدعوة</label>
-         <input class="auth-in" id="invite" name="invite" placeholder="ABCD2345" dir="ltr" style="text-align:left">
-       </div>`;
+  // كود الدعوة اتشال من الواجهة: التسجيل مفتوح للكل.
+  const inviteField = code ? `<input type="hidden" name="invite" value="${escapeHtml(code)}">` : "";
 
   const loginForm = `
     <form method="post" action="/login" id="form-login" style="display:${isSignup ? "none" : "block"}">

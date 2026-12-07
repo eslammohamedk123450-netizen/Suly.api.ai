@@ -457,9 +457,21 @@ export async function handleAuth(request, env, url, ctx = null) {
         })
       );
     }
+    // التسجيل مفتوح: كود الدعوة اختياري وبس لما الأدمن يفعّل وضع الدعوات من اللوحة.
     if (!openSignup) {
       const check = await consumeInvite(env, invite);
       if (!check.ok) return fail(check.error);
+    } else if (email) {
+      // من غير دعوات: حد لكل بريد (طلب واحد كل ١٠ دقايق) + تأخير بسيط يمنع الإنشاء الجماعي.
+      const mailGate = await takeRateToken(env, "signup-mail:" + email, 1, 600);
+      if (!mailGate.ok) {
+        return html(
+          authPage({ mode: "signup", google: googleReady, open: openSignup, code, error: `طلبات تسجيل كتير على البريد ده. استنى ${Math.ceil(mailGate.retryAfter / 60)} دقيقة.` }),
+          429,
+          { "retry-after": String(mailGate.retryAfter) }
+        );
+      }
+      await new Promise((r) => setTimeout(r, 800));
     }
     const id = newId("usr_");
     const now = nowIso();
