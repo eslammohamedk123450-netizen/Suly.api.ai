@@ -74,7 +74,7 @@ ${MD_CSS}
 
 const CLIENT = String.raw`
 (function () {
-  var KEYSTORE = "suly-pg-key", MODELSTORE = "suly-pg-model";
+  var KEYSTORE = "suly-pg-key", MODELSTORE = "suly-pg-model"; // في sessionStorage بس — المفتاح مبيتخزنش على القرص
   var keyEl = document.getElementById("pg-key");
   var eye = document.getElementById("pg-eye");
   var stateEl = document.getElementById("pg-keystate");
@@ -117,7 +117,7 @@ const CLIENT = String.raw`
       models = []; selected = null; renderList(); setModel(null);
       return;
     }
-    try { localStorage.setItem(KEYSTORE, key); } catch (e) {}
+    try { sessionStorage.setItem(KEYSTORE, key); } catch (e) {}
     setState("بنحمّل النماذج…", "");
     fetch("/v1/models", { headers: { authorization: "Bearer " + key } })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -131,7 +131,7 @@ const CLIENT = String.raw`
         models = (out.j && out.j.data) || [];
         setState("المفتاح شغال — " + models.length + " موديل متاح.", "ok");
         var saved = "";
-        try { saved = localStorage.getItem(MODELSTORE) || ""; } catch (e) {}
+        try { saved = sessionStorage.getItem(MODELSTORE) || ""; } catch (e) {}
         var pick = null;
         for (var i = 0; i < models.length; i++) { if (models[i].id === saved) pick = models[i].id; }
         if (!pick && models.length) pick = models[0].id;
@@ -183,7 +183,7 @@ const CLIENT = String.raw`
   function pickModel(id) {
     if (busy) return;
     selected = id;
-    try { localStorage.setItem(MODELSTORE, id); } catch (e) {}
+    try { sessionStorage.setItem(MODELSTORE, id); } catch (e) {}
     setModel(id);
     renderList();
     clearThread("اكتب أول رسالة عشان تبدأ التجربة مع " + labelOf(id) + ".");
@@ -359,7 +359,7 @@ const CLIENT = String.raw`
     });
   }
 
-  try { keyEl.value = localStorage.getItem(KEYSTORE) || ""; } catch (e) {}
+  try { keyEl.value = sessionStorage.getItem(KEYSTORE) || ""; } catch (e) {}
   renderList(); setModel(null); snippet();
   if (keyEl.value) loadModels();
 })();

@@ -994,7 +994,7 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-trykey]"), function (a) {
       a.addEventListener("click", function () {
-        try { localStorage.setItem("suly-pg-key", a.getAttribute("data-trykey") || ""); } catch (e) {}
+        try { sessionStorage.setItem("suly-pg-key", a.getAttribute("data-trykey") || ""); } catch (e) {}
       });
     });
     var sel = edit && edit.querySelector("[name=validity]");

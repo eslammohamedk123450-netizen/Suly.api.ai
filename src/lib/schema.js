@@ -146,6 +146,14 @@ const ALTERS = [
   "ALTER TABLE api_keys ADD COLUMN cap_micros INTEGER",
   "ALTER TABLE api_keys ADD COLUMN expires_at TEXT",
   "ALTER TABLE api_keys ADD COLUMN key_last4 TEXT",
+  "ALTER TABLE users ADD COLUMN session_epoch INTEGER DEFAULT 0",
+];
+
+const SECURITY_DDL = [
+  `CREATE TABLE IF NOT EXISTS login_fails (
+     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, first_at TEXT, last_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS rate_limits (
+     key TEXT PRIMARY KEY, count INTEGER DEFAULT 0, window_start TEXT)`,
 ];
 
 export async function applySchema(env) {
@@ -167,6 +175,7 @@ export async function applySchema(env) {
   for (const sql of TARGETS_DDL) await safe(sql);
   for (const sql of COSTS_DDL) await safe(sql);
   for (const sql of NOTIF_DDL) await safe(sql);
+  for (const sql of SECURITY_DDL) await safe(sql);
 
   // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
   const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");

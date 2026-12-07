@@ -22,6 +22,7 @@ export const PASSTHROUGH = [
   "response_format",
   "logit_bias",
   "user",
+  "stream",
   "stream_options",
 ];
 
@@ -31,6 +32,9 @@ export function buildUpstreamPayload(upstreamModel, messages, opts = {}) {
     const v = opts[k];
     if (v !== undefined && v !== null) payload[k] = v;
   }
+  // stream_options مالوش معنى من غير stream، وممكن بعض المزوّدين يرفضوه.
+  if (payload.stream !== true) delete payload.stream_options;
+  else if (payload.stream_options === undefined) payload.stream_options = { include_usage: true };
   return payload;
 }
 
@@ -185,7 +189,9 @@ export async function callTarget(env, target, messages, opts = {}) {
   const data = await res.json().catch(() => null);
   if (!res.ok) throw upstreamError(res, data);
   const out = readCompletion(data);
-  if (!out.text && !out.tool_calls) throw new ProviderError("رد فاضي أو مش صالح من المزوّد", 502, "empty_upstream");
+  // رد فاضي مع finish_reason رد صالح (مثال: stop sequence طابق فورًا) — مش خطأ.
+  const hasChoice = Array.isArray(data?.choices) && data.choices.length > 0;
+  if (!out.text && !out.tool_calls && !hasChoice) throw new ProviderError("رد مش صالح من المزوّد", 502, "empty_upstream");
   return { ...out, dropped };
 }
 

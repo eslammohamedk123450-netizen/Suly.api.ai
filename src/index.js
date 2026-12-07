@@ -7,6 +7,7 @@ import { brandMark } from "./ui/brand.js";
 import { createBackup } from "./lib/backups.js";
 import { mailerStatus } from "./lib/mailer.js";
 import { refreshEgpRate } from "./lib/money.js";
+import { adminPath } from "./lib/adminpath.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
@@ -37,6 +38,45 @@ function errorPage(ref, path) {
 </body></html>`;
 }
 
+// رؤوس أمان على كل رد.
+const SECURITY_HEADERS = {
+  "x-frame-options": "DENY",
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "permissions-policy": "geolocation=(), microphone=(), camera=(), payment=()",
+  "strict-transport-security": "max-age=15552000",
+  "content-security-policy":
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+};
+
+function harden(response) {
+  try {
+    const headers = new Headers(response.headers);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  } catch {
+    return response;
+  }
+}
+
+/** روابط لوحة التحكم جوه الصفحات بتتحول للمسار السرّي. */
+async function withAdminBase(response, env) {
+  const base = adminPath(env);
+  if (base === "/admin") return response;
+  const ct = response.headers.get("content-type") || "";
+  if (!ct.includes("text/html")) return response;
+  try {
+    const text = (await response.text())
+      .replace(/href="\/admin/g, `href="${base}`)
+      .replace(/action="\/admin/g, `action="${base}`);
+    const headers = new Headers(response.headers);
+    headers.delete("content-length");
+    return new Response(text, { status: response.status, headers });
+  } catch {
+    return response;
+  }
+}
+
 export default {
   // كرون يومي: نسخة احتياطية من كل الجداول، وآخر ٣٠ نسخة بس بتتحفظ.
   async scheduled(event, env, ctx) {
@@ -50,13 +90,18 @@ export default {
 
   async fetch(request, env) {
     const url = new URL(request.url);
+    // مفيش سر = مفيش خدمة. بنقفل بدل ما نشتغل بسر افتراضي ضعيف.
+    if (!env.SESSION_SECRET) {
+      console.error("missing-session-secret");
+      return harden(json({ error: { message: "السيرفر مش متظبط.", type: "server_error" } }, 500));
+    }
     try {
       try {
         await refreshEgpRate(env);
       } catch {}
-      if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) return await handleApi(request, env, url);
+      if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) return harden(await handleApi(request, env, url));
       const authResponse = await handleAuth(request, env, url);
-      if (authResponse) return authResponse;
+      if (authResponse) return harden(await withAdminBase(authResponse, env));
       if (url.pathname === "/healthz") {
         const out = { ok: true, app: APP_NAME, brand: BRAND };
         // حالة البريد بتظهر بس للي معاه رمز الإعداد.
@@ -64,20 +109,22 @@ export default {
           const st = mailerStatus(env);
           out.mail = { ready: st.ready, provider: st.provider, from: st.from, replyTo: st.replyTo };
         }
-        return json(out);
+        return harden(json(out));
       }
-      return await handleWeb(request, env, url);
+      return harden(await withAdminBase(await handleWeb(request, env, url), env));
     } catch (err) {
       console.error("unhandled", err && err.stack ? err.stack : err);
       if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) {
-        return json({ error: { message: "خطأ داخلي في السيرفر.", type: "server_error" } }, 500);
+        return harden(json({ error: { message: "خطأ داخلي في السيرفر.", type: "server_error" } }, 500));
       }
       const ref = Math.random().toString(36).slice(2, 8).toUpperCase();
       console.error("error-ref", ref, url.pathname);
-      return new Response(errorPage(ref, url.pathname), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return harden(
+        new Response(errorPage(ref, url.pathname), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        })
+      );
     }
   },
 };

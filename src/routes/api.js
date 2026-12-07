@@ -1,7 +1,7 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
-import { cairoDay, usdMicrosToEgp } from "../lib/money.js";
+import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
@@ -17,11 +17,8 @@ function apiError(status, message, type = "invalid_request_error", code = null, 
 }
 
 async function authenticate(env, request, url = null) {
-  const token =
-    bearer(request) ||
-    request.headers.get("x-api-key") ||
-    request.headers.get("x-goog-api-key") ||
-    (url ? url.searchParams.get("key") : null);
+  // المفتاح من الهيدر بس — مفيش قبول للمفتاح في الـquery string (بيتسجل في اللوجات وبيتسرب).
+  const token = bearer(request) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
   if (!token) return { error: apiError(401, "مفيش مفتاح في الهيدر. ابعت Authorization: Bearer sk-suly-...", "authentication_error", "missing_api_key") };
   const hash = await sha256Hex(token);
   const row = await one(
@@ -46,6 +43,37 @@ async function authenticate(env, request, url = null) {
     return { error: apiError(403, "الحساب لسه مش متأكد. أكد بريدك من الموقع الأول.", "permission_error", "email_not_verified") };
   }
   return { user: row, keyId: row.key_id };
+}
+
+/**
+ * خصم ذرّي: UPDATE مشروط بالرصيد، وسطر السجل في نفس الـbatch.
+ * لو الصف مش اتغير (الرصيد مبقاش يكفي) بنرجّع ok=false — بس السجل بيتكتب برضه.
+ */
+async function debitAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
+  const now = nowIso();
+  const stmts = [
+    env.DB.prepare("UPDATE users SET balance_micros = balance_micros - ?, updated_at = ? WHERE id = ? AND balance_micros >= ?").bind(
+      cost,
+      now,
+      user.id,
+      cost
+    ),
+    env.DB.prepare(
+      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(newId("req_"), user.id, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, now, targetLabel, attempts),
+  ];
+  if (keyId) stmts.push(env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(now, keyId));
+  const res = await env.DB.batch(stmts);
+  const changes = Number(res?.[0]?.meta?.changes ?? res?.[0]?.changes ?? 0);
+  return { ok: changes > 0, balance: Math.max(0, (Number(user.balance_micros) || 0) - cost) };
+}
+
+/** أقصى عدد توكنز إخراج يقدر يدفعه المبلغ المتاح (بالميكرو). */
+function affordableTokens(microsBudget, priceEgpPerMillion, rate) {
+  const per = Number(priceEgpPerMillion) / (Number(rate) || 60);
+  if (!(per > 0)) return Infinity;
+  return Math.max(0, Math.floor(Number(microsBudget) / per));
 }
 
 async function todaySpend(env, userId) {
@@ -83,8 +111,9 @@ const CLIENT_PARAMS = [
   "user",
 ];
 
-// موديلات التفكير بترجع رد فاضي لو max_tokens صغير (بتحرق التوكنز في التفكير)، فبنرفعه لحد أدنى.
-const MIN_MAX_TOKENS = 256;
+// بنحترم max_tokens زي ما العميل طلبه. (موديلات التفكير ممكن ترجّع رد فاضي لو الرقم صغير جدًا،
+// وده سلوك العميل نفسه — مش بنرفعه من غير علمه.)
+const MIN_MAX_TOKENS = 1;
 
 function buildOpts(body) {
   const opts = {};
@@ -126,6 +155,33 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   let chars = 0;
   let usage = null;
   const started = Date.now();
+  let settled = false;
+
+  // الخصم بيحصل مرة واحدة بس: سواء الستريم خلص (flush) أو العميل قطع الاتصال (cancel).
+  async function settle() {
+    if (settled) return { promptTokens: 0, completionTokens: 0, cost: 0, balance: Number(user.balance_micros) || 0 };
+    settled = true;
+    const promptTokens = usage?.prompt_tokens ?? estimatePromptTokens(messages);
+    const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
+    const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
+    try {
+      const out = await debitAndRecord(env, {
+        user,
+        keyId,
+        model: model.name,
+        promptTokens,
+        completionTokens,
+        cost,
+        status: 200,
+        latency: Date.now() - started,
+        targetLabel,
+      });
+      return { promptTokens, completionTokens, cost, balance: out.balance };
+    } catch (err) {
+      console.log("stream-settle-failed", String(err && err.message ? err.message : err).slice(0, 200));
+      return { promptTokens, completionTokens, cost, balance: Math.max(0, (Number(user.balance_micros) || 0) - cost) };
+    }
+  }
 
   return upstream.pipeThrough(
     new TransformStream({
@@ -200,27 +256,11 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
             );
           }
         }
-        const promptTokens = usage?.prompt_tokens ?? estimatePromptTokens(messages);
-        const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
-        const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
-        const balance = Math.max(0, (user.balance_micros || 0) - cost);
-        try {
-          await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [balance, nowIso(), user.id]);
-          if (keyId) await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
-          await record(env, {
-            userId: user.id,
-            keyId,
-            model: model.name,
-            promptTokens,
-            completionTokens,
-            cost,
-            status: 200,
-            latency: Date.now() - started,
-            targetLabel,
-          });
-        } catch {
-          // لو التسجيل فشل مش بنقطع الرد على العميل
-        }
+        const settledNow = await settle();
+        const promptTokens = settledNow.promptTokens;
+        const completionTokens = settledNow.completionTokens;
+        const cost = settledNow.cost;
+        const balance = settledNow.balance;
         const finalChunk = {
           id: "chatcmpl-" + newId(""),
           object: "chat.completion.chunk",
@@ -236,6 +276,10 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
         };
         controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(finalChunk)}\n\n`));
         controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
+      },
+      // العميل قطع الاتصال في نص الرد: بنحاسب على اللي اتصرف فعلًا.
+      async cancel() {
+        await settle();
       },
     })
   );
@@ -258,10 +302,13 @@ export async function runChatCompletion(env, user, keyId, body) {
     return errorBody(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages", "messages");
   }
 
-  if (user.balance_micros <= 0) {
+  // الموديل المجاني بيشتغل حتى لو الرصيد صفر — غير كده أي حساب جديد مش هيقدر يجربه.
+  const freeNow = isFreeNow(model);
+  if (!freeNow && user.balance_micros <= 0) {
     return errorBody(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
   }
   // سقف المفتاح ومدته بيتفرضوا هنا كمان مش في الصفحة بس
+  let keyBudget = null;
   if (keyId) {
     const keyRow = await one(env, "SELECT status, cap_micros, expires_at FROM api_keys WHERE id = ?", [keyId]);
     if (keyRow) {
@@ -273,6 +320,7 @@ export async function runChatCompletion(env, user, keyId, body) {
       }
       if (Number(keyRow.cap_micros) > 0) {
         const ks = await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS spend FROM requests WHERE key_id = ?", [keyId]);
+        keyBudget = Math.max(0, Number(keyRow.cap_micros) - Number(ks?.spend || 0));
         if (Number(ks?.spend || 0) >= Number(keyRow.cap_micros)) {
           return errorBody(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "rate_limit_error", "key_cap_reached");
         }
@@ -288,6 +336,32 @@ export async function runChatCompletion(env, user, keyId, body) {
   const identity = await getIdentity(env);
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const messages = withIdentity(body.messages, { identity, modelName: model.name, hasTools });
+
+  // سقف المخرجات = أقل ميزانية من الرصيد والحد اليومي وسقف المفتاح.
+  {
+    const rate = egpRate();
+    let budget = freeNow ? Number.MAX_SAFE_INTEGER : Number(user.balance_micros) || 0;
+    if (Number(user.daily_cap_micros) > 0) budget = Math.min(budget, Math.max(0, Number(user.daily_cap_micros) - spentToday));
+    if (keyBudget !== null) budget = Math.min(budget, keyBudget);
+    const promptTokens = estimatePromptTokens(messages);
+    const inCost = Math.ceil((promptTokens * (Number(model.price_in_egp) || 0)) / rate);
+    const left = budget - inCost;
+    if (left <= 0) {
+      return errorBody(402, "الرصيد مش كافي للطلب ده. اشحن رصيدك أو اختصر الطلب.", "insufficient_quota", "insufficient_balance");
+    }
+    // بنقارن (المصروف + التكلفة المتوقعة) بالسقف قبل الإرسال، وبنحدد max_tokens باللي فاضل.
+    const affordable = affordableTokens(left, model.price_out_egp, rate);
+    const requested = Number(opts.max_tokens);
+    if (Number.isFinite(affordable)) {
+      const cap = Math.max(1, affordable);
+      opts.max_tokens = Number.isFinite(requested) && requested > 0 ? Math.min(requested, cap) : cap;
+    } else if (Number.isFinite(requested) && requested > 0) {
+      opts.max_tokens = requested;
+    }
+    if (Number.isFinite(affordable) && affordable < 1) {
+      return errorBody(402, "الرصيد مش كافي لأي رد على الطلب ده. اشحن رصيدك الأول.", "insufficient_quota", "insufficient_balance");
+    }
+  }
 
   const started = Date.now();
 
@@ -308,8 +382,8 @@ export async function runChatCompletion(env, user, keyId, body) {
         latency: Date.now() - started,
         attempts: JSON.stringify(e?.attempts || []),
       });
-      const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
-      return errorBody(status, message, "upstream_error", e?.code || "upstream_error");
+      console.log("upstream-error", model.name, status, e?.code || "", String(e?.message || "").slice(0, 300));
+      return errorBody(status, "الموديل مش متاح دلوقتي. جرّب تاني بعد لحظة أو جرّب موديل تاني.", "upstream_error", e?.code || "upstream_error");
     }
     return {
       status: 200,
@@ -346,19 +420,16 @@ export async function runChatCompletion(env, user, keyId, body) {
       latency: Date.now() - started,
       attempts: JSON.stringify(e?.attempts || []),
     });
-    const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
-    return errorBody(status, message, "upstream_error", e?.code || "upstream_error");
+    console.log("upstream-error", model.name, status, e?.code || "", String(e?.message || "").slice(0, 300));
+    return errorBody(status, "الموديل مش متاح دلوقتي. جرّب تاني بعد لحظة أو جرّب موديل تاني.", "upstream_error", e?.code || "upstream_error");
   }
 
   const latency = Date.now() - started;
   const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
   const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
-  const newBalance = Math.max(0, user.balance_micros - cost);
 
-  await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, nowIso(), user.id]);
-  await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
-  await record(env, {
-    userId: user.id,
+  const charged = await debitAndRecord(env, {
+    user,
     keyId,
     model: model.name,
     promptTokens: out.prompt_tokens,
@@ -369,6 +440,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     targetLabel: out.target?.label || "",
     attempts: JSON.stringify(out.attempts || []),
   });
+  const newBalance = charged.balance;
 
   const message = { role: "assistant", content: out.text || (out.tool_calls ? null : "") };
   if (out.tool_calls) message.tool_calls = out.tool_calls;
@@ -764,7 +836,7 @@ function sseFrame(event, data) {
  * بيقرا SSE بتاع OpenAI (اللي streamThrough بيبعته) ويحوّله لأحداث Anthropic:
  * message_start → content_block_* → message_delta → message_stop.
  */
-function anthropicStreamFromOpenAi(upstream, { modelName, promptTokens = 1 }) {
+function anthropicStreamFromOpenAi(upstream, { modelName }) {
   const decoder = new TextDecoder();
   const enc = new TextEncoder();
   const id = "msg_" + newId("");
@@ -797,7 +869,8 @@ function anthropicStreamFromOpenAi(upstream, { modelName, promptTokens = 1 }) {
                 content: [],
                 stop_reason: null,
                 stop_sequence: null,
-                usage: { input_tokens: promptTokens, output_tokens: 0 },
+                // الأرقام الحقيقية بتيجي من upstream في message_delta — مش من تقدير محلي.
+                usage: { input_tokens: 0, output_tokens: 0 },
               },
             })
           )
@@ -877,12 +950,13 @@ function anthropicStreamFromOpenAi(upstream, { modelName, promptTokens = 1 }) {
         }
         const map = { stop: "end_turn", length: "max_tokens", tool_calls: "tool_use", content_filter: "end_turn" };
         const outTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
+        const inTokens = usage?.prompt_tokens ?? 0;
         controller.enqueue(
           enc.encode(
             sseFrame("message_delta", {
               type: "message_delta",
               delta: { stop_reason: map[stopReason] || "end_turn", stop_sequence: null },
-              usage: { output_tokens: outTokens },
+              usage: { input_tokens: inTokens, output_tokens: outTokens },
             })
           )
         );
@@ -1067,7 +1141,7 @@ export async function handleApi(request, env, url) {
     const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
     if (result.status !== 200) return anthropicError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
     if (result.stream) {
-      return new Response(anthropicStreamFromOpenAi(result.stream, { modelName: oai.model, promptTokens: estimatePromptTokens(oai.messages) }), {
+      return new Response(anthropicStreamFromOpenAi(result.stream, { modelName: oai.model }), {
         status: 200,
         headers: STREAM_HEADERS,
       });

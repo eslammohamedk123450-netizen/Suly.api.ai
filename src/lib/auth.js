@@ -63,10 +63,11 @@ async function hmacKey(secret) {
   ]);
 }
 
-/** جلسة موقّعة: uid.exp.sig */
-export async function signSession(secret, userId, ttlSeconds = 60 * 60 * 24 * 14) {
+/** جلسة موقّعة: uid.exp.epoch.sig — الـepoch بيسمح بإلغاء كل جلسات الحساب مرة واحدة */
+export async function signSession(secret, userId, epoch = 0, ttlSeconds = 60 * 60 * 24 * 14) {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const payload = `${userId}.${exp}`;
+  const ep = Number(epoch) || 0;
+  const payload = `${userId}.${exp}.${ep}`;
   const key = await hmacKey(secret);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
   return `${payload}.${b64url(sig)}`;
@@ -75,13 +76,13 @@ export async function signSession(secret, userId, ttlSeconds = 60 * 60 * 24 * 14
 export async function verifySession(secret, value) {
   if (!value) return null;
   const parts = String(value).split(".");
-  if (parts.length !== 3) return null;
-  const [uid, expStr, sig] = parts;
+  if (parts.length !== 4) return null;
+  const [uid, expStr, epStr, sig] = parts;
   const exp = Number(expStr);
   if (!Number.isFinite(exp) || exp * 1000 < Date.now()) return null;
   const key = await hmacKey(secret);
-  const ok = await crypto.subtle.verify("HMAC", key, unb64url(sig), enc.encode(`${uid}.${expStr}`));
-  return ok ? uid : null;
+  const ok = await crypto.subtle.verify("HMAC", key, unb64url(sig), enc.encode(`${uid}.${expStr}.${epStr}`));
+  return ok ? { uid, epoch: Number(epStr) || 0 } : null;
 }
 
 const KEY_ALPHABET = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";

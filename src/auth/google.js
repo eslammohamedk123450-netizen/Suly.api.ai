@@ -9,7 +9,9 @@ const SESSION_COOKIE = "suly_session";
 const STATE_COOKIE = "suly_gstate";
 
 function secret(env) {
-  return env.SESSION_SECRET || "dev-only-insecure-secret";
+  const v = env && env.SESSION_SECRET;
+  if (!v) throw new Error("SESSION_SECRET مش متظبط على السيرفر.");
+  return v;
 }
 
 function randHex(bytes = 16) {
@@ -118,9 +120,15 @@ export async function handleGoogle(request, env, url) {
   // 1) حساب مربوط بجوجل قبل كده
   let user = await one(env, "SELECT * FROM users WHERE google_id = ?", [sub]);
 
-  // 2) حساب موجود بنفس البريد: نربطه
+  // 2) حساب موجود بنفس البريد: نربطه بس لو الحساب متأكد منه بالفعل.
+  // لو الحساب لسه مش متأكد، أي حد يقدر يعمل حساب ببريد غيره وينتظر صاحبه يدخل بجوجل — فبنرفض الربط التلقائي.
   if (!user) {
     user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
+    if (user && !user.email_verified_at) {
+      return fail(
+        "البريد ده عليه حساب على البوابة لسه مش متأكد. سجّل دخول بكلمة السر الأول وأكد بريدك، وبعدها دخول جوجل هيربط بالحساب تلقائيًا."
+      );
+    }
     if (user) {
       await run(env, "UPDATE users SET google_id = ?, updated_at = ? WHERE id = ?", [sub, nowIso(), user.id]);
       user.google_id = sub;
@@ -156,10 +164,10 @@ export async function handleGoogle(request, env, url) {
     );
   }
 
-  if (user.status === "disabled") return fail("الحساب ده متوقف. كلم الإدارة.");
+  if (user.status !== "active") return fail("الحساب ده متوقف. كلم الإدارة.");
 
   const res = redirect("/dashboard");
-  res.headers.append("set-cookie", setCookie(SESSION_COOKIE, await signSession(secret(env), user.id)));
+  res.headers.append("set-cookie", setCookie(SESSION_COOKIE, await signSession(secret(env), user.id, Number(user.session_epoch) || 0)));
   res.headers.append("set-cookie", clearCookie(STATE_COOKIE));
   return res;
 }

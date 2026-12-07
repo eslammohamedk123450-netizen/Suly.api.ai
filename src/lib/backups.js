@@ -17,6 +17,11 @@ export const BACKUP_TABLES = [
   "topups",
   "topup_requests",
   "email_codes",
+  "model_targets",
+  "model_costs",
+  "provider_models",
+  "notifications",
+  "topup_proofs",
 ];
 
 export const BACKUP_KEEP = 30;

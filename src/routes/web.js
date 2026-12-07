@@ -1,7 +1,7 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
 import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
-import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from "../auth/index.js";
+import { currentUser, requireUser, handleAuth, sessionCookie, isVerified, bumpSessionEpoch } from "../auth/index.js";
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, fmtEgpR, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
@@ -12,6 +12,7 @@ import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
+import { adminPath } from "../lib/adminpath.js";
 import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion, streamThrough } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
@@ -23,22 +24,31 @@ import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
 
-// حدود استخدام سولينا: في الذاكرة لكل IP، وسقف يومي مشترك في الإعدادات.
+// حدود استخدام سولينا: عدّاد في D1 لكل IP (مش في الذاكرة، عشان ما يضيعش مع كل نسخة Worker).
 const ASSISTANT_DAILY_CAP = 400;
-const assistantHits = new Map();
+const ASSISTANT_WINDOW_MS = 3600000;
+const ASSISTANT_PER_HOUR = 20;
 
-function assistantAllow(ip) {
+async function assistantAllow(env, ip) {
+  const key = "assistant:" + (ip || "unknown");
   const now = Date.now();
-  const windowMs = 3600000;
-  const arr = (assistantHits.get(ip) || []).filter((t) => now - t < windowMs);
-  if (arr.length >= 20) {
-    assistantHits.set(ip, arr);
-    return false;
+  try {
+    const row = await one(env, "SELECT count, window_start FROM rate_limits WHERE key = ?", [key]);
+    const start = row ? Date.parse(row.window_start || "") || 0 : 0;
+    const fresh = row && now - start < ASSISTANT_WINDOW_MS;
+    const count = fresh ? Number(row.count) || 0 : 0;
+    if (count >= ASSISTANT_PER_HOUR) return false;
+    const startIso = fresh ? row.window_start : new Date(now).toISOString();
+    await run(
+      env,
+      `INSERT INTO rate_limits (key, count, window_start) VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET count = excluded.count, window_start = excluded.window_start`,
+      [key, count + 1, startIso]
+    );
+    return true;
+  } catch {
+    return true;
   }
-  arr.push(now);
-  assistantHits.set(ip, arr);
-  if (assistantHits.size > 2000) assistantHits.clear();
-  return true;
 }
 
 async function assistantDayGate(env) {
@@ -57,13 +67,45 @@ async function assistantDayGate(env) {
   }
 }
 
+function notFoundPage(user = null) {
+  return html(pages.errorPage({ title: "مش موجود", message: "الصفحة اللي بتدور عليها مش موجودة.", user }), 404);
+}
+
 async function requireAdmin(env, request) {
-  const { user, response } = await requireUser(env, request);
-  if (response) return { user: null, response };
-  if (user.role !== "admin") {
-    return { user: null, response: html(pages.errorPage({ title: "مش مسموح", message: "الصفحة دي للإدارة بس.", user }), 403) };
-  }
+  // أي حد مش أدمن (أو مش مسجل) بياخد 404 عادي — مفيش أي إشارة إن فيه لوحة تحكم.
+  const user = await currentUser(env, request);
+  if (!user) return { user: null, response: notFoundPage() };
+  if (user.status !== "active" || user.role !== "admin") return { user: null, response: notFoundPage(user) };
   return { user, response: null };
+}
+
+const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/** حماية CSRF: أي POST من متصفح لازم يكون جاي من نفس الموقع. */
+function csrfBlocked(request, url, method) {
+  if (CSRF_SAFE_METHODS.has(method)) return null;
+  const origin = request.headers.get("origin");
+  const referer = request.headers.get("referer");
+  const hostOf = (v) => {
+    try {
+      return new URL(v).host;
+    } catch {
+      return "";
+    }
+  };
+  let sourceHost = "";
+  if (origin !== null) {
+    if (String(origin).trim() === "null") return html(pages.errorPage({ title: "طلب مرفوض", message: "الطلب جاي من مصدر مش معروف." }), 403);
+    sourceHost = hostOf(origin);
+  } else if (referer) {
+    sourceHost = hostOf(referer);
+  } else {
+    // مش متصفح (curl أو أداة) — المتصفحات دايماً بتبعت Origin على POST.
+    return null;
+  }
+  const ok = sourceHost && (sourceHost === url.host || sourceHost === "api.suly.cloud" || sourceHost.endsWith(".workers.dev"));
+  if (!ok) return html(pages.errorPage({ title: "طلب مرفوض", message: "الطلب جاي من مصدر مش معروف." }), 403);
+  return null;
 }
 
 async function userStats(env, userId, day) {
@@ -245,8 +287,21 @@ async function renderKeys(env, request, url, { newKey = null, flash = "" } = {})
 }
 
 export async function handleWeb(request, env, url) {
-  const path = url.pathname.replace(/\/+$/, "") || "/";
+  let path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
+
+  // لوحة التحكم ليها مسار سرّي؛ /admin نفسه مش موجود لأي حد.
+  const adminBase = adminPath(env);
+  if (adminBase !== "/admin") {
+    if (path === adminBase || path.startsWith(adminBase + "/")) {
+      path = "/admin" + path.slice(adminBase.length);
+    } else if (path === "/admin" || path.startsWith("/admin/")) {
+      return notFoundPage();
+    }
+  }
+
+  const csrf = csrfBlocked(request, url, method);
+  if (csrf) return csrf;
   const day = cairoDay();
 
   // ---------- الدخول والتسجيل (موديول الـ auth) ----------
@@ -695,8 +750,10 @@ export async function handleWeb(request, env, url) {
       return json({ ok: true, answer: quick.text, link: quick.link || null, source: quick.source, memory: history.length });
     }
 
+    // المسار اللي بيروح للموديل محتاج جلسة مسجلة (الردود السريعة فوق مش محتاجة).
+    if (!user) return json({ ok: false, message: "سجّل دخول الأول عشان سولينا تجاوب على الأسئلة دي." }, 401);
     const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
-    if (!assistantAllow(ip)) return json({ ok: false, message: "الأسئلة كتير في وقت قصير. جرّب بعد شوية أو ابعت للدعم." });
+    if (!(await assistantAllow(env, ip))) return json({ ok: false, message: "الأسئلة كتير في وقت قصير. جرّب بعد شوية أو ابعت للدعم." });
     const gate = await assistantDayGate(env);
     if (!gate.ok) return json({ ok: false, message: "سولينا مشغولة جدًا دلوقتي. جرّب بعد شوية أو ابعت للدعم." });
 
@@ -1235,8 +1292,10 @@ export async function handleWeb(request, env, url) {
       if (action === "balance") {
         const delta = egpToMicros(form.get("amount"));
         if (delta === 0) return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("المبلغ صفر — مفيش تغيير"));
-        const newBalance = Math.max(0, (target.balance_micros || 0) + delta);
-        await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, now, target.id]);
+        // تعديل ذرّي: مفيش قراءة-ثم-كتابة، فمستحيل يضيع تعديل متزامن.
+        await run(env, "UPDATE users SET balance_micros = MAX(0, balance_micros + ?), updated_at = ? WHERE id = ?", [delta, now, target.id]);
+        const after = await one(env, "SELECT balance_micros FROM users WHERE id = ?", [target.id]);
+        const newBalance = Number(after?.balance_micros) || 0;
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "balance", target.id, `${delta > 0 ? "+" : ""}${(delta / 1e6).toFixed(4)} USD → ${(newBalance / 1e6).toFixed(4)}`, now,
         ]);
@@ -1254,6 +1313,8 @@ export async function handleWeb(request, env, url) {
         if (target.role === "admin") return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("مينفعش توقف حساب أدمن"));
         const status = form.get("status") === "disabled" ? "disabled" : "active";
         await run(env, "UPDATE users SET status = ?, updated_at = ? WHERE id = ?", [status, now, target.id]);
+        // إيقاف الحساب بيقطع جلساته فورًا (الـepoch بيتغير).
+        if (status === "disabled") await bumpSessionEpoch(env, target.id);
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "status", target.id, status, now,
         ]);
@@ -1265,6 +1326,67 @@ export async function handleWeb(request, env, url) {
       await run(env, "UPDATE invite_codes SET revoked = 1 WHERE code = ?", [targetId]);
       return redirect("/admin/codes?ok=" + encodeURIComponent("تم إلغاء الكود"));
     }
+  }
+
+  // صيانة إدارية: حذف حسابات اختبار نهائيًا (أدمن بس، والمسار نفسه مش متعرّف في الواجهة).
+  if (path === "/admin/maintenance" && method === "POST") {
+    const { user: admin, response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const op = String(form.get("op") || "");
+    const emails = String(form.get("emails") || "")
+      .split(",")
+      .map((x) => x.trim().toLowerCase())
+      .filter(Boolean);
+    if (op === "clear-locks") {
+      const out = [];
+      for (const email of emails) {
+        try {
+          const r = await run(env, "DELETE FROM login_fails WHERE key = ?", ["email:" + email]);
+          out.push(email + " lock: " + Number(r?.meta?.changes ?? 0));
+        } catch {
+          out.push(email + " lock: skip");
+        }
+      }
+      return new Response(out.join("\n") + "\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+    if (op !== "purge") return new Response("unknown-op", { status: 400 });
+    const lines = [];
+    for (const email of emails) {
+      const u = await one(env, "SELECT id, email FROM users WHERE email = ?", [email]);
+      if (!u) {
+        lines.push(email + ": not-found");
+        continue;
+      }
+      const del = async (sql, label) => {
+        try {
+          const r = await run(env, sql, [u.id]);
+          lines.push(email + " " + label + ": " + Number(r?.meta?.changes ?? 0));
+        } catch (e) {
+          lines.push(email + " " + label + ": skip");
+        }
+      };
+      await del("DELETE FROM topup_proofs WHERE request_id IN (SELECT id FROM topup_requests WHERE user_id = ?)", "proofs");
+      await del("DELETE FROM topup_requests WHERE user_id = ?", "topup_requests");
+      await del("DELETE FROM requests WHERE user_id = ?", "requests");
+      await del("DELETE FROM api_keys WHERE user_id = ?", "api_keys");
+      await del("DELETE FROM notifications WHERE user_id = ?", "notifications");
+      await del("DELETE FROM email_codes WHERE user_id = ?", "email_codes");
+      await del("DELETE FROM invite_codes WHERE user_id = ?", "invite_codes");
+      await del("DELETE FROM users WHERE id = ?", "users");
+      try {
+        await run(env, "DELETE FROM login_fails WHERE key = ?", ["email:" + email]);
+      } catch {}
+      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+        newId("log_"),
+        admin.id,
+        "purge-qa",
+        u.id,
+        email,
+        nowIso(),
+      ]);
+    }
+    return new Response(lines.join("\n") + "\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
   }
 
   const adminProof = path.match(/^\/admin\/topups\/([^/]+)\/proof$/);
