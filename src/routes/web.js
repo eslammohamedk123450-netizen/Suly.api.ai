@@ -2,7 +2,7 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
 import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from "../auth/index.js";
-import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
+import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, fmtEgpR, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
 import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
