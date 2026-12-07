@@ -59,3 +59,14 @@ export async function activeProviderKey(env, providerId) {
     return null;
   }
 }
+
+/** مفتاح مزوّد بعينه (مش الأحدث) — بيستخدمه توجيه نماذج الموديل. */
+export async function keyById(env, keyId) {
+  const row = await one(env, "SELECT * FROM provider_keys WHERE id = ?", [keyId]);
+  if (!row) return null;
+  try {
+    return await decryptSecret(env, row.key_enc);
+  } catch {
+    return null;
+  }
+}

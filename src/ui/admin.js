@@ -70,7 +70,65 @@ function upstreamField(m, providerModels = {}) {
     <p class="small muted" style="margin:6px 0 0">القائمة من المزوّد نفسه، آخر جلب ${escapeHtml(fmtWhen(list.fetched_at))} · ${models.length} موديل.</p>`;
 }
 
-function levelCard(m, providers, providerModels = {}) {
+function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
+  const rows = list.length
+    ? list
+        .map((t, i) => `<tr>
+      <td class="num">${i + 1}</td>
+      <td><span class="badge">${escapeHtml(t.provider_name || t.provider_id)}</span><br><span class="small muted">${escapeHtml(t.key_label || "")} ${escapeHtml(t.key_hint || "")}</span></td>
+      <td class="mono small" dir="ltr">${escapeHtml(t.upstream)}</td>
+      <td>${Number(t.enabled) === 1 ? '<span class="badge ok">مفعّل</span>' : '<span class="badge bad">موقوف</span>'}</td>
+      <td class="small ${t.last_error ? "" : "muted"}" style="max-width:230px">${t.last_error ? `<span style="color:#b42318">${escapeHtml(String(t.last_error).slice(0, 70))}</span>` : t.last_ok_at ? `رد آخر مرة ${escapeHtml(fmtWhen(t.last_ok_at))}` : "لسه ما اشتغلش"}</td>
+      <td class="actions" style="white-space:nowrap">
+        <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/up" style="display:inline"><button class="btn btn-sm" type="submit" title="فوق">↑</button></form>
+        <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/down" style="display:inline"><button class="btn btn-sm" type="submit" title="تحت">↓</button></form>
+        <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/toggle" style="display:inline"><button class="btn btn-sm" type="submit">${Number(t.enabled) === 1 ? "إيقاف" : "تفعيل"}</button></form>
+        <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/delete" style="display:inline"><button class="btn btn-sm" type="submit">حذف</button></form>
+      </td>
+    </tr>`)
+        .join("")
+    : `<tr><td colspan="6" class="muted center">مفيش نماذج مربوطة. الموديل ده مش هيشتغل لحد ما تضيف نموذج.</td></tr>`;
+
+  const keyOpts = keys.length
+    ? keys.map((k) => `<option value="${escapeHtml(k.id)}"${addKeyId === k.id ? " selected" : ""}>${escapeHtml(k.provider_name)} — ${escapeHtml(k.label)} (${escapeHtml(k.key_hint)})</option>`).join("")
+    : `<option value="">مفيش مفاتيح — ضيف مزوّد ومفتاح الأول</option>`;
+
+  let addList = "";
+  if (addKeyId && addModel === m.name) {
+    const k = keys.find((x) => x.id === addKeyId);
+    const models = k ? providerModels[k.provider_id]?.models || [] : [];
+    addList = models.length
+      ? `<form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/add" style="margin-top:10px">
+          <input type="hidden" name="key_id" value="${escapeHtml(addKeyId)}">
+          <div style="max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:9px;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:5px">
+            ${models.map((id) => `<label style="display:flex;align-items:center;gap:7px;font-size:12px;margin:0"><input type="checkbox" name="upstream" value="${escapeHtml(id)}" style="width:15px;height:15px"><span class="mono">${escapeHtml(id)}</span></label>`).join("")}
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
+            <button class="btn btn-primary btn-sm" type="submit">أضف المحدد</button>
+            <a class="btn btn-sm" href="/admin/models">إلغاء</a>
+            <span class="small muted">${models.length} موديل عند المفتاح ده — علّم اللي عايزه.</span>
+          </div>
+        </form>`
+      : `<p class="small muted" style="margin-top:8px">مفيش قائمة نماذج للمفتاح ده. اضغط «اعرف النماذج المتاحة» في صفحة المزوّدين الأول.</p>`;
+  }
+
+  return `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">
+    <div class="sec-title" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
+      <span style="font-weight:700">نماذج هذا الموديل</span>
+      <span class="small muted">الترتيب = الأولوية. أول نموذج مفعّل هو الأساسي، ولو فشل بنجرّب اللي بعده لوحده.</span>
+    </div>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>المفتاح</th><th>الموديل عند المزوّد</th><th>الحالة</th><th>آخر نتيجة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <form method="get" action="/admin/models" style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
+      <input type="hidden" name="model" value="${escapeHtml(m.name)}">
+      <select name="addkey" style="max-width:420px">${keyOpts}</select>
+      <button class="btn btn-sm" type="submit">اعرض نماذج المفتاح</button>
+      <span class="small muted">تختار مفتاح، تشوف موديلاته، تعلّم اللي عايزه، ويتضافوا بالترتيب.</span>
+    </form>
+    ${addList}
+  </div>`;
+}
+
+function levelCard(m, providers, providerModels = {}, targets = [], keys = [], addKeyId = "", addModel = "") {
   const priced = isPriced(m);
   const routed = isRouted(m);
   return `<div class="modelcard" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel)">
@@ -78,7 +136,7 @@ function levelCard(m, providers, providerModels = {}) {
       <span class="mono" style="font-weight:700">${escapeHtml(m.name)}</span>
       <span class="badge ${m.enabled ? "ok" : "bad"}">${m.enabled ? "مفعّل" : "موقوف"}</span>
       ${priced ? `<span class="badge ok">${m.price_in_egp} / ${m.price_out_egp} ج.م</span>` : '<span class="badge warn">السعر غير محدد</span>'}
-      ${routed ? '<span class="badge">مربوط بمزوّد</span>' : '<span class="badge warn">مش مربوط</span>'}
+      ${targets.length ? `<span class="badge">${targets.filter((t) => Number(t.enabled) === 1).length} نموذج مفعّل</span>` : '<span class="badge warn">مفيش نماذج</span>'}
     </div>
     <form method="post" action="/admin/models/${escapeHtml(m.name)}">
       <div class="grid c2" style="gap:10px">
@@ -88,8 +146,6 @@ function levelCard(m, providers, providerModels = {}) {
           <input name="price_in_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_in_egp) ? m.price_in_egp : ""}" placeholder="غير محدد"></div>
         <div><label>سعر الخارج — جنيه لكل مليون توكن</label>
           <input name="price_out_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_out_egp) ? m.price_out_egp : ""}" placeholder="غير محدد"></div>
-        <div><label>المزوّد</label>${providerSelect(m, providers)}</div>
-        <div><label>اسم الموديل عند المزوّد</label>${upstreamField(m, providerModels)}</div>
       </div>
       <label style="margin-top:12px">الوصف</label>
       <input name="description" value="${escapeHtml(m.description)}" maxlength="200">
@@ -99,15 +155,20 @@ function levelCard(m, providers, providerModels = {}) {
           <input type="checkbox" name="enabled" value="1" ${m.enabled ? "checked" : ""} style="width:18px;height:18px"> مفعّل للمستخدمين
         </label>
         <button class="btn btn-primary btn-sm" type="submit">حفظ</button>
-        <span class="small muted">بدون سعر أو بدون ربط، الطلب بيرجّع خطأ واضح بدل ما يحسب رقم غلط.</span>
+        <span class="small muted">بدون سعر أو بدون نموذج مربوط، الطلب بيرجّع خطأ واضح بدل ما يحسب رقم غلط.</span>
       </div>
     </form>
+    ${targetsBlock(m, targets, keys, providerModels, addKeyId, addModel)}
   </div>`;
 }
 
 export function adminPage({
   admin,
   assistant = null,
+  targets = {},
+  keys = [],
+  addKey = "",
+  addModel = "",
   families = [],
   models = [],
   providers = [],
@@ -138,7 +199,7 @@ export function adminPage({
         .map((f) => {
           const levels = models.filter((m) => m.family === f.name);
           const cards = levels.length
-            ? levels.map((m) => levelCard(m, providers, providerModels)).join("")
+            ? levels.map((m) => levelCard(m, providers, providerModels, targets[m.name] || [], keys, addKey, addModel)).join("")
             : `<p class="small muted">مفيش مستويات في العائلة دي لسه.</p>`;
           return `<div class="card" style="margin-bottom:14px">
             <div class="sec-title"><h2>${escapeHtml(f.label)}</h2><span class="mono small muted">${escapeHtml(f.name)}</span></div>
@@ -245,6 +306,15 @@ export function adminPage({
         .join("")
     : `<tr><td colspan="6" class="muted center">مفيش طلبات شحن لسه.</td></tr>`;
 
+  // المحوّل اللي رد فعليًا + أي محاولات فشلت قبله (fallback)
+  const logTarget = (r) => {
+    let failed = [];
+    try { failed = JSON.parse(r.attempts || "[]"); } catch { failed = []; }
+    const answered = r.target_label ? `<span class="mono" dir="ltr">${escapeHtml(r.target_label)}</span>` : '<span class="muted">—</span>';
+    const fb = failed.length ? `<br><span class="badge warn">جرّب ${failed.length} قبله: ${escapeHtml(failed.map((f) => f.label).join("، "))}</span>` : "";
+    return answered + fb;
+  };
+
   const logRows = log.length
     ? log
         .map(
@@ -252,6 +322,7 @@ export function adminPage({
           <td class="mono small">${escapeHtml(fmtWhen(r.created_at))}</td>
           <td class="small mono">${escapeHtml(r.email || r.user_id)}</td>
           <td><span class="badge">${escapeHtml(r.model)}</span></td>
+          <td class="small" style="max-width:250px">${logTarget(r)}</td>
           <td class="num hide-sm">${fmtTokens(r.prompt_tokens)}</td>
           <td class="num hide-sm">${fmtTokens(r.completion_tokens)}</td>
           <td class="num">${fmtEgpAuto(r.cost_micros)}</td>
@@ -324,7 +395,7 @@ export function adminPage({
   const logCard = `<div class="card">
     <div class="sec-title"><h2>سجل الطلبات</h2><span class="small muted">آخر ٦٠ طلب على البوابة</span></div>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>الوقت</th><th>المستخدم</th><th>الموديل</th><th class="num hide-sm">داخلة</th><th class="num hide-sm">خارجة</th><th class="num">التكلفة</th><th class="hide-sm">الحالة</th></tr></thead>
+      <thead><tr><th>الوقت</th><th>المستخدم</th><th>الموديل</th><th>المحوّل اللي رد</th><th class="num hide-sm">داخلة</th><th class="num hide-sm">خارجة</th><th class="num">التكلفة</th><th class="hide-sm">الحالة</th></tr></thead>
       <tbody>${logRows}</tbody>
     </table></div>
   </div>`;

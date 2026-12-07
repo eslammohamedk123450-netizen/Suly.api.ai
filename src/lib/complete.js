@@ -12,12 +12,12 @@ export async function userTodaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency }) {
+export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso()]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, attempts]
   );
 }
 
@@ -35,7 +35,7 @@ export async function completeForUser(env, user, model, messages, { keyId = null
     out = await callModel(env, model, messages);
   } catch (e) {
     const status = e instanceof ProviderError ? e.status : 502;
-    await recordRequest(env, { userId: user.id, keyId, model: model.name, promptTokens: 0, completionTokens: 0, cost: 0, status, latency: Date.now() - started });
+    await recordRequest(env, { userId: user.id, keyId, model: model.name, promptTokens: 0, completionTokens: 0, cost: 0, status, latency: Date.now() - started, attempts: JSON.stringify(e?.attempts || []) });
     return { ok: false, status, message: e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب." };
   }
   const latency = Date.now() - started;
@@ -52,6 +52,8 @@ export async function completeForUser(env, user, model, messages, { keyId = null
     cost,
     status: 200,
     latency,
+    targetLabel: out.target?.label || "",
+    attempts: JSON.stringify(out.attempts || []),
   });
   return { ok: true, text: out.text, prompt_tokens: out.prompt_tokens, completion_tokens: out.completion_tokens, cost, balance: newBalance };
 }

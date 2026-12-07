@@ -95,9 +95,20 @@ const DISCOVERY_DDL = [
      models TEXT NOT NULL DEFAULT '[]', count INTEGER NOT NULL DEFAULT 0)`,
 ];
 
+// نماذج الموديل: كل موديل بيتربط بأكتر من (مفتاح مزوّد + موديل عند المزوّد) بترتيب أولوية.
+const TARGETS_DDL = [
+  `CREATE TABLE IF NOT EXISTS model_targets (
+     id TEXT PRIMARY KEY, model_name TEXT NOT NULL, provider_id TEXT NOT NULL, key_id TEXT NOT NULL,
+     upstream TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+     last_ok_at TEXT, last_error TEXT, last_error_at TEXT, created_at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS idx_model_targets ON model_targets(model_name, sort_order)",
+];
+
 // أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.
 const ALTERS = [
   "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
+  "ALTER TABLE requests ADD COLUMN target_label TEXT",
+  "ALTER TABLE requests ADD COLUMN attempts TEXT",
 ];
 
 export async function applySchema(env) {
@@ -116,6 +127,7 @@ export async function applySchema(env) {
   for (const sql of ALTERS) await safe(sql);
   for (const sql of EMAIL_DDL) await safe(sql);
   for (const sql of DISCOVERY_DDL) await safe(sql);
+  for (const sql of TARGETS_DDL) await safe(sql);
 
   // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
   const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");

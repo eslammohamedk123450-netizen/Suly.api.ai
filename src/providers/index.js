@@ -116,8 +116,66 @@ export class ProviderError extends Error {
   }
 }
 
+/** نداء نموذج واحد من نماذج الموديل: مفتاح مزوّد بعينه + موديل عنده. */
+async function callTarget(env, target, messages) {
+  const { providerById, keyById } = await import("../lib/routing.js");
+  const provider = await providerById(env, target.provider_id);
+  if (!provider) throw new ProviderError("المزوّد مش موجود", 503, "provider_missing");
+  const key = await keyById(env, target.key_id);
+  if (!key) throw new ProviderError("مفتاح المزوّد مش موجود أو اتشال", 503, "provider_key_missing");
+  let res;
+  try {
+    res = await fetch(`${String(provider.base_url || "").replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+      body: JSON.stringify({ model: target.upstream, messages }),
+      signal: AbortSignal.timeout(45000),
+    });
+  } catch (err) {
+    const timedOut = String(err && err.name) === "TimeoutError" || String(err && err.name) === "AbortError";
+    throw new ProviderError(timedOut ? "المزوّد ماردّش في الوقت" : "مش قادر أوصل للمزوّد", 502, "upstream_unreachable");
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = data && data.error && data.error.message ? String(data.error.message).slice(0, 120) : "";
+    throw new ProviderError(`المزوّد رجّع ${res.status}${msg ? ": " + msg : ""}`, 502, "upstream_error");
+  }
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) throw new ProviderError("رد فاضي أو مش صالح من المزوّد", 502, "empty_upstream");
+  return {
+    text,
+    prompt_tokens: data?.usage?.prompt_tokens ?? 0,
+    completion_tokens: data?.usage?.completion_tokens ?? 0,
+  };
+}
+
 export async function callModel(env, model, messages) {
   if (env.MOCK_UPSTREAM === "1") return callMock(env, model, messages);
+  // لو الموديل ليه نماذج مربوطة: بنجرّبهم بالترتيب، وأول واحد ينجح هو اللي بيرد.
+  const { enabledTargets, markTarget } = await import("../lib/models.js");
+  const targets = await enabledTargets(env, model.name);
+  if (targets.length) {
+    const attempts = [];
+    for (const t of targets) {
+      const label = `${t.provider_name || t.provider_id} · ${t.upstream}`;
+      try {
+        const out = await callTarget(env, t, messages);
+        await markTarget(env, t.id, { ok: true });
+        return { ...out, target: { id: t.id, label, upstream: t.upstream }, attempts };
+      } catch (err) {
+        const msg = err instanceof ProviderError ? err.message : "خطأ غير متوقع عند المزوّد";
+        attempts.push({ label, error: msg });
+        await markTarget(env, t.id, { ok: false, error: msg });
+      }
+    }
+    const e = new ProviderError(
+      `كل نماذج الموديل فشلت (${attempts.length}). آخر خطأ: ${attempts[attempts.length - 1]?.error || "غير معروف"}`,
+      502,
+      "all_targets_failed"
+    );
+    e.attempts = attempts;
+    throw e;
+  }
   // لو الموديل مربوط بمزوّد من لوحة التحكم، الطلب بيروح له هو (أي مزوّد متوافق مع OpenAI).
   if (model.provider_id) {
     const { providerById, activeProviderKey } = await import("../lib/routing.js");

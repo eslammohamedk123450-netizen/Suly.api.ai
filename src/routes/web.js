@@ -5,7 +5,7 @@ import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from 
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES } from "../config.js";
-import { listModels, getModel, listFamilies, createFamily, createModel, isPriced } from "../lib/models.js";
+import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { applySchema } from "../lib/schema.js";
@@ -563,9 +563,20 @@ export async function handleWeb(request, env, url) {
     const filterUser = url.searchParams.get("user") || "";
     const filterModel = url.searchParams.get("model") || "";
 
+    let targetMap = {}, keyChoices = [];
+    if (section === "models" || section === "providers") {
+      providerList = providerList.length ? providerList : await listProviders(env);
+      for (const p of providerList) if (!providerKeys[p.id]) providerKeys[p.id] = await listProviderKeys(env, p.id);
+      for (const p of providerList) {
+        for (const k of providerKeys[p.id] || []) {
+          keyChoices.push({ id: k.id, label: k.label || "مفتاح", key_hint: k.key_hint || "", status: k.status, provider_id: p.id, provider_name: p.name });
+        }
+      }
+    }
     if (section === "models") {
       modelList = await listModels(env, { includeDisabled: true });
       familyList = await listFamilies(env);
+      targetMap = await targetsByModel(env);
     }
     if (section === "providers") {
       providerList = await listProviders(env);
@@ -645,7 +656,8 @@ export async function handleWeb(request, env, url) {
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant,
+        assistant, targets: targetMap, keys: keyChoices,
+        addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
       })
     );
   }
@@ -704,6 +716,31 @@ export async function handleWeb(request, env, url) {
       description: String(form.get("description") || "").trim().slice(0, 200),
     });
     return redirect("/admin/models?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? `تمت إضافة عائلة ${out.name}` : out.error));
+  }
+
+  const tAdd = path.match(/^\/admin\/models\/([^/]+)\/targets\/add$/);
+  if (tAdd && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(tAdd[1]);
+    const params = new URLSearchParams(await request.text());
+    const ups = params.getAll("upstream");
+    const out = await addTargets(env, name, params.get("key_id") || "", ups);
+    if (!out.ok) return redirect(`/admin/models?err=${encodeURIComponent(out.error)}`);
+    return redirect(`/admin/models?ok=${encodeURIComponent(`اتضاف ${out.added} نموذج${out.skipped ? ` (${out.skipped} كان موجود)` : ""}.`)}`);
+  }
+
+  const tAct = path.match(/^\/admin\/models\/([^/]+)\/targets\/([^/]+)\/(up|down|toggle|delete)$/);
+  if (tAct && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(tAct[1]);
+    const id = decodeURIComponent(tAct[2]);
+    const act = tAct[3];
+    if (act === "up" || act === "down") await moveTarget(env, name, id, act);
+    else if (act === "toggle") await toggleTarget(env, name, id);
+    else await deleteTarget(env, name, id);
+    return redirect(`/admin/models?ok=${encodeURIComponent("اتحفظ الترتيب.")}`);
   }
 
   if (path === "/admin/models/new" && method === "POST") {
@@ -785,15 +822,13 @@ export async function handleWeb(request, env, url) {
     const priceIn = priceOf(form.get("price_in_egp"));
     const priceOut = priceOf(form.get("price_out_egp"));
     const level = String(form.get("level") || "").trim().slice(0, 10);
-    const pick = String(form.get("upstream_pick") || "").trim();
-    const upstream = String(pick && pick !== "__manual__" ? pick : form.get("upstream") || "").trim().slice(0, 120) || null;
-    const providerId = String(form.get("provider_id") || "").trim() || null;
+    // المزوّد وموديله عند المزوّد بقوا في «نماذج هذا الموديل»، فمش بنلمسهم من هنا.
     const caps = form.getAll ? form.getAll("caps") : [String(form.get("caps") || "")].filter(Boolean);
     await run(
       env,
       `UPDATE models SET label = ?, description = ?, enabled = ?, price_in_egp = ?, price_out_egp = ?,
-              level = ?, upstream = ?, provider_id = ?, capabilities = ?, updated_at = ? WHERE name = ?`,
-      [label, description, enabled, priceIn, priceOut, level, upstream, providerId, JSON.stringify(caps), nowIso(), name]
+              level = ?, capabilities = ?, updated_at = ? WHERE name = ?`,
+      [label, description, enabled, priceIn, priceOut, level, JSON.stringify(caps), nowIso(), name]
     );
     const state = priceIn === null || priceOut === null ? "السعر لسه غير محدد" : `السعر اتحدد: ${priceIn} / ${priceOut} ج.م لكل مليون توكن`;
     return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ ${name} — ${state}`));

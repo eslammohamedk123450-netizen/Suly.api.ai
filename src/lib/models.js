@@ -134,3 +134,91 @@ export function costMicros(model, promptTokens, completionTokens) {
   const egp = ((Number(promptTokens) || 0) / 1e6) * model.price_in_egp + ((Number(completionTokens) || 0) / 1e6) * model.price_out_egp;
   return Math.max(0, Math.round((egp / EGP_PER_USD) * 1e6));
 }
+
+// ---------- نماذج الموديل (targets): مفتاح مزوّد + موديل عنده، بترتيب أولوية ----------
+
+const TARGET_SELECT = `SELECT t.*, p.name AS provider_name, p.base_url AS provider_base,
+                              k.label AS key_label, k.key_hint AS key_hint, k.status AS key_status
+                         FROM model_targets t
+                         LEFT JOIN providers p ON p.id = t.provider_id
+                         LEFT JOIN provider_keys k ON k.id = t.key_id`;
+
+export async function listTargets(env, modelName) {
+  try {
+    return await all(env, `${TARGET_SELECT} WHERE t.model_name = ? ORDER BY t.sort_order ASC, t.created_at ASC`, [modelName]);
+  } catch {
+    return [];
+  }
+}
+
+export async function targetsByModel(env) {
+  try {
+    const rows = await all(env, `${TARGET_SELECT} ORDER BY t.model_name ASC, t.sort_order ASC`);
+    const out = {};
+    for (const r of rows) (out[r.model_name] = out[r.model_name] || []).push(r);
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function enabledTargets(env, modelName) {
+  return (await listTargets(env, modelName)).filter((t) => Number(t.enabled) === 1);
+}
+
+export async function addTargets(env, modelName, keyId, upstreams) {
+  const key = await one(env, "SELECT id, provider_id, status FROM provider_keys WHERE id = ?", [keyId]);
+  if (!key) return { ok: false, error: "المفتاح مش موجود." };
+  const list = (Array.isArray(upstreams) ? upstreams : [upstreams]).map((x) => String(x || "").trim()).filter(Boolean);
+  if (!list.length) return { ok: false, error: "اختار نموذج واحد على الأقل." };
+  let max = (await one(env, "SELECT COALESCE(MAX(sort_order),0) AS m FROM model_targets WHERE model_name = ?", [modelName]))?.m || 0;
+  let added = 0;
+  let skipped = 0;
+  for (const up of list) {
+    const dup = await one(env, "SELECT id FROM model_targets WHERE model_name = ? AND key_id = ? AND upstream = ?", [modelName, keyId, up]);
+    if (dup) { skipped += 1; continue; }
+    max += 1;
+    await run(
+      env,
+      "INSERT INTO model_targets (id, model_name, provider_id, key_id, upstream, enabled, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
+      [newId("tgt_"), modelName, key.provider_id, keyId, up, max, nowIso()]
+    );
+    added += 1;
+  }
+  return { ok: true, added, skipped };
+}
+
+export async function moveTarget(env, modelName, id, dir) {
+  const rows = await all(env, "SELECT id FROM model_targets WHERE model_name = ? ORDER BY sort_order ASC, created_at ASC", [modelName]);
+  const i = rows.findIndex((r) => r.id === id);
+  if (i < 0) return { ok: false };
+  const j = dir === "up" ? i - 1 : i + 1;
+  if (j < 0 || j >= rows.length) return { ok: true };
+  const ids = rows.map((r) => r.id);
+  const moved = ids.splice(i, 1)[0];
+  ids.splice(j, 0, moved);
+  for (let k = 0; k < ids.length; k++) await run(env, "UPDATE model_targets SET sort_order = ? WHERE id = ?", [k, ids[k]]);
+  return { ok: true };
+}
+
+export async function toggleTarget(env, modelName, id) {
+  const row = await one(env, "SELECT id, enabled FROM model_targets WHERE id = ? AND model_name = ?", [id, modelName]);
+  if (!row) return { ok: false };
+  await run(env, "UPDATE model_targets SET enabled = ? WHERE id = ?", [Number(row.enabled) === 1 ? 0 : 1, id]);
+  return { ok: true };
+}
+
+export async function deleteTarget(env, modelName, id) {
+  await run(env, "DELETE FROM model_targets WHERE id = ? AND model_name = ?", [id, modelName]);
+  return { ok: true };
+}
+
+/** تسجيل نتيجة آخر استخدام للنموذج (نجاح أو خطأ) عشان تبان في الشاشة. */
+export async function markTarget(env, id, { ok, error = "" }) {
+  try {
+    if (ok) await run(env, "UPDATE model_targets SET last_ok_at = ?, last_error = '', last_error_at = NULL WHERE id = ?", [nowIso(), id]);
+    else await run(env, "UPDATE model_targets SET last_error = ?, last_error_at = ? WHERE id = ?", [String(error).slice(0, 200), nowIso(), id]);
+  } catch {
+    // الجدول لسه ما اتعملش
+  }
+}

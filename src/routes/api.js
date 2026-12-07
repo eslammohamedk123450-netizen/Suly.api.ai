@@ -43,12 +43,12 @@ async function todaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency }) {
+async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso()]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, attempts]
   );
 }
 
@@ -89,12 +89,14 @@ export async function runChatCompletion(env, user, keyId, body) {
     const status = e instanceof ProviderError ? e.status : 502;
     await record(env, {
       userId: user.id,
+      keyId,
       model: model.name,
       promptTokens: 0,
       completionTokens: 0,
       cost: 0,
       status,
       latency,
+      attempts: JSON.stringify(e?.attempts || []),
     });
     const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
     return errorBody(status, message, "upstream_error", e?.code || "upstream_error");
@@ -108,12 +110,15 @@ export async function runChatCompletion(env, user, keyId, body) {
   await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
   await record(env, {
     userId: user.id,
+    keyId,
     model: model.name,
     promptTokens: out.prompt_tokens,
     completionTokens: out.completion_tokens,
     cost,
     status: 200,
     latency,
+    targetLabel: out.target?.label || "",
+    attempts: JSON.stringify(out.attempts || []),
   });
 
   return {
