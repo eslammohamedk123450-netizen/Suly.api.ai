@@ -91,7 +91,7 @@ async function requireAdmin(env, request) {
   // أي حد مش أدمن (أو مش مسجل) بياخد 404 عادي — مفيش أي إشارة إن فيه لوحة تحكم.
   const user = await currentUser(env, request);
   if (!user) return { user: null, response: notFoundPage() };
-  if (user.status !== "active" || user.role !== "admin") return { user: null, response: notFoundPage(user) };
+  if (user.status !== "active" || user.role !== "admin") return { user: null, response: notFoundPage() };
   return { user, response: null };
 }
 
@@ -1462,5 +1462,6 @@ export async function handleWeb(request, env, url) {
     return redirect(`/admin/codes?invite=${encodeURIComponent(code)}&ok=${encodeURIComponent("تم توليد كود الدعوة")}`);
   }
 
-  return html(pages.errorPage({ title: "الصفحة مش موجودة", message: `المسار ${path} مش موجود.` }), 404);
+  // أي مسار مش معروف: نفس الـ404 الثابتة بالظبط، من غير صدى للمسار المطلوب.
+  return notFoundPage();
 }
