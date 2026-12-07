@@ -107,6 +107,8 @@ const EYE_JS = `<script>
 export function authPage({ mode = "login", google = false, open = false, code = "", error = "", values = {}, notice = "" } = {}) {
   const isSignup = mode === "signup";
   // كود الدعوة اتشال من الواجهة: التسجيل مفتوح للكل.
+  const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
+  const noticeHtml = notice ? `<div class="flash-ok-inline">${escapeHtml(notice)}</div>` : "";
   const inviteField = code ? `<input type="hidden" name="invite" value="${escapeHtml(code)}">` : "";
 
   const loginForm = `
