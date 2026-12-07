@@ -947,6 +947,14 @@ export async function handleWeb(request, env, url) {
   if (path === "/admin/backups/create" && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
+    // قفل دقيقة: الضغط المتكرر مايعملش نسخة كل مرة.
+    try {
+      const last = await latestBackup(env);
+      const madeAt = Date.parse(last?.created_at || "") || 0;
+      if (madeAt && Date.now() - madeAt < 60 * 1000) {
+        return redirect("/admin/backups?ok=" + encodeURIComponent("فيه نسخة جديدة اتعملت من أقل من دقيقة — استنى شوية قبل ما تعمل واحدة تانية."));
+      }
+    } catch {}
     try {
       const made = await createBackup(env, { reason: "manual" });
       return redirect("/admin/backups?ok=" + encodeURIComponent(`تم عمل نسخة (${Math.round(made.bytes / 1024)} ك.ب).`));
