@@ -1,6 +1,7 @@
 // الموديلات وعائلاتها وأسعارها بالجنيه المصري — كلها بتتدار من لوحة التحكم وبتتخزن في D1.
 import { all, one, run, newId, nowIso } from "./db.js";
 import { DEFAULT_MODELS, EGP_PER_USD } from "../config.js";
+import { egpRate } from "./money.js";
 
 // الأسماء القديمة من غير رقم بتفضل شغالة كـ alias على الاسم المرقّم.
 export const MODEL_ALIASES = {
@@ -149,6 +150,65 @@ export async function listTargets(env, modelName) {
   } catch {
     return [];
   }
+}
+
+export async function listCosts(env) {
+  try {
+    return await all(env, "SELECT * FROM model_costs");
+  } catch {
+    return [];
+  }
+}
+
+/** مفتاح الخريطة: provider_id|upstream */
+export async function costMap(env) {
+  const out = {};
+  for (const r of await listCosts(env)) out[`${r.provider_id}|${r.upstream}`] = r;
+  return out;
+}
+
+export async function getCost(env, providerId, upstream) {
+  if (!providerId || !upstream) return null;
+  try {
+    return await one(env, "SELECT * FROM model_costs WHERE provider_id = ? AND upstream = ?", [providerId, upstream]);
+  } catch {
+    return null;
+  }
+}
+
+export async function saveCost(env, { providerId, upstream, inPrice, outPrice, currency }) {
+  if (!providerId || !upstream) return { ok: false, error: "ناقص مزوّد أو موديل." };
+  const num = (v) => {
+    const n = Number(String(v ?? "").replace(/,/g, ""));
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const cur = String(currency || "EGP").toUpperCase() === "USD" ? "USD" : "EGP";
+  const existing = await getCost(env, providerId, upstream);
+  try {
+    if (existing) {
+      await run(env, "UPDATE model_costs SET in_price = ?, out_price = ?, currency = ?, updated_at = ? WHERE id = ?", [num(inPrice), num(outPrice), cur, nowIso(), existing.id]);
+    } else {
+      await run(env, "INSERT INTO model_costs (id, provider_id, upstream, in_price, out_price, currency, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)", [newId("cost_"), providerId, upstream, num(inPrice), num(outPrice), cur, nowIso()]);
+    }
+  } catch (err) {
+    return { ok: false, error: "مقدرناش نحفظ التكلفة: " + (err && err.message ? err.message : "خطأ") };
+  }
+  return { ok: true };
+}
+
+/**
+ * المبلغ اللي بيتخصم من رصيد المستخدم بالميكرو-دولار.
+ * لو الأدمن حط سعر بيع للموديل، بنستخدمه. لو لأ، بنستخدم تكلفة المزوّد المسجّلة.
+ * ولو مفيش تكلفة مسجّلة خالص، التكلفة صفر (والأدمن بيشوف تنبيه في صفحة الموديل).
+ */
+export function chargeMicros(model, costRow, promptTokens, completionTokens) {
+  if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
+  if (!costRow) return 0;
+  const pt = Number(promptTokens) || 0;
+  const ct = Number(completionTokens) || 0;
+  const amount = (pt * Number(costRow.in_price || 0) + ct * Number(costRow.out_price || 0)) / 1e6;
+  const usd = String(costRow.currency || "EGP").toUpperCase() === "USD" ? amount : amount / egpRate();
+  return Math.max(0, Math.round(usd * 1e6));
 }
 
 export async function targetsByModel(env) {

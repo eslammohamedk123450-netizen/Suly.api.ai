@@ -1,4 +1,5 @@
 import { DAY_TIMEZONE, EGP_PER_USD } from "../config.js";
+import { one } from "./db.js";
 
 const fmt = new Intl.DateTimeFormat("en-CA", {
   timeZone: DAY_TIMEZONE,
@@ -31,7 +32,7 @@ export function dollarsToMicros(input) {
 export function egpToMicros(input) {
   const n = Number(String(input ?? "").replace(/,/g, "").trim());
   if (!Number.isFinite(n) || n === 0) return 0;
-  return Math.round((n / EGP_PER_USD) * 1e6);
+  return Math.round((n / RATE) * 1e6);
 }
 
 /** تنسيق تلقائي: يبيّن تكاليف الكسور الصغيرة بدقة كافية (الطلب الواحد بيكلّف أجزاء من السنت) */
@@ -45,7 +46,7 @@ export function fmtUsdAuto(micros) {
 
 /** تحويل ميكرو دولار إلى جنيه (عرض فقط؛ الحساب الداخلي بيفضل بالدولار) */
 export function usdMicrosToEgp(micros) {
-  return ((Number(micros) || 0) / 1e6) * EGP_PER_USD;
+  return ((Number(micros) || 0) / 1e6) * RATE;
 }
 
 /** نص بالجنيه المصري، من غير رمز العملة */
@@ -70,16 +71,42 @@ export function fmtEgpAuto(micros) {
   return `${n.toFixed(6)} ج.م`;
 }
 
-/** سعر التحويل بيجي من مكان واحد بس: EGP_PER_USD في src/config.js. */
+/** الافتراضي في src/config.js، والأدمن بيغيّره من الإعدادات (settings: usd_to_egp). */
 export const DEFAULT_EGP_PER_USD = EGP_PER_USD;
 
+let RATE = EGP_PER_USD;
+let RATE_AT = 0;
+
+/** بيقرا سعر التحويل من الإعدادات مرة كل 30 ثانية، وبيرجع السعر الحالي. */
+export async function refreshEgpRate(env) {
+  if (Date.now() - RATE_AT < 30000) return RATE;
+  try {
+    const row = await one(env, "SELECT value FROM settings WHERE key = 'usd_to_egp'");
+    const n = Number(row && row.value);
+    if (Number.isFinite(n) && n > 0) RATE = n;
+  } catch {
+    // الجدول لسه ما اتعملش
+  }
+  RATE_AT = Date.now();
+  return RATE;
+}
+
+export function setEgpRate(n) {
+  const v = Number(n);
+  if (Number.isFinite(v) && v > 0) {
+    RATE = v;
+    RATE_AT = Date.now();
+  }
+  return RATE;
+}
+
 export function egpRate() {
-  return EGP_PER_USD;
+  return RATE;
 }
 
 /** ميكرو دولار → جنيه مصري */
-export function microsToEgp(micros, rate = DEFAULT_EGP_PER_USD) {
-  const r = Number(rate) > 0 ? Number(rate) : DEFAULT_EGP_PER_USD;
+export function microsToEgp(micros, rate = RATE) {
+  const r = Number(rate) > 0 ? Number(rate) : RATE;
   return ((Number(micros) || 0) / 1e6) * r;
 }
 
@@ -93,7 +120,7 @@ function egpDigits(n) {
 }
 
 /** تنسيق مبلغ بالجنيه المصري بسعر تحويل صريح — دقة كافية لتكلفة الطلب الواحد */
-export function fmtEgpR(micros, rate = DEFAULT_EGP_PER_USD) {
+export function fmtEgpR(micros, rate = RATE) {
   return egpDigits(microsToEgp(micros, rate)) + " ج.م";
 }
 

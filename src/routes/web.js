@@ -2,10 +2,10 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
 import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
 import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from "../auth/index.js";
-import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate } from "../lib/money.js";
+import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
-import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget } from "../lib/models.js";
+import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { applySchema } from "../lib/schema.js";
@@ -13,10 +13,11 @@ import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
 import { playgroundPage } from "../ui/playground.js";
-import { runChatCompletion } from "./api.js";
+import { runChatCompletion, streamThrough } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest, requestFor, attachProof, proofFor, methodLabel } from "../lib/topups.js";
 import { getPayInfo, savePayInfo } from "../lib/payinfo.js";
+import { getIdentity, saveIdentity, withIdentity } from "../lib/identity.js";
 import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
@@ -324,6 +325,7 @@ export async function handleWeb(request, env, url) {
         pending,
         lastDecided: history[0] || null,
         payInfo: await getPayInfo(env),
+        identity: await getIdentity(env),
         flash: flashFromUrl(url),
       })
     );
@@ -586,7 +588,7 @@ export async function handleWeb(request, env, url) {
     const filterUser = url.searchParams.get("user") || "";
     const filterModel = url.searchParams.get("model") || "";
 
-    let targetMap = {}, keyChoices = [];
+    let targetMap = {}, keyChoices = [], costList = {};
     if (section === "models" || section === "providers") {
       providerList = providerList.length ? providerList : await listProviders(env);
       for (const p of providerList) if (!providerKeys[p.id]) providerKeys[p.id] = await listProviderKeys(env, p.id);
@@ -600,6 +602,7 @@ export async function handleWeb(request, env, url) {
       modelList = await listModels(env, { includeDisabled: true });
       familyList = await listFamilies(env);
       targetMap = await targetsByModel(env);
+      costList = await costMap(env);
     }
     if (section === "providers") {
       providerList = await listProviders(env);
@@ -680,7 +683,7 @@ export async function handleWeb(request, env, url) {
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant, targets: targetMap, keys: keyChoices,
+        assistant, targets: targetMap, keys: keyChoices, costs: costList,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
       })
     );
@@ -723,6 +726,19 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/settings?ok=" + encodeURIComponent(value ? "اتحفظ موديل المساعد." : "المساعد هيختار الموديل لوحده."));
   }
 
+  if (path === "/admin/settings/rate" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const n = Number(String(form.get("rate") || "").replace(/,/g, ""));
+    if (!Number.isFinite(n) || n <= 0 || n > 1000) {
+      return redirect("/admin/settings?err=" + encodeURIComponent("سعر التحويل لازم يكون رقم أكبر من صفر."));
+    }
+    await run(env, "INSERT INTO settings (key, value) VALUES ('usd_to_egp', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(n)]);
+    setEgpRate(n);
+    return redirect("/admin/settings?ok=" + encodeURIComponent(`اتحفظ سعر التحويل: 1$ = ${n} ج.م`));
+  }
+
   if (path === "/admin/schema" && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
@@ -752,6 +768,21 @@ export async function handleWeb(request, env, url) {
     const out = await addTargets(env, name, params.get("key_id") || "", ups);
     if (!out.ok) return redirect(`/admin/models?err=${encodeURIComponent(out.error)}`);
     return redirect(`/admin/models?ok=${encodeURIComponent(`اتضاف ${out.added} نموذج${out.skipped ? ` (${out.skipped} كان موجود)` : ""}.`)}`);
+  }
+
+  const tCost = path.match(/^\/admin\/models\/([^/]+)\/costs$/);
+  if (tCost && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await saveCost(env, {
+      providerId: form.get("provider_id"),
+      upstream: form.get("upstream"),
+      inPrice: form.get("in_price"),
+      outPrice: form.get("out_price"),
+      currency: form.get("currency"),
+    });
+    return redirect(`/admin/models?${out.ok ? "ok" : "err"}=` + encodeURIComponent(out.ok ? "اتحفظت تكلفة المزوّد." : out.error));
   }
 
   const tAct = path.match(/^\/admin\/models\/([^/]+)\/targets\/([^/]+)\/(up|down|toggle|delete)$/);
@@ -942,6 +973,17 @@ export async function handleWeb(request, env, url) {
     return new Response(bytes, {
       headers: { "content-type": proof.mime || "image/jpeg", "cache-control": "no-store" },
     });
+  }
+
+  if (path === "/admin/settings/identity" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const current = await getIdentity(env);
+    const on = String(form.get("on") || "") === "1";
+    const template = String(form.get("template") ?? current.template);
+    await saveIdentity(env, { on, template });
+    return redirect("/admin/settings?ok=" + encodeURIComponent(on ? "هوية الموديل متفعلة" : "هوية الموديل مقفولة"));
   }
 
   if (path === "/admin/settings/pay" && method === "POST") {

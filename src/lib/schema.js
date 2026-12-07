@@ -111,6 +111,15 @@ const TARGETS_DDL = [
   "CREATE INDEX IF NOT EXISTS idx_model_targets ON model_targets(model_name, sort_order)",
 ];
 
+// تكلفة المزوّد لكل نموذج مربوط — داخلية للأدمن بس، مش سعر بيع ومش بتظهر للمستخدم.
+const COSTS_DDL = [
+  `CREATE TABLE IF NOT EXISTS model_costs (
+     id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, upstream TEXT NOT NULL,
+     in_price REAL NOT NULL DEFAULT 0, out_price REAL NOT NULL DEFAULT 0,
+     currency TEXT NOT NULL DEFAULT 'EGP', note TEXT, updated_at TEXT NOT NULL)`,
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_model_costs ON model_costs(provider_id, upstream)",
+];
+
 // أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.
 const ALTERS = [
   "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
@@ -141,6 +150,7 @@ export async function applySchema(env) {
   for (const sql of EMAIL_DDL) await safe(sql);
   for (const sql of DISCOVERY_DDL) await safe(sql);
   for (const sql of TARGETS_DDL) await safe(sql);
+  for (const sql of COSTS_DDL) await safe(sql);
 
   // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
   const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");

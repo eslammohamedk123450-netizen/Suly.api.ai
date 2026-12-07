@@ -2,16 +2,17 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
 import { cairoDay, usdMicrosToEgp } from "../lib/money.js";
-import { listModels, getModel, costMicros, isPriced } from "../lib/models.js";
+import { listModels, getModel, costMicros, isPriced, getCost, chargeMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
-import { callModel, ProviderError } from "../providers/index.js";
+import { callModel, callModelStream, ProviderError } from "../providers/index.js";
+import { getIdentity, withIdentity } from "../lib/identity.js";
 
-function errorBody(status, message, type = "invalid_request_error", code = null) {
-  return { status, payload: { error: { message, type, code: code || type, param: null } } };
+function errorBody(status, message, type = "invalid_request_error", code = null, param = null) {
+  return { status, payload: { error: { message, type, code: code || type, param } } };
 }
 
-function apiError(status, message, type = "invalid_request_error", code = null) {
-  const e = errorBody(status, message, type, code);
+function apiError(status, message, type = "invalid_request_error", code = null, param = null) {
+  const e = errorBody(status, message, type, code, param);
   return json(e.payload, e.status);
 }
 
@@ -52,24 +53,188 @@ async function record(env, { userId, keyId = null, model, promptTokens, completi
   );
 }
 
+/** الباراميترز اللي بنمررها زي ما العميل بعتها (متوافقة مع OpenAI). */
+const CLIENT_PARAMS = [
+  "temperature",
+  "top_p",
+  "max_tokens",
+  "max_completion_tokens",
+  "stop",
+  "seed",
+  "presence_penalty",
+  "frequency_penalty",
+  "tools",
+  "tool_choice",
+  "parallel_tool_calls",
+  "response_format",
+  "logit_bias",
+  "user",
+];
+
+function buildOpts(body) {
+  const opts = {};
+  for (const k of CLIENT_PARAMS) {
+    if (body?.[k] !== undefined && body[k] !== null) opts[k] = body[k];
+  }
+  return opts;
+}
+
+function estimatePromptTokens(messages) {
+  try {
+    return Math.max(1, Math.ceil(JSON.stringify(messages || []).length / 4));
+  } catch {
+    return 1;
+  }
+}
+
+function usageFields(cost, balance) {
+  return {
+    cost_egp: Number(usdMicrosToEgp(cost).toFixed(4)),
+    balance_remaining_egp: Number(usdMicrosToEgp(balance).toFixed(2)),
+    currency: "EGP",
+  };
+}
+
+/**
+ * ستريمنج SSE متوافق مع OpenAI: بنمرر chunks المزوّد زي ما هي، وبنحسب الاستهلاك من الـusage
+ * أو من طول النص لو المزوّد مابعتش usage، وبنخصم بعد ما الستريم يخلص.
+ */
+export function streamThrough(env, { user, keyId, model, upstream, targetLabel, messages, costRow = null }) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let chars = 0;
+  let usage = null;
+  const started = Date.now();
+
+  return upstream.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const raw = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          const line = raw.trim();
+          if (!line) continue;
+          if (!line.startsWith("data:")) {
+            controller.enqueue(new TextEncoder().encode(raw + "\n"));
+            continue;
+          }
+          const payload = line.slice(5).trim();
+          if (payload === "[DONE]") continue; // بنبعت [DONE] بتاعنا في الآخر
+          let parsed = null;
+          try {
+            parsed = JSON.parse(payload);
+          } catch {
+            controller.enqueue(new TextEncoder().encode(line + "\n\n"));
+            continue;
+          }
+          if (parsed.usage) usage = parsed.usage;
+          const delta = parsed.choices?.[0]?.delta;
+          if (delta?.content) chars += String(delta.content).length;
+          if (Array.isArray(delta?.tool_calls)) {
+            for (const tc of delta.tool_calls) chars += String(tc?.function?.arguments || "").length;
+          }
+          controller.enqueue(new TextEncoder().encode(line + "\n\n"));
+        }
+      },
+      async flush(controller) {
+        // بعض المزوّدين بيتجاهلوا stream:true ويرجّعوا رد عادي — بنحوّله لـSSE هنا.
+        const tail = buffer.trim();
+        buffer = "";
+        if (tail) {
+          let obj = null;
+          try {
+            obj = JSON.parse(tail);
+          } catch {}
+          const msg = obj && Array.isArray(obj.choices) ? obj.choices[0]?.message || {} : null;
+          if (msg) {
+            if (obj.usage) usage = obj.usage;
+            const content = String(msg.content || "");
+            chars += content.length;
+            const delta = { role: "assistant", content };
+            if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+              delta.tool_calls = msg.tool_calls;
+              for (const tc of msg.tool_calls) chars += String(tc?.function?.arguments || "").length;
+            }
+            const created = Math.floor(Date.now() / 1000);
+            const id = "chatcmpl-" + newId("");
+            controller.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: model.name, choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`
+              )
+            );
+            controller.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model: model.name, choices: [{ index: 0, delta: {}, finish_reason: obj.choices[0]?.finish_reason || "stop" }] })}\n\n`
+              )
+            );
+          } else {
+            chars += tail.length;
+            const created = Math.floor(Date.now() / 1000);
+            controller.enqueue(
+              new TextEncoder().encode(
+                `data: ${JSON.stringify({ id: "chatcmpl-" + newId(""), object: "chat.completion.chunk", created, model: model.name, choices: [{ index: 0, delta: { role: "assistant", content: tail }, finish_reason: null }] })}\n\n`
+              )
+            );
+          }
+        }
+        const promptTokens = usage?.prompt_tokens ?? estimatePromptTokens(messages);
+        const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
+        const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
+        const balance = Math.max(0, (user.balance_micros || 0) - cost);
+        try {
+          await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [balance, nowIso(), user.id]);
+          if (keyId) await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
+          await record(env, {
+            userId: user.id,
+            keyId,
+            model: model.name,
+            promptTokens,
+            completionTokens,
+            cost,
+            status: 200,
+            latency: Date.now() - started,
+            targetLabel,
+          });
+        } catch {
+          // لو التسجيل فشل مش بنقطع الرد على العميل
+        }
+        const finalChunk = {
+          id: "chatcmpl-" + newId(""),
+          object: "chat.completion.chunk",
+          created: Math.floor(Date.now() / 1000),
+          model: model.name,
+          choices: [],
+          usage: {
+            prompt_tokens: promptTokens,
+            completion_tokens: completionTokens,
+            total_tokens: promptTokens + completionTokens,
+            ...usageFields(cost, balance),
+          },
+        };
+        controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(finalChunk)}\n\n`));
+        controller.enqueue(new TextEncoder().encode("data: [DONE]\n\n"));
+      },
+    })
+  );
+}
+
 /**
  * منطق طلب الشات الواحد: تحقق الموديل، الرصيد، الحد اليومي، الخصم، التسجيل، والرد.
  * مستخدم في /v1/chat/completions وفي صفحة تجربة النماذج — نفس السلوك بالظبط في الاتنين.
- * بيرجع { status, payload, meta } وmeta فيها التكلفة والرصيد المتبقي بالميكرو (لو الطلب نجح).
+ * بيرجع { status, payload, meta } أو { status, stream, headers } في حالة الستريمنج.
  */
 export async function runChatCompletion(env, user, keyId, body) {
   const modelName = body?.model;
-  if (!modelName) return errorBody(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model");
+  if (!modelName) return errorBody(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model", "model");
   const model = await getModel(env, modelName);
-  if (!model) {
+  if (!model || !model.enabled) {
     const names = (await listModels(env)).map((m) => m.name).join(", ");
-    return errorBody(404, `الموديل ${modelName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found");
+    return errorBody(404, `الموديل ${modelName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found", "model");
   }
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
-    return errorBody(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages");
-  }
-  if (body.stream === true) {
-    return errorBody(400, "الردود المتدفقة (stream) غير مدعومة في المرحلة الأولى. ابعت الطلب بدون stream.", "invalid_request_error", "stream_not_supported");
+    return errorBody(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages", "messages");
   }
 
   if (user.balance_micros <= 0) {
@@ -80,12 +245,56 @@ export async function runChatCompletion(env, user, keyId, body) {
     return errorBody(429, "وصلت للحد اليومي. جرّب تاني بكرة أو اطلب رفع الحد.", "rate_limit_error", "daily_cap_reached");
   }
 
+  const opts = buildOpts(body);
+  const identity = await getIdentity(env);
+  const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
+  const messages = withIdentity(body.messages, { identity, modelName: model.name, hasTools });
+
   const started = Date.now();
+
+  if (body.stream === true) {
+    let streamOut;
+    try {
+      streamOut = await callModelStream(env, model, messages, opts);
+    } catch (e) {
+      const status = e instanceof ProviderError ? e.status : 502;
+      await record(env, {
+        userId: user.id,
+        keyId,
+        model: model.name,
+        promptTokens: 0,
+        completionTokens: 0,
+        cost: 0,
+        status,
+        latency: Date.now() - started,
+        attempts: JSON.stringify(e?.attempts || []),
+      });
+      const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
+      return errorBody(status, message, "upstream_error", e?.code || "upstream_error");
+    }
+    return {
+      status: 200,
+      headers: {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache",
+        "x-accel-buffering": "no",
+      },
+      stream: streamThrough(env, {
+        user,
+        keyId,
+        model,
+        upstream: streamOut.res.body,
+        targetLabel: streamOut.target?.label || "",
+        messages,
+        costRow: await getCost(env, streamOut.target?.provider_id, streamOut.target?.upstream),
+      }),
+    };
+  }
+
   let out;
   try {
-    out = await callModel(env, model, body.messages);
+    out = await callModel(env, model, messages, opts);
   } catch (e) {
-    const latency = Date.now() - started;
     const status = e instanceof ProviderError ? e.status : 502;
     await record(env, {
       userId: user.id,
@@ -95,7 +304,7 @@ export async function runChatCompletion(env, user, keyId, body) {
       completionTokens: 0,
       cost: 0,
       status,
-      latency,
+      latency: Date.now() - started,
       attempts: JSON.stringify(e?.attempts || []),
     });
     const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
@@ -103,7 +312,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
 
   const latency = Date.now() - started;
-  const cost = costMicros(model, out.prompt_tokens, out.completion_tokens);
+  const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
+  const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
   const newBalance = Math.max(0, user.balance_micros - cost);
 
   await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, nowIso(), user.id]);
@@ -121,6 +331,9 @@ export async function runChatCompletion(env, user, keyId, body) {
     attempts: JSON.stringify(out.attempts || []),
   });
 
+  const message = { role: "assistant", content: out.text || (out.tool_calls ? null : "") };
+  if (out.tool_calls) message.tool_calls = out.tool_calls;
+
   return {
     status: 200,
     meta: { cost, balance: newBalance },
@@ -132,16 +345,15 @@ export async function runChatCompletion(env, user, keyId, body) {
       choices: [
         {
           index: 0,
-          message: { role: "assistant", content: out.text },
-          finish_reason: "stop",
+          message,
+          finish_reason: out.finish_reason || (out.tool_calls ? "tool_calls" : "stop"),
         },
       ],
       usage: {
         prompt_tokens: out.prompt_tokens,
         completion_tokens: out.completion_tokens,
         total_tokens: out.prompt_tokens + out.completion_tokens,
-        cost_usd: cost / 1e6,
-        balance_remaining_usd: newBalance / 1e6,
+        ...usageFields(cost, newBalance),
       },
     },
   };
@@ -197,92 +409,8 @@ export async function handleApi(request, env, url) {
       return apiError(400, "الجسم لازم يكون JSON صالح.", "invalid_request_error", "invalid_json");
     }
 
-    const modelName = body?.model;
-    if (!modelName) return apiError(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model");
-    const model = await getModel(env, modelName);
-    const available = await listModels(env);
-    if (!model || !model.enabled) {
-      const names = available.map((m) => m.name).join(", ");
-      return apiError(404, `الموديل ${modelName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found");
-    }
-    if (!isPriced(model)) {
-      return apiError(503, "الموديل ده سعره لسه مش متحدد من الإدارة، فمش ممكن نحسب تكلفته دلوقتي.", "service_unavailable", "model_unpriced");
-    }
-    if (!Array.isArray(body?.messages) || body.messages.length === 0) {
-      return apiError(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages");
-    }
-    if (body.stream === true) {
-      return apiError(400, "الردود المتدفقة (stream) غير مدعومة في المرحلة الأولى. ابعت الطلب بدون stream.", "invalid_request_error", "stream_not_supported");
-    }
-
-    if (user.balance_micros <= 0) {
-      return apiError(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
-    }
-    const spentToday = await todaySpend(env, user.id);
-    if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
-      return apiError(429, "وصلت للحد اليومي. جرّب تاني بكرة أو اطلب رفع الحد.", "rate_limit_error", "daily_cap_reached");
-    }
-
-    const started = Date.now();
-    let out;
-    try {
-      out = await callModel(env, model, body.messages);
-    } catch (e) {
-      const latency = Date.now() - started;
-      const status = e instanceof ProviderError ? e.status : 502;
-      await record(env, {
-        userId: user.id,
-        keyId: auth.keyId,
-        model: model.name,
-        promptTokens: 0,
-        completionTokens: 0,
-        cost: 0,
-        status,
-        latency,
-      });
-      const message = e instanceof ProviderError ? e.message : "خطأ غير متوقع عند تنفيذ الطلب.";
-      return apiError(status, message, "upstream_error", e?.code || "upstream_error");
-    }
-
-    const latency = Date.now() - started;
-    const cost = costMicros(model, out.prompt_tokens, out.completion_tokens);
-    const newBalance = Math.max(0, user.balance_micros - cost);
-
-    await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, nowIso(), user.id]);
-    await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), auth.keyId]);
-    await record(env, {
-      userId: user.id,
-      keyId: auth.keyId,
-      model: model.name,
-      promptTokens: out.prompt_tokens,
-      completionTokens: out.completion_tokens,
-      cost,
-      status: 200,
-      latency,
-    });
-
-    return json({
-      id: "chatcmpl-" + newId(""),
-      object: "chat.completion",
-      created: Math.floor(Date.now() / 1000),
-      model: model.name,
-      choices: [
-        {
-          index: 0,
-          message: { role: "assistant", content: out.text },
-          finish_reason: "stop",
-        },
-      ],
-      usage: {
-        prompt_tokens: out.prompt_tokens,
-        completion_tokens: out.completion_tokens,
-        total_tokens: out.prompt_tokens + out.completion_tokens,
-        cost_egp: Number(usdMicrosToEgp(cost).toFixed(4)),
-        balance_remaining_egp: Number(usdMicrosToEgp(newBalance).toFixed(2)),
-        currency: "EGP",
-      },
-    });
     const result = await runChatCompletion(env, auth.user, auth.keyId, body);
+    if (result.stream) return new Response(result.stream, { status: result.status, headers: result.headers });
     return json(result.payload, result.status);
   }
 

@@ -6,7 +6,7 @@ import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgpAuto, fmtTokens, fmtWhen, fmtDay } from "../lib/money.js";
 import { CAPABILITIES, isPriced, isRouted } from "../lib/models.js";
-import { EGP_PER_USD } from "../config.js";
+import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
 
 
@@ -164,7 +164,22 @@ function upstreamField(m, providerModels = {}) {
     <p class="small muted" style="margin:6px 0 0">القائمة من المزوّد نفسه، آخر جلب ${escapeHtml(fmtWhen(list.fetched_at))} · ${models.length} موديل.</p>`;
 }
 
-function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
+// تكلفة المزوّد لكل نموذج مربوط: داخلية للأدمن بس. مش سعر بيع ومش بتظهر في أي صفحة عامة.
+function costCell(m, t, c) {
+  const val = (k) => (c && c[k] !== null && c[k] !== undefined ? String(c[k]) : "");
+  const cur = (c && c.currency) || "EGP";
+  return `<form method="post" action="/admin/models/${encodeURIComponent(m.name)}/costs" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+      <input type="hidden" name="provider_id" value="${escapeHtml(t.provider_id)}">
+      <input type="hidden" name="upstream" value="${escapeHtml(t.upstream)}">
+      <input name="in_price" value="${escapeHtml(val("in_price"))}" placeholder="داخل" inputmode="decimal" style="width:62px" title="تكلفة الداخل لكل مليون توكن">
+      <input name="out_price" value="${escapeHtml(val("out_price"))}" placeholder="خارج" inputmode="decimal" style="width:62px" title="تكلفة الخارج لكل مليون توكن">
+      <select name="currency" style="width:66px"><option value="EGP"${cur === "EGP" ? " selected" : ""}>EGP</option><option value="USD"${cur === "USD" ? " selected" : ""}>USD</option></select>
+      <button class="btn btn-sm" type="submit">حفظ</button>
+      ${c ? "" : '<span class="small" style="color:#b42318">غير مسجّلة — بتتحسب صفر</span>'}
+    </form>`;
+}
+
+function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs = {}) {
   const rows = list.length
     ? list
         .map((t, i) => `<tr>
@@ -172,6 +187,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
       <td><span class="badge">${escapeHtml(t.provider_name || t.provider_id)}</span><br><span class="small muted">${escapeHtml(t.key_label || "")} ${escapeHtml(t.key_hint || "")}</span></td>
       <td class="mono small" dir="ltr">${escapeHtml(t.upstream)}</td>
       <td>${Number(t.enabled) === 1 ? '<span class="badge ok">مفعّل</span>' : '<span class="badge bad">موقوف</span>'}</td>
+      <td>${costCell(m, t, costs[`${t.provider_id}|${t.upstream}`])}</td>
       <td class="small ${t.last_error ? "" : "muted"}" style="max-width:230px">${t.last_error ? `<span style="color:#b42318">${escapeHtml(String(t.last_error).slice(0, 70))}</span>` : t.last_ok_at ? `رد آخر مرة ${escapeHtml(fmtWhen(t.last_ok_at))}` : "لسه ما اشتغلش"}</td>
       <td class="actions" style="white-space:nowrap">
         <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/up" style="display:inline"><button class="btn btn-sm" type="submit" title="فوق">↑</button></form>
@@ -181,7 +197,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
       </td>
     </tr>`)
         .join("")
-    : `<tr><td colspan="6" class="muted center">مفيش نماذج مربوطة. الموديل ده مش هيشتغل لحد ما تضيف نموذج.</td></tr>`;
+    : `<tr><td colspan="7" class="muted center">مفيش نماذج مربوطة. الموديل ده مش هيشتغل لحد ما تضيف نموذج.</td></tr>`;
 
   const keyOpts = keys.length
     ? keys.map((k) => `<option value="${escapeHtml(k.id)}"${addKeyId === k.id ? " selected" : ""}>${escapeHtml(k.provider_name)} — ${escapeHtml(k.label)} (${escapeHtml(k.key_hint)})</option>`).join("")
@@ -212,7 +228,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
       <span style="font-weight:700">نماذج هذا الموديل</span>
       <span class="small muted">الترتيب = الأولوية. أول نموذج مفعّل هو الأساسي، ولو فشل بنجرّب اللي بعده لوحده.</span>
     </div>
-    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>المفتاح</th><th>الموديل عند المزوّد</th><th>الحالة</th><th>آخر نتيجة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>المفتاح</th><th>الموديل عند المزوّد</th><th>الحالة</th><th>آخر نتيجة</th><th>تكلفة المزوّد (داخلي)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <form method="get" action="/admin/models" style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
       <input type="hidden" name="model" value="${escapeHtml(m.name)}">
       <select name="addkey" style="max-width:420px">${keyOpts}</select>
@@ -223,7 +239,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel) {
   </div>`;
 }
 
-function levelCard(m, providers, providerModels = {}, targets = [], keys = [], addKeyId = "", addModel = "") {
+function levelCard(m, providers, providerModels = {}, targets = [], keys = [], addKeyId = "", addModel = "", costs = {}) {
   const priced = isPriced(m);
   const icon = FAMILY_ICON[m.family] || FAMILY_ICON.onyx;
   const digits = String(m.level || "").replace(/\D/g, "");
@@ -296,7 +312,7 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
         </form>
 
         <div class="mpane" data-pane="keys">
-          ${targetsBlock(m, targets, keys, providerModels, addKeyId, addModel)}
+          ${targetsBlock(m, targets, keys, providerModels, addKeyId, addModel, costs)}
         </div>
       </div>
     </div>
@@ -309,6 +325,7 @@ export function adminPage({
   assistant = null,
   targets = {},
   keys = [],
+  costs = {},
   addKey = "",
   addModel = "",
   families = [],
@@ -336,13 +353,14 @@ export function adminPage({
   filterModel = "",
   providerModels = {},
   payInfo = {},
+  identity = { on: true, template: "" },
 }) {
   const familyBlocks = families.length
     ? families
         .map((f) => {
           const levels = models.filter((m) => m.family === f.name);
           const cards = levels.length
-            ? levels.map((m) => levelCard(m, providers, providerModels, targets[m.name] || [], keys, addKey, addModel)).join("")
+            ? levels.map((m) => levelCard(m, providers, providerModels, targets[m.name] || [], keys, addKey, addModel, costs)).join("")
             : `<p class="small muted">مفيش مستويات في العائلة دي لسه.</p>`;
           return `<details class="famcard">
             <summary>
@@ -766,9 +784,32 @@ export function adminPage({
       </div>`
     : "";
 
+  const identityCard = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>هوية الموديل</h2><span class="badge ${identity.on ? "ok" : ""}">${identity.on ? "مفعّلة" : "مقفولة"}</span></div>
+    <p class="small muted">سطر بيتحط أول كل طلب فالموديل يعرّف نفسه إنه من سولي تكنولوجي. لو العميل باعت system بتاعه، بتاعنا بييجي قبله ومش بيلغيه. ومع الأدوات بنستخدم سطر قصير جدًا.</p>
+    <form method="post" action="/admin/settings/identity">
+      <input type="hidden" name="on" value="${identity.on ? "1" : "0"}">
+      <label>نص التعريف <span class="small muted">({model} بيتبدّل باسم الموديل)</span></label>
+      <textarea name="template" rows="3" dir="rtl">${escapeHtml(identity.template || "")}</textarea>
+      <div class="row" style="margin-top:10px;gap:8px">
+        <button class="btn btn-primary" type="submit">حفظ النص</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/settings/identity" style="margin-top:8px">
+      <input type="hidden" name="on" value="${identity.on ? "0" : "1"}">
+      <input type="hidden" name="template" value="${escapeHtml(identity.template || "")}">
+      <button class="btn btn-sm ${identity.on ? "" : "btn-primary"}" type="submit">${identity.on ? "اقفل هوية الموديل" : "فعّل هوية الموديل"}</button>
+    </form>
+  </div>`;
+
   const rateCard = `<div class="card" style="margin-bottom:14px">
-    <div class="sec-title"><h2>سعر الدولار الداخلي</h2><span class="small muted">الأسعار والمحاسبة الداخلية بالدولار المصغّر</span></div>
-    <p class="small">كل الأسعار اللي بتشوفها بالجنيه. التحويل الداخلي بسعر ثابت <span class="mono">1$ = ${EGP_PER_USD} ج.م</span>، متغيّر من <span class="mono">src/config.js</span> ومش بيتعدل من الشاشة عشان الأرقام متتغيّرش تحت المستخدمين.</p>
+    <div class="sec-title"><h2>سعر الدولار الداخلي</h2><span class="badge">1$ = ${egpRate()} ج.م</span></div>
+    <p class="small">المحاسبة الداخلية بالدولار، والرصيد والفاتورة بالجنيه. السعر ده هو اللي بيحوّل تكلفة المزوّد (بالدولار) للجنيه اللي بيتخصم من رصيد المستخدم.</p>
+    <form method="post" action="/admin/settings/rate" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div><label>جنيه لكل دولار</label><input name="rate" value="${egpRate()}" inputmode="decimal" style="width:130px"></div>
+      <button class="btn btn-primary" type="submit">حفظ السعر</button>
+    </form>
+    <p class="small muted" style="margin-top:8px">الافتراضي ${DEFAULT_EGP_PER_USD} ج.م للدولار. تغييره بيأثر على التحويل وقت الطلب وعلى عرض الأرصدة بعد الحفظ.</p>
   </div>`;
 
   const assistantCard = assistant
@@ -797,7 +838,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
   };
 

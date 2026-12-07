@@ -6,6 +6,7 @@ import { APP_NAME, BRAND } from "./config.js";
 import { brandMark } from "./ui/brand.js";
 import { createBackup } from "./lib/backups.js";
 import { mailerStatus } from "./lib/mailer.js";
+import { refreshEgpRate } from "./lib/money.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
@@ -50,6 +51,9 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      try {
+        await refreshEgpRate(env);
+      } catch {}
       if (url.pathname.startsWith("/v1/")) return await handleApi(request, env, url);
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return authResponse;
