@@ -615,8 +615,22 @@ const MODEL_CSS = `<style>
   .mcard3 a.m3-primary:hover{filter:brightness(1.06);color:#FFFFFF}
   .mcard3 a.m3-secondary{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.14);color:#DDE5F5}
   .mcard3 a.m3-secondary:hover{background:rgba(255,255,255,.1);color:#FFFFFF}
+  .mctl{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+  .mchips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
+  .mchip{white-space:nowrap;font:inherit;font-size:12.5px;font-weight:700;padding:8px 14px;border-radius:999px;
+    border:1px solid rgba(15,23,42,.12);background:#FFFFFF;color:#3A4763;cursor:pointer}
+  .mchip:hover{border-color:rgba(77,107,254,.45);color:#3B56D9}
+  .mchip.on{background:linear-gradient(90deg,#3B56D9,#4D6BFE);border-color:transparent;color:#FFFFFF}
+  .mctl-row{display:flex;gap:8px;flex-wrap:wrap}
+  .mctl-row input{flex:1 1 220px;min-width:0;width:auto}
+  .mctl-row select{flex:0 0 210px;width:210px;min-width:0}
+  .m3-freecell .m3-pval{color:#63E3B4}
+  .mempty{display:none}
+  .mempty.on{display:block}
   @media(max-width:820px){
     .mgrid{grid-template-columns:1fr;gap:14px}
+    .mctl-row input,.mctl-row select{flex:1 1 100%;width:100%}
+    .mchips{flex-wrap:wrap;overflow:visible}
   }
   @media(max-width:700px){
     .mcard3{padding:18px 16px 16px;border-radius:18px}
@@ -693,7 +707,7 @@ function priceCell(label, value) {
   </div>`;
 }
 
-export function modelsPage({ user, families = [], models = [] }) {
+export function modelsPage({ user, families = [], models = [], uses = {} }) {
   // ترتيب مقروء: عائلة أونيكس الأول، وبعدها أبيكس، وكل عائلة من الأعلى مستوى للأقل
   const famRank = (m) => (String(m.name || "").startsWith("suly-onyx") ? 0 : String(m.name || "").startsWith("suly-apex") ? 1 : 2);
   const ver = (m) => {
@@ -702,10 +716,35 @@ export function modelsPage({ user, families = [], models = [] }) {
   };
   const ordered = [...models].sort((a, b) => famRank(a) - famRank(b) || ver(b) - ver(a));
   const badges = badgesFor(ordered);
+  const priceOf = (m) => (Number.isFinite(m.price_in_egp) ? Number(m.price_in_egp) : Number.MAX_SAFE_INTEGER);
   const cards = ordered
-    .map((m) => {
-      const flag = badges[m.name] ? `<span class="m3-flag">${badges[m.name]}</span>` : "";
-      return `<div class="mcard3">
+    .map((m, i) => {
+      const free = Boolean(m.freeNow);
+      const flag = free
+        ? '<span class="m3-flag">مجاني</span>'
+        : badges[m.name]
+          ? `<span class="m3-flag">${badges[m.name]}</span>`
+          : "";
+      const priceBox = free
+        ? `<div class="m3-price">
+          <div class="m3-freecell">
+            <span class="m3-plabel">دلوقتي</span>
+            <span class="m3-pval">مجاني</span>
+            <span class="m3-punit">لحد ${escapeHtml(m.freeLabel || "فترة محددة")}</span>
+          </div>
+          <div>
+            <span class="m3-plabel">بعدها — إدخال / إخراج</span>
+            <span class="m3-pval">${Number.isFinite(m.price_in_egp) ? m.price_in_egp.toFixed(0) : "-"} / ${Number.isFinite(m.price_out_egp) ? m.price_out_egp.toFixed(0) : "-"}</span>
+            <span class="m3-punit">ج.م / 1M توكن</span>
+          </div>
+        </div>`
+        : `<div class="m3-price">
+          ${priceCell("إدخال", m.price_in_egp)}
+          ${priceCell("إخراج", m.price_out_egp)}
+        </div>`;
+      return `<div class="mcard3" data-family="${escapeHtml(m.family || "")}" data-free="${free ? "1" : "0"}"
+        data-price="${priceOf(m)}" data-level="${escapeHtml(String(m.level || ""))}" data-uses="${Number(uses[m.name] || 0)}"
+        data-idx="${i}" data-q="${escapeHtml(String((m.label || "") + " " + m.name).toLowerCase())}">
         <div class="m3-top"><span class="m3-prov">Suly Technologies</span>${flag}</div>
         <div class="m3-head">
           <span class="m3-name" dir="ltr">${escapeHtml(m.label || m.name)}</span>
@@ -713,10 +752,7 @@ export function modelsPage({ user, families = [], models = [] }) {
         </div>
         <p class="m3-desc">${escapeHtml(m.description || "")}</p>
         <div class="m3-chips">${capChips(m)}</div>
-        <div class="m3-price">
-          ${priceCell("إدخال", m.price_in_egp)}
-          ${priceCell("إخراج", m.price_out_egp)}
-        </div>
+        ${priceBox}
         <div class="m3-foot">
           <a class="m3-btn m3-primary" href="/playground?model=${encodeURIComponent(m.name)}">تجربة الموديل</a>
           <a class="m3-btn m3-secondary" href="/models/${encodeURIComponent(m.name)}">التفاصيل والكود</a>
@@ -725,10 +761,76 @@ export function modelsPage({ user, families = [], models = [] }) {
     })
     .join("");
 
+  const chips = [`<button type="button" class="mchip on" data-filter="all">الكل</button>`]
+    .concat(
+      families.map(
+        (f) =>
+          `<button type="button" class="mchip" data-filter="${escapeHtml(f.name)}">${escapeHtml(f.label || f.name)}</button>`
+      )
+    )
+    .concat([`<button type="button" class="mchip" data-filter="free">المجاني</button>`])
+    .join("");
+
   const body = `${MODEL_CSS}
-  <div class="sec-title"><h1 style="margin:0">الموديلات</h1><span class="muted small">${models.length} موديل</span></div>
+  <div class="sec-title"><h1 style="margin:0">الموديلات</h1><span class="muted small" id="mcount">${models.length} موديل</span></div>
   <p class="small muted">كل موديل اسمه ثابت عندنا. السعر بالجنيه لكل مليون توكن، ومفتاح واحد بيشتغل على كل الموديلات.</p>
-  <div class="mgrid">${cards || '<div class="card"><p class="small muted center">مفيش موديلات متاحة دلوقتي.</p></div>'}</div>`;
+  <div class="mctl">
+    <div class="mchips" id="mchips">${chips}</div>
+    <div class="mctl-row">
+      <input id="mq" type="search" placeholder="ابحث بالاسم أو المعرّف..." autocomplete="off" />
+      <select id="msort">
+        <option value="default">الترتيب الافتراضي</option>
+        <option value="cheap">الأرخص</option>
+        <option value="strong">الأقوى</option>
+        <option value="used">الأكثر استخدامًا</option>
+        <option value="free">المجاني الأول</option>
+      </select>
+    </div>
+  </div>
+  <div class="mgrid" id="mgrid">${cards || '<div class="card"><p class="small muted center">مفيش موديلات متاحة دلوقتي.</p></div>'}</div>
+  <div class="card mempty" id="mempty"><p class="small muted center" style="margin:0">مفيش موديل مطابق للفلتر ده.</p></div>
+  <script>
+    (function(){
+      var grid=document.getElementById("mgrid");
+      if(!grid) return;
+      var cards=[].slice.call(grid.querySelectorAll(".mcard3"));
+      var chipsBox=document.getElementById("mchips"), q=document.getElementById("mq"),
+          sort=document.getElementById("msort"), count=document.getElementById("mcount"), empty=document.getElementById("mempty");
+      var filter="all";
+      function apply(){
+        var term=(q && q.value || "").trim().toLowerCase();
+        var shown=0;
+        cards.forEach(function(c){
+          var okFilter = filter==="all" || (filter==="free" ? c.dataset.free==="1" : c.dataset.family===filter);
+          var okTerm = !term || (c.dataset.q||"").indexOf(term)>=0;
+          var vis = okFilter && okTerm;
+          c.style.display = vis ? "" : "none";
+          if(vis) shown++;
+        });
+        var mode = sort ? sort.value : "default";
+        var arr = cards.slice();
+        arr.sort(function(a,b){
+          if(mode==="cheap") return (+a.dataset.price) - (+b.dataset.price) || (+a.dataset.idx)-(+b.dataset.idx);
+          if(mode==="strong") return (parseFloat(b.dataset.level)||0) - (parseFloat(a.dataset.level)||0) || (+a.dataset.idx)-(+b.dataset.idx);
+          if(mode==="used") return (+b.dataset.uses) - (+a.dataset.uses) || (+a.dataset.idx)-(+b.dataset.idx);
+          if(mode==="free") return (b.dataset.free==="1"?1:0) - (a.dataset.free==="1"?1:0) || (+a.dataset.idx)-(+b.dataset.idx);
+          return (+a.dataset.idx) - (+b.dataset.idx);
+        });
+        arr.forEach(function(c,i){ c.style.order = i; });
+        if(count) count.textContent = shown + " موديل";
+        if(empty) empty.classList.toggle("on", shown===0);
+      }
+      if(chipsBox) chipsBox.addEventListener("click", function(e){
+        var b=e.target.closest(".mchip"); if(!b) return;
+        filter=b.dataset.filter;
+        [].forEach.call(chipsBox.querySelectorAll(".mchip"), function(x){ x.classList.toggle("on", x===b); });
+        apply();
+      });
+      if(q) q.addEventListener("input", apply);
+      if(sort) sort.addEventListener("change", apply);
+      apply();
+    })();
+  </script>`;
   return shell({ title: "الموديلات", user, active: "models", body });
 }
 

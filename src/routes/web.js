@@ -212,7 +212,12 @@ export async function handleWeb(request, env, url) {
   if (path === "/models" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    return html(pages.modelsPage({ user, families: await listFamilies(env), models: await listModels(env) }));
+    const fams = await listFamilies(env);
+    const list = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
+    const usageRows = await all(env, "SELECT model, COUNT(*) AS count FROM requests GROUP BY model");
+    const uses = {};
+    for (const row of usageRows) uses[row.model] = Number(row.count) || 0;
+    return html(pages.modelsPage({ user, families: fams, models: list, uses }));
   }
 
   // ---------- المفاتيح ----------
