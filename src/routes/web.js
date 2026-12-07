@@ -1359,7 +1359,7 @@ export async function handleWeb(request, env, url) {
       const out = [];
       for (const u of rows) {
         for (const sql of [
-          "DELETE FROM topup_proofs WHERE request_id IN (SELECT id FROM topup_requests WHERE user_id = ?)",
+          "DELETE FROM topup_proofs WHERE topup_id IN (SELECT id FROM topup_requests WHERE user_id = ?)",
           "DELETE FROM topup_requests WHERE user_id = ?",
           "DELETE FROM requests WHERE user_id = ?",
           "DELETE FROM api_keys WHERE user_id = ?",
@@ -1414,7 +1414,9 @@ export async function handleWeb(request, env, url) {
           return -1;
         }
       };
-      const a = await del("DELETE FROM topup_proofs WHERE request_id = ?");
+      // اسم العمود topup_id (مش request_id) — بنجرب الاتنين عشان مايفضلش إيصال يتيم.
+      let a = await del("DELETE FROM topup_proofs WHERE topup_id = ?");
+      if (a < 0) a = await del("DELETE FROM topup_proofs WHERE request_id = ?");
       const b = await del("DELETE FROM topup_requests WHERE id = ?");
       await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
         newId("log_"), admin.id, "delete-topup", id, "proofs=" + a + " rows=" + b, nowIso(),
