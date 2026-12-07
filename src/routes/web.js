@@ -1348,7 +1348,7 @@ export async function handleWeb(request, env, url) {
     const op = String(form.get("op") || "");
     // تأكيد مكتوب بإيد الأدمن: العملية دي بتحذف حسابات نهائي، فمش تتشغّل بضغطة واحدة.
     const confirm = String(form.get("confirm") || "").trim().toUpperCase();
-    if (op !== "purge" && op !== "clear-locks" && op !== "purge-pattern" && op !== "delete-topup") {
+    if (!["purge", "clear-locks", "purge-pattern", "delete-topup", "set-password"].includes(op)) {
       return new Response("unknown-op", { status: 400 });
     }
     if (op === "purge-pattern") {
