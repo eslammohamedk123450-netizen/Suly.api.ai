@@ -147,6 +147,8 @@ const WHEN_FMT = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
+  // من غير second الصيغة الغنية كانت بتطلع "16:16:" بترقيم ناقص
+  second: "2-digit",
   hourCycle: "h23",
 });
 

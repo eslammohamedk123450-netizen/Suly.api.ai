@@ -5,6 +5,9 @@ import { escapeHtml } from "../lib/http.js";
 
 const LOGO = "https://suly.cloud/logo.png";
 const SITE = "https://suly.cloud";
+// روابط الإجراءات (تأكيد البريد / استعادة كلمة السر) لازم تروح على التطبيق نفسه،
+// مش على موقع التسويق. suly.cloud صفحة تعريفية ومفيهاش /verify ولا /forgot.
+const APP_URL = "https://api.suly.cloud";
 
 function wrap({ title, intro, code, note, footer, cta }) {
   return `<!doctype html>
@@ -111,14 +114,14 @@ function wrap({ title, intro, code, note, footer, cta }) {
 export function verifyEmail({ code, email }) {
   return {
     subject: `كود تأكيد بريدك — ${APP_NAME}`,
-    text: `كود تأكيد بريدك في ${APP_NAME}: ${code}\nالكود صالح ١٠ دقايق ومستخدم مرة واحدة.\nافتح ${SITE}/verify\nلو مش إنت اللي طلبت الكود تجاهل الرسالة. الدعم: support@suly.cloud`,
+    text: `كود تأكيد بريدك في ${APP_NAME}: ${code}\nالكود صالح ١٠ دقايق ومستخدم مرة واحدة.\nافتح ${APP_URL}/verify\nلو مش إنت اللي طلبت الكود تجاهل الرسالة. الدعم: support@suly.cloud`,
     html: wrap({
       title: "أكد بريدك الإلكتروني",
       intro: `أهلًا بك في <b style="color:#1B2334">${escapeHtml(APP_NAME)}</b><br>اكتب الكود ده في صفحة التأكيد عشان نفعّل حسابك<br><span dir="ltr" style="color:#1B2334">${escapeHtml(email)}</span>`,
       code,
       note: "الكود صالح ١٠ دقايق ومستخدم مرة واحدة بس. لو الوقت خلص، اطلب كود جديد من نفس الصفحة.",
       footer: "لو مش إنت اللي طلبت الكود تجاهل الرسالة — مفيش أي تغيير بيحصل من غير الكود.",
-      cta: { href: `${SITE}/verify`, label: "افتح Suly AI" },
+      cta: { href: `${APP_URL}/verify`, label: "افتح Suly AI" },
     }),
   };
 }
@@ -126,14 +129,14 @@ export function verifyEmail({ code, email }) {
 export function resetEmail({ code, email }) {
   return {
     subject: `كود استعادة كلمة السر — ${APP_NAME}`,
-    text: `كود استعادة كلمة السر في ${APP_NAME}: ${code}\nالكود صالح ١٠ دقايق ومستخدم مرة واحدة.\nافتح ${SITE}/forgot\nلو مش إنت اللي طلبت الاستعادة تجاهل الرسالة. الدعم: support@suly.cloud`,
+    text: `كود استعادة كلمة السر في ${APP_NAME}: ${code}\nالكود صالح ١٠ دقايق ومستخدم مرة واحدة.\nافتح ${APP_URL}/forgot\nلو مش إنت اللي طلبت الاستعادة تجاهل الرسالة. الدعم: support@suly.cloud`,
     html: wrap({
       title: "استعادة كلمة السر",
       intro: `وصلنا طلب لتغيير كلمة السر على حساب <span dir="ltr" style="color:#1B2334">${escapeHtml(email)}</span>.<br>اكتب الكود ده في صفحة الاستعادة واختار كلمة سر جديدة.`,
       code,
       note: "الكود صالح ١٠ دقايق ومستخدم مرة واحدة بس.",
       footer: "لو مش إنت اللي طلبت الاستعادة تجاهل الرسالة — كلمة سرك مش هتتغير من غير الكود.",
-      cta: { href: `${SITE}/forgot`, label: "افتح Suly AI" },
+      cta: { href: `${APP_URL}/forgot`, label: "افتح Suly AI" },
     }),
   };
 }
