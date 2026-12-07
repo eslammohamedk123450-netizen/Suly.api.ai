@@ -142,6 +142,7 @@ const ALTERS = [
   "ALTER TABLE topup_requests ADD COLUMN proof_at TEXT",
   "ALTER TABLE topup_requests ADD COLUMN proof_mime TEXT",
   "ALTER TABLE topup_requests ADD COLUMN proof_bytes INTEGER",
+  "ALTER TABLE topup_requests ADD COLUMN reject_reason TEXT",
 ];
 
 export async function applySchema(env) {

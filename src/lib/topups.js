@@ -121,18 +121,20 @@ export async function cancelRequest(env, userId, id) {
 }
 
 /** موافقة أو رفض الأدمن. الموافقة بتضيف الرصيد مرة واحدة بس. */
-export async function decideRequest(env, admin, id, approve) {
+export async function decideRequest(env, admin, id, approve, reason = "") {
   const req = await one(env, "SELECT * FROM topup_requests WHERE id = ?", [id]);
   if (!req) return { ok: false, error: "طلب الشحن مش موجود." };
   if (!["pending", "review"].includes(req.status)) return { ok: false, error: "الطلب ده اتقرر قبل كده." };
 
   const now = nowIso();
   const status = approve ? "approved" : "rejected";
+  const note = String(reason || "").trim().slice(0, 300);
+  if (!approve && !note) return { ok: false, error: "سبب الرفض مطلوب." };
   // الشرط على الحالة بيمنع الموافقة المزدوجة لو اتنين ضغطوا في نفس اللحظة.
   const upd = await run(
     env,
-    `UPDATE topup_requests SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status IN ${OPEN}`,
-    [status, admin.id, now, id]
+    `UPDATE topup_requests SET status = ?, decided_by = ?, decided_at = ?, reject_reason = ? WHERE id = ? AND status IN ${OPEN}`,
+    [status, admin.id, now, approve ? null : note, id]
   );
   if (changed(upd) !== 1) return { ok: false, error: "الطلب اتقرر في نفس اللحظة من حد تاني." };
 
@@ -152,9 +154,42 @@ export async function decideRequest(env, admin, id, approve) {
       admin.id,
       approve ? "topup_approve" : "topup_reject",
       req.user_id,
-      `${req.amount_egp} EGP · ${req.code || req.id}${approve ? ` → +${req.credit_micros} micros` : ""}`,
+      `${req.amount_egp} EGP · ${req.code || req.id}${approve ? ` → +${req.credit_micros} micros` : ` · رفض: ${note}`}`,
       now,
     ]
   );
+
+  // إشعار تلقائي للمستخدم على نفس جدول الإشعارات (الجرس).
+  const amount = Number(req.amount_egp || 0);
+  const amountLabel = `${Number.isInteger(amount) ? amount : amount.toFixed(2)} ج.م`;
+  try {
+    await run(
+      env,
+      "INSERT INTO notifications (id, user_id, kind, title, body, link, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+      approve
+        ? [
+            newId("ntf_"),
+            req.user_id,
+            "topup",
+            "تم قبول الشحن",
+            `اتضاف ${amountLabel} لمحفظتك (طلب ${req.code || req.id.slice(-6)}). تقدر تشوف الرصيد والاستخدام من لوحتك.`,
+            "/billing",
+            now,
+            admin.id,
+          ]
+        : [
+            newId("ntf_"),
+            req.user_id,
+            "reject",
+            "طلب الشحن اترفض",
+            `طلب شحن ${amountLabel} (${req.code || req.id.slice(-6)}) اترفض. السبب: ${note}`,
+            "/billing",
+            now,
+            admin.id,
+          ]
+    );
+  } catch (e) {
+    console.log("topup notif", e && e.message);
+  }
   return { ok: true, request: req };
 }

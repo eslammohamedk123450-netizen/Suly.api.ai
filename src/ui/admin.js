@@ -12,6 +12,12 @@ import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
 // ستايل لوحة التحكم بس: صفوف مدمجة، تابات تعديل الموديل، وفلتر. مش بيتحمّل في أي صفحة للمستخدم.
 const ADMIN_CSS = `<style>
+.rejbox{display:inline-block}
+.rejbox>summary{list-style:none;cursor:pointer;display:inline-block}
+.rejbox>summary::-webkit-details-marker{display:none}
+.rejbox>summary::marker{content:""}
+.rejform{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;min-width:210px}
+.rejform input{min-width:170px;height:32px;font-size:12.5px}
 .mfilters{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:8px;margin:12px 0 4px}
 .mfilters input,.mfilters select{height:36px;font-size:12.5px}
 .mlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
@@ -498,14 +504,20 @@ export function adminPage({
           <td class="num">${Number(t.amount_egp || 0).toFixed(2)} ج.م</td>
           <td class="small">${escapeHtml(methodLabel(t.method) || "—")}<br><span class="mono small muted" dir="ltr">${escapeHtml(t.sender || "")}</span></td>
           <td class="mono small">${escapeHtml(fmtWhen(t.created_at))}</td>
-          <td>${badge}</td>
+          <td style="min-width:150px">${badge}${t.status === "rejected" && t.reject_reason ? `<div class="small muted" style="margin-top:4px;min-width:150px;max-width:230px;line-height:1.6">سبب الرفض: ${escapeHtml(t.reject_reason)}</div>` : ""}</td>
           <td>${t.proof_at
             ? `<a class="btn btn-sm" href="/admin/topups/${encodeURIComponent(t.id)}/proof" target="_blank" rel="noopener">عرض الإيصال</a>`
             : '<span class="muted small">مفيش إيصال</span>'}</td>
           <td>${open
             ? `<div class="actions">
                  <form method="post" action="/admin/topups/${escapeHtml(t.id)}/approve"><button class="btn btn-sm btn-ok" type="submit">موافقة وإضافة</button></form>
-                 <form method="post" action="/admin/topups/${escapeHtml(t.id)}/reject"><button class="btn btn-sm btn-danger" type="submit">رفض</button></form>
+                 <details class="rejbox">
+                   <summary class="btn btn-sm btn-danger">رفض</summary>
+                   <form method="post" action="/admin/topups/${escapeHtml(t.id)}/reject" class="rejform">
+                     <input name="reason" placeholder="سبب الرفض (مطلوب)" required maxlength="300" aria-label="سبب الرفض">
+                     <button class="btn btn-sm btn-danger" type="submit">تأكيد الرفض</button>
+                   </form>
+                 </details>
                </div>`
             : '<span class="muted small">—</span>'}</td>
         </tr>`;
@@ -851,7 +863,7 @@ export function adminPage({
     : "";
 
   // ---------- الإشعارات ----------
-  const KIND_LABELS = { topup: "شحن رصيد", approval: "موافقة", free: "إشعار حر" };
+  const KIND_LABELS = { topup: "شحن رصيد", reject: "رفض", approval: "موافقة", free: "إشعار حر" };
   const nf = notifForm || {};
   const kindLabel = (k) => KIND_LABELS[k] || KIND_LABELS.free;
   const notifCompose = `<div class="card" style="margin-bottom:14px">
@@ -871,7 +883,7 @@ export function adminPage({
         </div>
         <div style="flex:0 1 200px"><label>النوع</label>
           <select name="kind" id="nkind">
-            ${["topup", "approval", "free"]
+            ${["topup", "approval", "reject", "free"]
               .map((k) => `<option value="${k}"${(nf.kind || "free") === k ? " selected" : ""}>${kindLabel(k)}</option>`)
               .join("")}
           </select>

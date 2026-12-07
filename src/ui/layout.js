@@ -215,6 +215,7 @@ const NAV = [
   ["/billing", "الرصيد والشحن", "billing", "wallet"],
   ["/usage", "الاستخدام", "usage", "usage"],
   ["/docs", "التوثيق", "docs", "docs"],
+  ["/guide", "دليل الربط", "guide", "model"],
   ["/support", "الدعم", "support", "help"],
   ["/notifications", "الإشعارات", "notifications", "bell"],
   ["/account", "الحساب", "account", "account"],
@@ -262,7 +263,7 @@ ${brand ? brandHead() : ""}
   <a class="brand" href="${back ? "/admin" : "/dashboard"}"><span class="mark">${brand ? brandMark() : "S"}</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
   <nav class="snav">${items}${adminLink}</nav>
   <div class="sidebar-foot">
-    ${active === "dashboard" ? "" : `<span class="who">${escapeHtml(user.email)}</span>`}
+    ${active === "account" ? `<span class="who">${escapeHtml(user.email)}</span>` : ""}
     <a href="/support" style="display:flex;align-items:center;gap:8px;color:var(--muted);margin-bottom:7px">${ICONS.help}<span>الدعم والمساعدة</span></a>
     <a href="/logout" style="display:flex;align-items:center;gap:8px;color:var(--muted)">${ICONS.logout}<span>خروج</span></a>
   </div>

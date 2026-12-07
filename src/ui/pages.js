@@ -729,6 +729,7 @@ export function accountPage({ user, flash = "", notifCount = 0 }) {
 
 export const NOTIF_KINDS = {
   topup: { label: "شحن رصيد", cls: "ok" },
+  reject: { label: "رفض", cls: "bad" },
   approval: { label: "موافقة", cls: "" },
   free: { label: "إشعار", cls: "" },
 };
@@ -2070,4 +2071,382 @@ export function helpArticlePage({ slug, user = null, models = [], baseUrl = "" }
   <h1>${escapeHtml(meta.title)}</h1>
   ${content}`;
   return shell({ title: meta.title, user, active: "help", body });
+}
+
+// صفحة «دليل الربط والتكامل» — كل اللي محتاجه المستخدم عشان يوصّل مفتاحه بأي أداة.
+export const API_BASE_URL = "https://api.suly.cloud/v1";
+
+export function guidePage({ user = null, models = [], flash = "" }) {
+  const BASE = API_BASE_URL;
+  const allModels = models.filter((m) => m.enabled !== 0).map((m) => m.name);
+  const preferred = ["suly-nova-1.0", "suly-onyx-5", "suly-apex-5", "suly-onyx-3.0"];
+  const samples = [...preferred.filter((n) => allModels.includes(n)), ...allModels.filter((n) => !preferred.includes(n))].slice(0, 4);
+  const M = allModels.includes("suly-onyx-5") ? "suly-onyx-5" : samples[0] || "suly-onyx-5";
+  const V = allModels.includes("suly-apex-5") ? "suly-apex-5" : M;
+
+  const py = `from openai import OpenAI
+
+client = OpenAI(
+    base_url="${BASE}",
+    api_key="sk-suly-xxxxxxxx",
+)
+
+resp = client.chat.completions.create(
+    model="${M}",
+    messages=[{"role": "user", "content": "اكتب جملة ترحيب قصيرة"}],
+)
+
+print(resp.choices[0].message.content)`;
+
+  const node = `import OpenAI from "openai";
+
+const client = new OpenAI({
+  baseURL: "${BASE}",
+  apiKey: "sk-suly-xxxxxxxx",
+});
+
+const resp = await client.chat.completions.create({
+  model: "${M}",
+  messages: [{ role: "user", content: "اكتب جملة ترحيب قصيرة" }],
+});
+
+console.log(resp.choices[0].message.content);`;
+
+  const toolsCode = `curl ${BASE}/chat/completions \\
+  -H "Authorization: Bearer sk-suly-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "${M}",
+    "messages": [{"role": "user", "content": "إيه الطقس في القاهرة؟"}],
+    "tools": [{
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "يرجّع حالة الطقس لمدينة",
+        "parameters": {
+          "type": "object",
+          "properties": { "city": { "type": "string" } },
+          "required": ["city"]
+        }
+      }
+    }]
+  }'`;
+
+  const visionCode = `curl ${BASE}/chat/completions \\
+  -H "Authorization: Bearer sk-suly-xxxxxxxx" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "model": "${V}",
+    "messages": [{
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "وصف الصورة دي بالتفصيل" },
+        { "type": "image_url", "image_url": { "url": "https://example.com/photo.jpg" } }
+      ]
+    }]
+  }'`;
+
+  const toolTabs = [
+    {
+      key: "cursor",
+      label: "Cursor",
+      steps: [
+        'افتح <b>Settings</b> ← <b>Models</b>.',
+        'في خانة <b>OpenAI API Key</b> حط مفتاحك اللي بدأ بـ <code dir="ltr">sk-suly-</code>.',
+        'فعّل <b>Override OpenAI Base URL</b> وحط <code dir="ltr">' + BASE + "</code>.",
+        'اضغط <b>Add model</b> واكتب اسم الموديل، مثال <code dir="ltr">' + M + "</code>.",
+        "افتح محادثة جديدة واسأل سؤال بسيط للتأكد إن الرد راجع من عندنا.",
+      ],
+    },
+    {
+      key: "cline",
+      label: "Cline",
+      steps: [
+        'من إعدادات الإضافة اختار <b>API Provider</b> = <b>OpenAI Compatible</b>.',
+        'حط <b>Base URL</b> = <code dir="ltr">' + BASE + "</code>.",
+        'حط <b>API Key</b> = مفتاحك.',
+        'حط <b>Model ID</b> = <code dir="ltr">' + M + "</code> (أو أي موديل تاني من صفحة الموديلات).",
+        "جرّب مهمة صغيرة (ملف واحد) الأول قبل ما تشغّله على مشروع كامل.",
+      ],
+    },
+    {
+      key: "aider",
+      label: "Aider",
+      steps: [
+        "نزّل aider وحدّثه لآخر نسخة.",
+        'شغّله بالأمر: <code dir="ltr">aider --openai-api-base ' + BASE + " --openai-api-key sk-suly-xxxxxxxx --model " + M + "</code>.",
+        'أو حط <code dir="ltr">OPENAI_API_BASE</code> و<code dir="ltr">OPENAI_API_KEY</code> في متغيرات البيئة وبعدها شغّل aider عادي.',
+        'أي موديل من عندنا بيتحط في <code dir="ltr">--model</code> بنفس الاسم اللي في صفحة الموديلات.',
+      ],
+    },
+    {
+      key: "codex",
+      label: "Codex CLI",
+      steps: [
+        'حط متغيرات البيئة: <code dir="ltr">OPENAI_BASE_URL=' + BASE + "</code> و<code dir=\"ltr\">OPENAI_API_KEY=sk-suly-xxxxxxxx</code>.",
+        'شغّله بالأمر: <code dir="ltr">codex --model ' + M + "</code>.",
+        "لو نسختك بتقرا الإعدادات من ملف، حط نفس القيم (base URL + المفتاح + اسم الموديل) في الملف.",
+        "لو ظهر خطأ في الموديل، تأكد إن الاسم مكتوب بالظبط زي صفحة الموديلات.",
+      ],
+    },
+    {
+      key: "windsurf",
+      label: "Windsurf",
+      steps: [
+        'افتح <b>Settings</b> ← <b>Models</b> (أو Cascade).',
+        'اختار مزوّد من نوع <b>OpenAI-compatible</b>.',
+        'حط <b>Base URL</b> = <code dir="ltr">' + BASE + "</code> والمفتاح في خانة الـ API Key.",
+        'أضف الموديل باسمه من عندنا، مثال <code dir="ltr">' + M + "</code>، واختاره كـ default.",
+        "لو الأداة عندها خيار «تحقق» جرّبه، وبعدها ابعت أول رسالة.",
+      ],
+    },
+  ];
+
+  const toolTabsHtml = toolTabs
+    .map(
+      (t, i) => `<button class="gtab${i === 0 ? " on" : ""}" type="button" data-tab="${t.key}">${escapeHtml(t.label)}</button>`
+    )
+    .join("");
+  const toolPanesHtml = toolTabs
+    .map(
+      (t, i) => `<div class="gpane${i === 0 ? " on" : ""}" data-pane="${t.key}">
+        <ol class="gsteps">${t.steps.map((x) => `<li>${x}</li>`).join("")}</ol>
+      </div>`
+    )
+    .join("");
+
+  const faq = [
+    ["هل هو متوافق مع OpenAI؟", `أيوه. نفس المسارات (<code dir="ltr">/v1/chat/completions</code> و<code dir="ltr">/v1/models</code>) ونفس شكل الطلب والرد، فالمكتبات الرسمية بتشتغل من غير أي تعديل غير الـ base URL والمفتاح.`],
+    ["إزاي أغيّر الموديل؟", `غيّر قيمة <code dir="ltr">model</code> في الطلب لاسم موديل تاني من صفحة الموديلات — نفس المفتاح بيشتغل مع كل الموديلات.`],
+    ["إيه أسماء الموديلات المتاحة؟", "أسماء ثابتة بنستخدمها إحنا، وكلها متاحة من <code dir=\"ltr\">/v1/models</code>: " + (samples.join("، ") || "suly-onyx-5") + "."],
+  ];
+
+  const body = `
+  <style>
+  .guide{max-width:880px;margin:0 auto}
+  .guide .ghero{background:linear-gradient(160deg,var(--accent-soft),transparent 72%);border:1px solid var(--line);
+    border-radius:20px;padding:26px 24px;margin-bottom:16px}
+  .guide .gpill{display:inline-block;font-size:11.5px;font-weight:700;color:var(--accent);background:var(--panel);
+    border:1px solid var(--accent-line);border-radius:999px;padding:4px 11px;margin-bottom:12px}
+  .guide .ghero h1{margin:0 0 8px;font-size:29px;line-height:1.25}
+  .guide .glead{margin:0;color:var(--muted);font-size:14.5px;line-height:1.85;max-width:660px}
+  .guide .gcta{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}
+  .guide .gtoc{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 18px}
+  .guide .gtoc a{font-size:12px;color:var(--muted);text-decoration:none;border:1px solid var(--line);
+    background:var(--panel);border-radius:999px;padding:5px 11px}
+  .guide .gtoc a:hover{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+  .guide .gcard{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;margin-bottom:12px;scroll-margin-top:14px}
+  .guide .gnum{width:34px;height:34px;flex:0 0 34px;border-radius:11px;display:grid;place-items:center;
+    background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:15px}
+  .guide .gbody{min-width:0;flex:1 1 auto}
+  .guide .gbody h2{margin:0 0 6px;font-size:17px}
+  .guide .gbody p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.85}
+  .guide .gbody p + p{margin-top:7px}
+  .guide .gurl{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:11px;background:var(--bg2);
+    border:1px solid var(--line2);border-radius:12px;padding:9px 11px}
+  .guide .gurl code{flex:1 1 200px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;
+    direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere;font-weight:600;color:var(--text)}
+  .guide .gsec{margin:24px 0 10px;font-size:18px;font-weight:800}
+  .guide .gfields{width:100%;border-collapse:collapse;margin-top:8px}
+  .guide .gfields th,.guide .gfields td{text-align:start;padding:9px 10px;border-top:1px solid var(--line);font-size:13px}
+  .guide .gfields th{font-size:12px;color:var(--muted);font-weight:600;border-top:0}
+  .guide .gfields code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;direction:ltr;
+    unicode-bidi:isolate;color:var(--text)}
+  .guide ol.gsteps{margin:6px 0 0;padding-inline-start:20px;color:var(--muted);font-size:13.5px;line-height:2}
+  .guide ol.gsteps b{color:var(--text)}
+  .guide ol.gsteps code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);
+    background:var(--bg2);border:1px solid var(--line2);border-radius:6px;padding:1px 5px;overflow-wrap:anywhere}
+  .guide .gmodel{display:inline-block;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+    background:var(--bg2);border:1px solid var(--line2);border-radius:8px;padding:4px 9px;margin:0 6px 6px 0;color:var(--text)}
+  .guide .gtabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 4px}
+  .guide .gtab{font:inherit;font-size:12.5px;font-weight:700;color:var(--muted);background:var(--bg2);
+    border:1px solid var(--line2);border-radius:999px;padding:7px 14px;cursor:pointer}
+  .guide .gtab:hover{color:var(--text);border-color:var(--line2)}
+  .guide .gtab.on{color:#fff;background:var(--accent);border-color:var(--accent)}
+  .guide .gpane{display:none;margin-top:6px}
+  .guide .gpane.on{display:block}
+  .guide .gend{display:flex;gap:9px;flex-wrap:wrap;margin:22px 0 6px}
+  .guide .code pre{white-space:pre;overflow:auto}
+  .guide .gfaq{margin-top:6px}
+  .guide .gfaq details{border-top:1px solid var(--line);padding:11px 0}
+  .guide .gfaq details:first-of-type{border-top:0}
+  .guide .gfaq summary{font-weight:700;font-size:13.5px;cursor:pointer}
+  .guide .gfaq p{margin:7px 0 0;color:var(--muted);font-size:13px;line-height:1.85}
+  .guide .gfaq code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:var(--text);
+    background:var(--bg2);border:1px solid var(--line2);border-radius:6px;padding:1px 5px}
+  @media(max-width:640px){
+    .guide .ghero{padding:20px 16px}
+    .guide .ghero h1{font-size:23px}
+    .guide .gcard{padding:14px;gap:11px}
+    .guide .gnum{width:29px;height:29px;flex-basis:29px;font-size:13.5px}
+    .guide .gcta .btn{flex:1 1 140px;justify-content:center}
+    .guide .gurl code{flex:1 1 100%;font-size:12.5px}
+    .guide .gurl .btn{width:100%;justify-content:center}
+    .guide .code pre{font-size:10.5px}
+    .guide .gtab{font-size:12px;padding:6px 12px}
+  }
+  </style>
+  ${flash}
+  <div class="guide">
+    <div class="ghero">
+      <span class="gpill">دليل الربط والتكامل</span>
+      <h1>إزاي تربط المنصة بأي أداة</h1>
+      <p class="glead">بوابة موحّدة تتيح الوصول لنماذجنا من خلال واجهة برمجة واحدة متوافقة مع معايير OpenAI. مفتاح واحد ورابط واحد، ويشتغل مع أي برنامج أو مكتبة بتدعم OpenAI — للدردشة، للبرمجة، أو أي خدمة.</p>
+      <div class="gcta">
+        <button class="btn btn-primary copy" type="button" data-copy="${BASE}">انسخ الـ Base URL</button>
+        <a class="btn" href="/keys">روح للمفاتيح</a>
+      </div>
+    </div>
+
+    <div class="gtoc">
+      <a href="#endpoint">نقطة النهاية</a>
+      <a href="#auth">المصادقة</a>
+      <a href="#sdks">تطبيقات وأدوات الطرف</a>
+      <a href="#desktop">سطح المكتب والجوال</a>
+      <a href="#tools">الأدوات الرسمية</a>
+      <a href="#agents">وكلاء البرمجة</a>
+      <a href="#n8n">n8n</a>
+      <a href="#vision">الصور والرؤية</a>
+      <a href="#faq">أسئلة شائعة</a>
+    </div>
+
+    <div class="gcard" id="endpoint">
+      <div class="gnum">١</div>
+      <div class="gbody">
+        <h2>نقطة النهاية — Base URL</h2>
+        <p>ضع هذا الرابط كـ Base URL في أي مكتبة أو أداة تدعم OpenAI.</p>
+        <div class="gurl">
+          <code>${BASE}</code>
+          <button class="btn btn-sm copy" type="button" data-copy="${BASE}">نسخ</button>
+        </div>
+        <div class="gcta" style="margin-top:12px"><a class="btn btn-sm" href="/keys">روح للمفاتيح</a></div>
+      </div>
+    </div>
+
+    <div class="gcard" id="auth">
+      <div class="gnum">٢</div>
+      <div class="gbody">
+        <h2>المصادقة</h2>
+        <p>أنشئ مفتاحًا من تبويب المفاتيح، وبيتبعت في الهيدر كده:</p>
+        <div class="gurl"><code>Authorization: Bearer YOUR_KEY</code><button class="btn btn-sm copy" type="button" data-copy="Authorization: Bearer YOUR_KEY">نسخ</button></div>
+        <p style="margin-top:10px">المفتاح بيبدأ بـ <code dir="ltr">sk-suly-</code> وبيظهر مرة واحدة بس وقت الإنشاء. لو ضاع، اعمل مفتاح جديد وامسح القديم.</p>
+      </div>
+    </div>
+
+    <div class="gcard" id="sdks">
+      <div class="gnum">٣</div>
+      <div class="gbody">
+        <h2>تطبيقات وأدوات الطرف</h2>
+        <p>المكتبات الرسمية بتاعة OpenAI بتشتغل زي ما هي — بتغيّر الـ base URL والمفتاح بس.</p>
+        <div class="gtabs" data-tabs>
+          <button class="gtab on" type="button" data-tab="py">Python SDK</button>
+          <button class="gtab" type="button" data-tab="node">Node / JavaScript</button>
+        </div>
+        <div class="gpane on" data-pane="py">${codeBlock(py)}</div>
+        <div class="gpane" data-pane="node">${codeBlock(node)}</div>
+      </div>
+    </div>
+
+    <div class="gcard" id="desktop">
+      <div class="gnum">٤</div>
+      <div class="gbody">
+        <h2>أدوات سطح المكتب والجوال — استخدمه كأنه ChatGPT على جهازك</h2>
+        <p>أي تطبيق بيسمح بتعديل مزوّد من نوع OpenAI أو OpenAI-compatible بيشتغل بمفتاحك من غير أي تعديل في الكود.</p>
+        <table class="gfields">
+          <tr><th>الخانة في التطبيق</th><th>القيمة</th></tr>
+          <tr><td>Base URL</td><td><code>${BASE}</code></td></tr>
+          <tr><td>API Key</td><td><code>sk-suly-xxxxxxxx</code></td></tr>
+          <tr><td>Model</td><td><code>${escapeHtml(M)}</code></td></tr>
+        </table>
+        <ol class="gsteps">
+          <li>افتح إعدادات المزوّد واختار <b>OpenAI</b> أو <b>OpenAI-compatible</b>.</li>
+          <li>حط الـ <b>Base URL</b> = <code dir="ltr">${BASE}</code>.</li>
+          <li>حط الـ <b>API Key</b> = مفتاحك من صفحة المفاتيح.</li>
+          <li>اكتب اسم الموديل اللي عايزه، مثال <code dir="ltr">${escapeHtml(M)}</code>.</li>
+          <li>لو التطبيق بيسأل عن Organization أو Project سيبه فاضي.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="gcard" id="tools">
+      <div class="gnum">٥</div>
+      <div class="gbody">
+        <h2>مفتاح واحد مع الأدوات الرسمية</h2>
+        <p>نفس المفتاح ونفس الرابط في أي أداة بتدعم OpenAI. اختار أداتك وامشي على الخطوات:</p>
+        <div class="gtabs" data-tabs>${toolTabsHtml}</div>
+        ${toolPanesHtml}
+        <p style="margin-top:10px">أسماء الخيارات بتختلف شوية من نسخة لنسخة، لكن المطلوب دايمًا ثلاث قيم: <b>Base URL</b> و<b>API Key</b> و<b>Model</b>.</p>
+      </div>
+    </div>
+
+    <div class="gcard" id="agents">
+      <div class="gnum">٦</div>
+      <div class="gbody">
+        <h2>وكلاء البرمجة — Function Calling / Tool Calling</h2>
+        <p>ندعم استدعاء الدوال بنفس شكل OpenAI: تبعت <code dir="ltr">tools</code> في الطلب، والموديل يرجّع <code dir="ltr">tool_calls</code>، وبعدها تبعت النتيجة في رسالة <code dir="ltr">role: "tool"</code>. الستريمنج مدعوم كمان.</p>
+        ${codeBlock(toolsCode)}
+        <p style="margin-top:10px">مش كل موديل بنفس القوة في استدعاء الدوال — جرّب على موديل قوي زي <code dir="ltr">${escapeHtml(M)}</code> أو أعلى.</p>
+      </div>
+    </div>
+
+    <div class="gcard" id="n8n">
+      <div class="gnum">٧</div>
+      <div class="gbody">
+        <h2>ربط بـ n8n</h2>
+        <ol class="gsteps">
+          <li>في n8n اعمل Credential من نوع <b>OpenAI</b>.</li>
+          <li>حط <b>Base URL</b> = <code dir="ltr">${BASE}</code> والمفتاح في خانة الـ API Key.</li>
+          <li>أو استخدم <b>HTTP Request</b> على <code dir="ltr">${BASE}/chat/completions</code> بنفس الهيدرز.</li>
+          <li>اختار الموديل باسمه من عندنا وشغّل الـ workflow.</li>
+        </ol>
+      </div>
+    </div>
+
+    <div class="gcard" id="vision">
+      <div class="gnum">٨</div>
+      <div class="gbody">
+        <h2>الصور والرؤية — Vision</h2>
+        <p>ابعت الصورة كـ <code dir="ltr">image_url</code> جوه الرسالة، والموديل لازم يكون من اللي بتفهم الصور (زي <code dir="ltr">${escapeHtml(V)}</code>).</p>
+        ${codeBlock(visionCode)}
+      </div>
+    </div>
+
+    <div class="gcard" id="faq">
+      <div class="gnum">٩</div>
+      <div class="gbody">
+        <h2>أسئلة شائعة</h2>
+        <div class="gfaq">
+          ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join("")}
+        </div>
+        <div style="margin-top:12px">${samples.map((m) => `<code class="gmodel" dir="ltr">${escapeHtml(m)}</code>`).join("")}</div>
+        <div class="gcta" style="margin-top:4px"><a class="btn btn-sm" href="/models">كل الموديلات</a></div>
+      </div>
+    </div>
+
+    <div class="gend">
+      <button class="btn btn-primary copy" type="button" data-copy="${BASE}">انسخ الـ Base URL</button>
+      <a class="btn" href="/keys">روح للمفاتيح</a>
+    </div>
+  </div>
+  <script>
+  (function(){
+    var groups = document.querySelectorAll('.guide .gtabs[data-tabs]');
+    for (var g = 0; g < groups.length; g++) {
+      (function(group){
+        var scope = group.parentNode;
+        group.addEventListener('click', function(e){
+          var btn = e.target.closest ? e.target.closest('.gtab') : null;
+          if (!btn) return;
+          var key = btn.getAttribute('data-tab');
+          var tabs = group.querySelectorAll('.gtab');
+          for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i] === btn);
+          var panes = scope.querySelectorAll('.gpane[data-pane]');
+          for (var j = 0; j < panes.length; j++) panes[j].classList.toggle('on', panes[j].getAttribute('data-pane') === key);
+        });
+      })(groups[g]);
+    }
+  })();
+  </script>`;
+  return shell({ title: "دليل الربط", user, active: "guide", body });
 }

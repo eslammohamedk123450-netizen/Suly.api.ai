@@ -630,6 +630,11 @@ export async function handleWeb(request, env, url) {
   }
 
   // ---------- التوثيق ----------
+  if (path === "/guide" && method === "GET") {
+    const user = await currentUser(env, request);
+    return html(pages.guidePage({ user, models: await listModels(env) }));
+  }
+
   if (path === "/docs") {
     const user = await currentUser(env, request);
     return html(pages.docsPage({ user, models: await listModels(env), baseUrl: baseUrl(url) }));
@@ -1221,14 +1226,17 @@ export async function handleWeb(request, env, url) {
     if (response) return response;
     const [, topupId, action] = topupAction;
     const approve = action === "approve";
-    const result = await decideRequest(env, admin, topupId, approve);
+    const form = await readForm(request);
+    const reason = String(form.get("reason") || "").trim().slice(0, 300);
+    if (!approve && !reason) return redirect("/admin/topups?err=" + encodeURIComponent("سبب الرفض مطلوب — اكتبه الأول."));
+    const result = await decideRequest(env, admin, topupId, approve, reason);
     if (!result.ok) return redirect("/admin/topups?err=" + encodeURIComponent(result.error));
     return redirect(
       "/admin/topups?ok=" +
         encodeURIComponent(
           approve
             ? `تمت الموافقة على ${result.request.amount_egp} ج.م — الرصيد اتضاف.`
-            : `تم رفض طلب ${result.request.amount_egp} ج.م.`
+            : `تم رفض طلب ${result.request.amount_egp} ج.م، والسبب اتبعت للمستخدم في إشعار.`
         )
     );
   }

@@ -194,6 +194,7 @@ const WIDGET_CSS = `
 .help-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 0}
 .help-chip{padding:6px 10px;border-radius:999px;border:1px solid #DFE6F2;background:#fff;color:#3E4B60;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
 .help-chip:hover{background:#F4F7FE;border-color:#CBD6EA;color:#0E1729}
+.help-chip.help-chip-link{display:inline-flex;align-items:center;gap:5px;text-decoration:none;border-style:dashed}
 .help-typing{display:inline-flex;gap:4px;align-items:center;height:12px}
 .help-typing i{width:5px;height:5px;border-radius:999px;background:#9AA6B8;display:block;animation:helpBlink 1s infinite}
 .help-typing i:nth-child(2){animation-delay:.15s}
@@ -319,6 +320,11 @@ ${MD_JS}
         chips.appendChild(b);
       })(qs[i]);
     }
+    var linkChip = document.createElement('a');
+    linkChip.className = 'help-chip help-chip-link';
+    linkChip.href = '/guide';
+    linkChip.textContent = 'إزاي أربط الخدمة؟ ←';
+    chips.appendChild(linkChip);
     list.appendChild(chips);
     scrollDown();
   }
