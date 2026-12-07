@@ -1388,14 +1388,20 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
         });
         var mode = sort ? sort.value : "default";
         var arr = cards.slice();
+        function num(v, d){ var n = parseFloat(v); return isFinite(n) ? n : d; }
+        function idxOf(c){ return num(c.dataset.idx, 0); }
         arr.sort(function(a,b){
-          if(mode==="cheap") return (+a.dataset.price) - (+b.dataset.price) || (+a.dataset.idx)-(+b.dataset.idx);
-          if(mode==="strong") return (parseFloat(b.dataset.level)||0) - (parseFloat(a.dataset.level)||0) || (+a.dataset.idx)-(+b.dataset.idx);
-          if(mode==="used") return (+b.dataset.uses) - (+a.dataset.uses) || (+a.dataset.idx)-(+b.dataset.idx);
-          if(mode==="free") return (b.dataset.free==="1"?1:0) - (a.dataset.free==="1"?1:0) || (+a.dataset.idx)-(+b.dataset.idx);
-          return (+a.dataset.idx) - (+b.dataset.idx);
+          var d = 0;
+          if(mode==="cheap") d = num(a.dataset.price, 1e15) - num(b.dataset.price, 1e15);
+          else if(mode==="strong") d = num(b.dataset.level, 0) - num(a.dataset.level, 0);
+          else if(mode==="used") d = num(b.dataset.uses, 0) - num(a.dataset.uses, 0);
+          else if(mode==="free") d = (b.dataset.free==="1"?1:0) - (a.dataset.free==="1"?1:0);
+          if(d === 0) d = idxOf(a) - idxOf(b);
+          return d;
         });
-        arr.forEach(function(c,i){ c.style.order = i; });
+        // الترتيب بيتنفذ بإعادة لصق الكروت في الشبكة نفسها، مش بـstyle.order،
+        // عشان يشتغل مهما كان نوع الـlayout.
+        arr.forEach(function(c){ grid.appendChild(c); });
         if(count) count.textContent = shown + " موديل";
         if(empty) empty.classList.toggle("on", shown===0);
       }
@@ -2005,6 +2011,37 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
         <div id="proofPreview" class="proofprev" style="display:none"></div>
         <button class="btn btn-primary" type="submit" id="proofSend" style="display:none;margin-top:10px">إرسال الإيصال</button>
       </form>`;
+
+  // طلب ملغي أو مرفوض: مفيش تعليمات دفع ولا رفع إيصال — الصفحة بتقول الحقيقة وتقترح طلب جديد.
+  if (req.status !== "pending" && req.status !== "review") {
+    const isCancelled = req.status === "cancelled" || req.status === "canceled";
+    const title = isCancelled ? "الطلب ده ملغي" : req.status === "rejected" ? "الطلب ده اترفض" : "الطلب مش مفتوح";
+    const line = isCancelled
+      ? "طلب الشحن ده اتلغى، فمش مطلوب منك تحوّل أي مبلغ ولا ترفع أي إيصال. لو لسه عايز تشحن، اعمل طلب جديد."
+      : req.status === "rejected"
+        ? `طلب الشحن ده اترفض${req.reject_reason ? ": " + req.reject_reason : "."} مفيش مبلغ مطلوب منك.`
+        : "الطلب ده اتقفل. لو عايز تشحن، اعمل طلب جديد.";
+    return shell({
+      title,
+      user,
+      body: `${BILLING_CSS}
+  ${flash}
+  <div class="sec-title"><h1 style="margin:0">${escapeHtml(title)}</h1>${topupBadge(req.status)}</div>
+  <div class="card">
+    <div class="openrow">
+      <div><span class="small muted">المبلغ</span><b>${amount}</b></div>
+      <div><span class="small muted">كود الطلب</span><b class="mono" dir="ltr">${escapeHtml(code)}</b></div>
+      <div><span class="small muted">طريقة الدفع</span><b class="small">${escapeHtml(methodName)}</b></div>
+      <div><span class="small muted">الحالة</span>${topupBadge(req.status)}</div>
+    </div>
+    <p class="small" style="margin:14px 0 0">${escapeHtml(line)}</p>
+    <div class="actions" style="margin-top:14px;gap:8px;flex-wrap:wrap">
+      <a class="btn btn-primary btn-sm" href="/billing">اطلب شحن جديد</a>
+      <a class="btn btn-sm" href="/usage">الاستخدام</a>
+    </div>
+  </div>`,
+    });
+  }
 
   const body = `
   ${BILLING_CSS}
