@@ -7,6 +7,7 @@ import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
 import { authPage, forgotPage, codePage } from "./pages.js";
 import { handleGoogle } from "./google.js";
 import { issueCode, verifyCode, cooldownLeft, MAX_ATTEMPTS } from "../lib/emailcodes.js";
+import { takeRateToken } from "../lib/ratelimit.js";
 import { sendMail, mailerStatus } from "../lib/mailer.js";
 import { verifyEmail, resetEmail } from "../ui/emails.js";
 
@@ -262,7 +263,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     const email = normalizeEmail(form.get("email"));
     // حد التسجيل: 3 في الساعة لكل IP، و10 في الساعة لكل دومين بريد.
     const signupIp = clientIp(request) || "unknown";
-    const ipGate = await bumpCounter(env, "signup-ip:" + signupIp, 3600, 3);
+    const ipGate = await takeRateToken(env, "signup-ip:" + signupIp, 3, 3600);
     if (!ipGate.ok) {
       return html(
         authPage({ mode: "signup", google: googleReady, open: openSignup, code, error: `محاولات تسجيل كتير من الشبكة دي. استنى ${Math.ceil(ipGate.retryAfter / 60)} دقيقة.` }),
@@ -272,7 +273,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     }
     const domain = (email.split("@")[1] || "").trim();
     if (domain) {
-      const domGate = await bumpCounter(env, "signup-dom:" + domain, 3600, 10);
+      const domGate = await takeRateToken(env, "signup-dom:" + domain, 10, 3600);
       if (!domGate.ok) {
         return html(
           authPage({ mode: "signup", google: googleReady, open: openSignup, code, error: "عدد حسابات كتير اتفتح من دومين البريد ده في وقت قصير. جرّب بعد شوية." }),
@@ -283,7 +284,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     }
     const ip = clientIp(request) || "unknown";
     // حد إرسال أكواد لكل IP: 5 في الساعة.
-    const gate = await bumpCounter(env, "forgot:" + ip, 3600, 5);
+    const gate = await takeRateToken(env, "forgot:" + ip, 5, 3600);
     if (!gate.ok) {
       return html(forgotPage({ sent: false, error: `محاولات كتير من الشبكة دي. استنى ${Math.ceil(gate.retryAfter / 60)} دقيقة.`, mailerDown }), 429, {
         "retry-after": String(gate.retryAfter),
