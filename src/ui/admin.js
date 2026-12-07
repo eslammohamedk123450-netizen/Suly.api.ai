@@ -431,7 +431,7 @@ export function adminPage({
                     ${k.status === "active"
                       ? `<form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys/${escapeHtml(k.id)}/disable"><button class="btn btn-sm" type="submit">إيقاف</button></form>`
                       : `<form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys/${escapeHtml(k.id)}/activate"><button class="btn btn-sm btn-ok" type="submit">تفعيل</button></form>`}
-                    <form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys/${escapeHtml(k.id)}/delete" onsubmit="return confirm('حذف المفتاح نهائيًا؟')"><button class="btn btn-sm btn-danger" type="submit">حذف</button></form>
+                    <form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys/${escapeHtml(k.id)}/delete" data-confirm="حذف المفتاح نهائيًا؟" data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><button class="btn btn-sm btn-danger" type="submit">حذف</button></form>
                   </div></td>
                 </tr>`
                 )

@@ -801,8 +801,8 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
               ${
                 active
                   ? `<button class="kbtn" type="button" data-edit="${escapeHtml(k.id)}" data-cap="${cap > 0 ? egpOf(cap) : ""}" data-exp="${k.expires_at ? escapeHtml(String(k.expires_at).slice(0, 10)) : ""}">${PENCIL}<span>تعديل</span></button>
-              <form method="post" action="/keys/delete" onsubmit="return confirm('تأكيد حذف المفتاح ده؟ الطلبات اللي استخدمته هتفضل في السجل.')"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
-                  : `<form method="post" action="/keys/delete" onsubmit="return confirm('حذف المفتاح من القائمة؟')"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+              <form method="post" action="/keys/delete" data-confirm="تأكيد حذف المفتاح ده؟ الطلبات اللي استخدمته هتفضل في السجل." data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+                  : `<form method="post" action="/keys/delete" data-confirm="حذف المفتاح من القائمة؟" data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
               }
             </div>
           </div>`;
@@ -1747,7 +1747,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
           <div class="hsub">${fmtEgpRaw(pending.amount_egp)} ج.م · ${escapeHtml(pending.code || pending.id.slice(-6))}</div>
           <div class="actions" style="margin-top:10px;gap:8px;flex-wrap:wrap">
             <a class="btn btn-sm btn-primary" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
-            <form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+            <form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="إلغاء الطلب">
               <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
               <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
             </form>
@@ -2037,7 +2037,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
     <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
       <a class="btn btn-sm" href="/billing">رجوع للرصيد</a>
       ${["pending", "review"].includes(req.status)
-        ? `<form method="post" action="/billing/topup/cancel" onsubmit="return confirm('تأكيد إلغاء طلب الشحن؟')">
+        ? `<form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="إلغاء الطلب">
              <input type="hidden" name="id" value="${escapeHtml(req.id)}">
              <button class="btn btn-sm btn-danger" type="submit">إلغاء الطلب</button>
            </form>`

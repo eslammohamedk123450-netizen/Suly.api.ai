@@ -226,6 +226,77 @@ const ICONS = {
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M12 9v11M12 9c-2.2 0-4-1.3-4-3a2 2 0 0 1 4 0c0 1.7-1.8 3-4 3zM12 9c2.2 0 4-1.3 4-3a2 2 0 0 0-4 0c0 1.7 1.8 3 4 3z"/></svg>',
 };
 
+const CONFIRM_CSS = `
+.suly-dlg{border:1px solid var(--line2);border-radius:16px;background:var(--panel);color:var(--text);
+  padding:0;width:min(420px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.35);color-scheme:light}
+.suly-dlg::backdrop{background:rgba(6,8,18,.72);backdrop-filter:blur(3px)}
+.suly-dlg .sd-in{padding:22px 22px 18px}
+.suly-dlg h3{margin:0 0 8px;font-size:18px;font-weight:900;color:var(--text)}
+.suly-dlg p{margin:0;font-size:13.5px;line-height:1.9;color:var(--muted)}
+.suly-dlg .sd-actions{display:flex;gap:8px;margin-top:20px}
+.suly-dlg button{height:42px;padding:0 20px;border-radius:11px;font:inherit;font-size:14px;font-weight:800;
+  cursor:pointer;border:1px solid var(--line2);background:var(--bg2);color:var(--text)}
+.suly-dlg button:hover{filter:brightness(.97)}
+.suly-dlg .sd-danger{background:#D64545;border-color:#D64545;color:#fff}
+.suly-dlg .sd-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.suly-dlg button:focus{outline:none}
+.suly-dlg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+`;
+
+function confirmDialog() {
+  return `<dialog id="sulyConfirm" class="suly-dlg">
+  <div class="sd-in">
+    <h3 id="sulyConfirmTitle">\u062a\u0623\u0643\u064a\u062f</h3>
+    <p id="sulyConfirmMsg"></p>
+    <div class="sd-actions">
+      <button type="button" class="sd-danger" id="sulyConfirmYes">\u062d\u0630\u0641</button>
+      <button type="button" id="sulyConfirmNo">\u0625\u0644\u063a\u0627\u0621</button>
+    </div>
+  </div>
+</dialog>`;
+}
+
+const CONFIRM_JS = `
+(function(){
+  var dlg=document.getElementById("sulyConfirm");
+  if(!dlg) return;
+  var t=document.getElementById("sulyConfirmTitle"), m=document.getElementById("sulyConfirmMsg"),
+      yes=document.getElementById("sulyConfirmYes"), no=document.getElementById("sulyConfirmNo");
+  var resolver=null;
+  function finish(ok){ try{dlg.close();}catch(e){} var r=resolver; resolver=null; if(r) r(ok); }
+  yes.addEventListener("click",function(){ finish(true); });
+  no.addEventListener("click",function(){ finish(false); });
+  dlg.addEventListener("cancel",function(e){ e.preventDefault(); finish(false); });
+  dlg.addEventListener("click",function(e){ if(e.target===dlg) finish(false); });
+  function ask(o){
+    o=o||{};
+    t.textContent=o.title||"\u062a\u0623\u0643\u064a\u062f";
+    m.textContent=o.message||"";
+    yes.textContent=o.confirmLabel||"\u062d\u0630\u0641";
+    yes.className=o.danger===false?"sd-ok":"sd-danger";
+    dlg.showModal();
+    return new Promise(function(res){ resolver=res; });
+  }
+  window.sulyAsk=ask;
+  document.addEventListener("submit",function(e){
+    var f=e.target;
+    if(!f||!f.getAttribute) return;
+    var msg=f.getAttribute("data-confirm");
+    if(!msg) return;
+    if(f.getAttribute("data-confirmed")==="1"){ f.removeAttribute("data-confirmed"); return; }
+    e.preventDefault();
+    ask({
+      message:msg,
+      title:f.getAttribute("data-confirm-title")||"\u062a\u0623\u0643\u064a\u062f",
+      confirmLabel:f.getAttribute("data-confirm-label")||"\u062d\u0630\u0641",
+      danger:f.getAttribute("data-confirm-danger")!=="0"
+    }).then(function(ok){
+      if(ok){ f.setAttribute("data-confirmed","1"); if(f.requestSubmit) f.requestSubmit(); else f.submit(); }
+    });
+  },true);
+})();
+`;
+
 export function shell({ title, user = null, active = "", body, showNav = true, brand = true }) {
   if (user && showNav) return appShell({ title, user, active, body, brand });
   return pageShell({ title, user: null, active, body, showNav });
@@ -279,7 +350,7 @@ function appShell({ title, user, active, body, items: navList = NAV, back = fals
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
-<style>${CSS}${helpCss()}${brand ? brandCss() : ""}</style>
+<style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
 ${brand ? brandHead() : ""}
 </head>
 <body class="app-body${brand ? " brand-suly" : ""}">
@@ -304,8 +375,10 @@ ${brand ? brandHead() : ""}
   </header>
   <main><div class="wrap">${body}</div></main>
 </div>
+${confirmDialog()}
 ${helpBubble()}
 <script>${SCRIPT}</script>
+<script>${CONFIRM_JS}</script>
 <script>
 (function(){
   var sb=document.getElementById("sidebar"),sc=document.getElementById("scrim"),tg=document.getElementById("sideToggle");
@@ -344,7 +417,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true, bran
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
-<style>${CSS}${helpCss()}${brand ? brandCss() : ""}</style>
+<style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
 ${brand ? brandHead() : ""}
 </head>
 <body class="${brand ? "brand-suly" : ""}">
@@ -354,8 +427,10 @@ ${brand ? brandHead() : ""}
 </div></header>
 <main><div class="wrap">${body}</div></main>
 <footer class="footer"><div class="wrap"><span>${escapeHtml(BRAND)}</span><span>${escapeHtml(APP_NAME)} — المرحلة الأولى</span></div></footer>
+${confirmDialog()}
 ${helpBubble()}
 <script>${SCRIPT}</script>
+<script>${CONFIRM_JS}</script>
 </body></html>`;
 }
 
