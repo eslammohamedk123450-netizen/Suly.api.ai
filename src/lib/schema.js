@@ -1,6 +1,6 @@
 // تحديث هيكل قاعدة البيانات من داخل الـ Worker نفسه (idempotent).
 // بيتنفذ من زرار في لوحة التحكم، عشان مانحتاجش صلاحيات D1 من برّه.
-import { all, run } from "./db.js";
+import { all, one, run } from "./db.js";
 import { nowIso } from "./db.js";
 
 const DDL = [
@@ -72,15 +72,48 @@ const BILLING_DDL = [
   "CREATE INDEX IF NOT EXISTS idx_users_invite_code ON users(invite_code)",
 ];
 
+// التحقق من البريد وأكواد الاستعادة + النسخ الاحتياطية.
+const EMAIL_DDL = [
+  `CREATE TABLE IF NOT EXISTS email_codes (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL,
+     code_hash TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, ip TEXT NOT NULL DEFAULT '',
+     created_at TEXT NOT NULL, expires_at TEXT NOT NULL, used_at TEXT, reason TEXT)`,
+  "CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes(user_id, purpose, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_email_codes_ip ON email_codes(ip, created_at DESC)",
+  `CREATE TABLE IF NOT EXISTS backups (
+     id TEXT PRIMARY KEY, created_at TEXT NOT NULL, tables TEXT NOT NULL DEFAULT '[]',
+     bytes INTEGER NOT NULL DEFAULT 0, parts INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT 'cron')`,
+  `CREATE TABLE IF NOT EXISTS backup_chunks (
+     backup_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (backup_id, seq))`,
+];
+
+// أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.
+const ALTERS = [
+  "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
+];
+
 export async function applySchema(env) {
   const done = [];
-  for (const sql of DDL) {
-    await run(env, sql);
-    done.push(sql.split("\n")[0].slice(0, 40));
-  }
-  for (const sql of BILLING_DDL) {
-    await run(env, sql);
-    done.push(sql.split("\n")[0].slice(0, 40));
+  const safe = async (sql) => {
+    try {
+      await run(env, sql);
+      done.push(sql.split("\n")[0].slice(0, 40));
+    } catch (err) {
+      done.push("تخطّي: " + sql.split("\n")[0].slice(0, 32));
+      console.log("schema skip", sql.slice(0, 60), err && err.message);
+    }
+  };
+  for (const sql of DDL) await safe(sql);
+  for (const sql of BILLING_DDL) await safe(sql);
+  for (const sql of ALTERS) await safe(sql);
+  for (const sql of EMAIL_DDL) await safe(sql);
+
+  // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
+  const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");
+  if (!marker) {
+    await run(env, "UPDATE users SET email_verified_at = COALESCE(created_at, ?) WHERE email_verified_at IS NULL", [nowIso()]);
+    await run(env, "INSERT INTO settings (key, value) VALUES ('email_verify_backfill', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [nowIso()]);
+    done.push("backfill: الحسابات القديمة اتأكدت");
   }
   for (const [name, label, description, sort] of SEED_FAMILIES) {
     await run(env, "INSERT OR IGNORE INTO families (name, label, description, sort_order, created_at) VALUES (?, ?, ?, ?, ?)", [

@@ -101,10 +101,11 @@ const EYE_JS = `<script>
 })();
 </script>`;
 
-export function authPage({ mode = "login", google = false, open = false, code = "", error = "", values = {} } = {}) {
+export function authPage({ mode = "login", google = false, open = false, code = "", error = "", values = {}, notice = "" } = {}) {
   const isSignup = mode === "signup";
   const inviteKnown = Boolean(code);
   const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
+  const noticeHtml = notice ? `<div class="flash-ok-inline">${escapeHtml(notice)}</div>` : "";
 
   const inviteField = open
     ? ""
@@ -118,6 +119,7 @@ export function authPage({ mode = "login", google = false, open = false, code = 
 
   const loginForm = `
     <form method="post" action="/login" id="form-login" style="display:${isSignup ? "none" : "block"}">
+      ${noticeHtml}
       ${err}
       <label for="l-email">البريد الإلكتروني</label>
       <input class="auth-in" id="l-email" name="email" type="email" placeholder="you@example.com" value="${escapeHtml(values.email || "")}" autocomplete="email" required>
@@ -127,6 +129,7 @@ export function authPage({ mode = "login", google = false, open = false, code = 
 
   const signupForm = `
     <form method="post" action="/signup" id="form-signup" style="display:${isSignup ? "block" : "none"}">
+      ${noticeHtml}
       ${err}
       <label for="s-name">الاسم</label>
       <input class="auth-in" id="s-name" name="name" placeholder="اسمك" value="${escapeHtml(values.name || "")}" autocomplete="name">
@@ -203,24 +206,198 @@ ${EYE_JS}
   return doc("تسجيل الدخول", body);
 }
 
-export function forgotPage() {
+export function forgotPage({ sent = false, error = "", mailerDown = false } = {}) {
+  const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
+  const warn = mailerDown
+    ? `<div class="otp-warn" style="margin-top:14px">خدمة البريد مش متفعّلة على السيرفر دلوقتي، فالكود مش هيوصلك. كلّم الدعم من صفحة الدعم.</div>`
+    : "";
   const body = `
 <div class="auth-page">
   <div>
     <div class="auth-card">
       <div class="auth-logo">${brandMark()}</div>
       <h1 class="auth-h">استعادة كلمة السر</h1>
-      <p style="margin:0;font-size:14.5px;line-height:1.9;color:#4A5468">
-        استعادة كلمة السر بتتم عن طريق فريق الدعم. ابعت رسالة من بريد حسابك إلى
-        <a href="mailto:support@suly.cloud?subject=${encodeURIComponent("استعادة كلمة السر")}" style="color:#3B56D9;font-weight:600;text-decoration:none" dir="ltr">support@suly.cloud</a>
-        واكتب فيها بريد الحساب، وهنبعتلك كلمة سر مؤقتة تقدر تغيّرها بعد الدخول.
-      </p>
-      <a class="auth-btn" style="display:flex;align-items:center;justify-content:center;text-decoration:none;margin-top:24px"
-         href="mailto:support@suly.cloud?subject=${encodeURIComponent("استعادة كلمة السر")}">مراسلة الدعم</a>
-      <p class="auth-note">مش لاقي بريدك؟ راجع إنك بتكتب نفس البريد اللي سجلت بيه.<br><a href="/login">رجوع لتسجيل الدخول</a></p>
+      <p class="otp-sub" style="text-align:right;margin:0 0 6px">اكتب بريد حسابك وهنبعتلك كود ٦ أرقام تغيّر بيه كلمة السر.</p>
+      ${err}
+      <form method="post" action="/forgot" autocomplete="on">
+        <label for="f-email">البريد الإلكتروني</label>
+        <input class="auth-in" id="f-email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        <button class="auth-btn" type="submit">ابعت الكود</button>
+      </form>
+      ${warn}
+      <div class="auth-foot" style="justify-content:center">
+        <a href="/login">رجوع لتسجيل الدخول</a>
+      </div>
+      <p class="auth-note">مش لاقي بريدك؟ راجع إنك بتكتب نفس البريد اللي سجلت بيه، أو <a href="/support">كلّم الدعم</a>.</p>
     </div>
     <p class="auth-brandline"><b>${escapeHtml(APP_NAME)}</b> — ${escapeHtml(BRAND)}</p>
   </div>
 </div>`;
   return doc("استعادة كلمة السر", body);
+}
+
+const OTP_CSS = `<style>
+  .otp{display:flex;gap:9px;direction:ltr;justify-content:center;margin:6px 0 4px}
+  .otp input{width:52px;height:58px;text-align:center;font-family:ui-monospace,"SFMono-Regular",Menlo,monospace;
+    font-size:24px;font-weight:700;color:#1B2334;background:#fff;border:1px solid #D9DFEF;border-radius:11px;outline:none;
+    transition:border-color .15s, box-shadow .15s}
+  .otp input:focus{border-color:#4D6BFE;box-shadow:0 0 0 3px rgba(77,107,254,.16)}
+  .otp input.filled{border-color:#B9C7EE;background:#F7F9FF}
+  @media(max-width:420px){.otp{gap:6px}.otp input{width:44px;height:52px;font-size:21px}}
+  .otp-sub{margin:14px 0 0;text-align:center;font-size:14px;line-height:1.9;color:#4A5468}
+  .otp-sub b{color:#1B2334;font-weight:700}
+  .otp-resend{margin:18px 0 0;text-align:center;font-size:13.5px;color:#5F6571}
+  .otp-resend form{display:inline}
+  .otp-resend button{border:0;background:transparent;color:#3B56D9;font-family:inherit;font-size:13.5px;font-weight:700;cursor:pointer;padding:0}
+  .otp-resend button[disabled]{color:#9aa0ae;cursor:default}
+  .otp-paste{display:inline-flex;align-items:center;gap:6px;border:1px solid #D9DFEF;background:#fff;color:#3B56D9;
+    font-family:inherit;font-size:12.5px;font-weight:700;border-radius:9px;padding:7px 14px;cursor:pointer;margin-top:12px}
+  .otp-paste:hover{background:#F3F6FE;border-color:#C6D2EE}
+  .flash-ok-inline{background:#eefaf3;border:1px solid #bfe9d3;color:#0f6b43;font-size:13.5px;padding:10px 12px;border-radius:9px;margin:0 0 12px}
+  .otp-warn{background:#fffaeb;border:1px solid #fde3a7;color:#8a5a00;font-size:13px;line-height:1.8;padding:10px 12px;border-radius:9px;margin:0 0 14px}
+</style>`;
+
+const OTP_JS = `<script>
+(function () {
+  var wrap = document.getElementById("otp");
+  if (!wrap) return;
+  var boxes = [].slice.call(wrap.querySelectorAll("input"));
+  var hidden = document.getElementById("otp-code");
+  var form = wrap.closest("form");
+  var autoSent = false;
+  function fill(d) {
+    d.split("").forEach(function (ch, k) { if (boxes[k]) boxes[k].value = ch; });
+    sync();
+    (boxes[Math.min(d.length, 5)] || boxes[5]).focus();
+  }
+  function sync() {
+    var v = boxes.map(function (b) { return b.value.replace(/\\D/g, ""); }).join("");
+    hidden.value = v;
+    boxes.forEach(function (b) { b.classList.toggle("filled", Boolean(b.value)); });
+    if (v.length === 6 && !autoSent) {
+      autoSent = true;
+      setTimeout(function () { if (form) form.submit(); }, 200);
+    }
+    if (v.length < 6) autoSent = false;
+  }
+  boxes.forEach(function (b, i) {
+    b.addEventListener("input", function () {
+      b.value = b.value.replace(/\\D/g, "").slice(-1);
+      if (b.value && i < boxes.length - 1) boxes[i + 1].focus();
+      sync();
+    });
+    b.addEventListener("keydown", function (e) {
+      if (e.key === "Backspace" && !b.value && i > 0) { boxes[i - 1].focus(); }
+      if (e.key === "ArrowLeft" && i > 0) boxes[i - 1].focus();
+      if (e.key === "ArrowRight" && i < boxes.length - 1) boxes[i + 1].focus();
+    });
+    b.addEventListener("paste", function (e) {
+      var t = (e.clipboardData || window.clipboardData).getData("text") || "";
+      var d = t.replace(/\\D/g, "").slice(0, 6);
+      if (!d) return;
+      e.preventDefault();
+      fill(d);
+    });
+  });
+  var pasteBtn = document.getElementById("otp-paste");
+  if (pasteBtn) {
+    pasteBtn.addEventListener("click", function () {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(function (t) {
+          var d = String(t || "").replace(/\\D/g, "").slice(0, 6);
+          if (d) { fill(d); } else { boxes[0].focus(); }
+        }).catch(function () { boxes[0].focus(); });
+      } else {
+        boxes[0].focus();
+      }
+    });
+  }
+  var first = boxes[0];
+  if (first) first.focus();
+  var btn = document.getElementById("otp-resend-btn");
+  var left = Number(btn && btn.getAttribute("data-left") || 0);
+  if (btn && left > 0) {
+    btn.disabled = true;
+    var tick = setInterval(function () {
+      left -= 1;
+      if (left <= 0) { clearInterval(tick); btn.disabled = false; btn.textContent = "ابعت كود جديد"; return; }
+      btn.textContent = "ابعت كود جديد بعد " + left + " ث";
+    }, 1000);
+    btn.textContent = "ابعت كود جديد بعد " + left + " ث";
+  }
+})();
+</script>`;
+
+/**
+ * صفحة إدخال الكود — mode: "verify" | "reset".
+ * showPassword بيفتح خانة كلمة سر جديدة (للاستعادة).
+ */
+export function codePage({
+  mode = "verify",
+  email = "",
+  error = "",
+  sent = false,
+  cooldown = 0,
+  mailerDown = false,
+  attemptsLeft = null,
+} = {}) {
+  const isReset = mode === "reset";
+  const action = isReset ? "/reset" : "/verify";
+  const resend = isReset ? "/forgot" : "/verify/resend";
+  const title = isReset ? "كود استعادة كلمة السر" : "أكد بريدك الإلكتروني";
+  const sub = isReset
+    ? `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت وجرّب كلمة سر جديدة.`
+    : `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت عشان نفعّل حسابك.`;
+  const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
+  const okMsg = sent && !error ? `<div class="flash-ok-inline">تم إرسال كود جديد.</div>` : "";
+  const warn = mailerDown
+    ? `<div class="otp-warn">خدمة البريد مش متفعّلة على السيرفر دلوقتي، فالكود مش هيوصلك. كلّم الدعم من صفحة الدعم وفعّل حسابك يدويًا.</div>`
+    : "";
+  const tries = attemptsLeft != null ? `<div class="otp-warn">فاضل ${attemptsLeft} محاولة على الكود ده.</div>` : "";
+
+  const boxes = Array.from({ length: 6 }, (_, i) =>
+    `<input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="رقم ${i + 1}" ${i === 0 ? "autofocus" : ""}>`
+  ).join("");
+
+  const pw = isReset
+    ? `<label for="r-password">كلمة السر الجديدة</label>
+       <div class="pw">
+         <input class="auth-in" id="r-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="٨ أحرف على الأقل" required>
+         <button class="eye" type="button" data-eye="r-password" aria-label="إظهار كلمة المرور">${EYE}</button>
+       </div>`
+    : "";
+
+  const body = `
+<div class="auth-page">
+  <div>
+    <div class="auth-card">
+      <div class="auth-logo">${brandMark()}</div>
+      <h1 class="auth-h">${title}</h1>
+      <p class="otp-sub">${sub}</p>
+      ${OTP_CSS}
+      ${err}${okMsg}${warn}${tries}
+      <form method="post" action="${action}" autocomplete="off">
+        <input type="hidden" name="email" value="${escapeHtml(email)}">
+        <input type="hidden" name="code" id="otp-code">
+        <div class="otp" id="otp">${boxes}</div>
+        <div style="text-align:center"><button type="button" class="otp-paste" id="otp-paste">الصق الكود</button></div>
+        ${pw}
+        <button class="auth-btn" id="otp-submit" type="submit">${isReset ? "تغيير كلمة السر" : "تأكيد الحساب"}</button>
+      </form>
+      <div class="otp-resend">
+        مش وصلك؟ <form method="post" action="${resend}">
+          <input type="hidden" name="email" value="${escapeHtml(email)}">
+          <button id="otp-resend-btn" type="submit" data-left="${cooldown}">${cooldown > 0 ? `ابعت كود جديد بعد ${cooldown} ث` : "ابعت كود جديد"}</button>
+        </form>
+      </div>
+      <div class="auth-foot" style="justify-content:center">
+        <a href="/login">رجوع لتسجيل الدخول</a>
+      </div>
+    </div>
+    <p class="auth-brandline"><b>${escapeHtml(APP_NAME)}</b> — ${escapeHtml(BRAND)}</p>
+  </div>
+</div>
+${EYE_JS}
+${OTP_JS}`;
+  return doc(title, body);
 }

@@ -142,9 +142,9 @@ export async function handleGoogle(request, env, url) {
     const now = nowIso();
     await run(
       env,
-      `INSERT INTO users (id, email, name, password_hash, role, status, balance_micros, daily_cap_micros, invite_code, google_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'user', 'active', 0, 0, ?, ?, ?, ?)`,
-      [id, email, name || email.split("@")[0], `google-only$${sub}`, usedCode, sub, now, now]
+      `INSERT INTO users (id, email, name, password_hash, role, status, balance_micros, daily_cap_micros, invite_code, google_id, email_verified_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, 'user', 'active', 0, 0, ?, ?, ?, ?, ?)`,
+      [id, email, name || email.split("@")[0], `google-only$${sub}`, usedCode, sub, now, now, now]
     );
     user = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
     await ensureUserInvite(env, user);

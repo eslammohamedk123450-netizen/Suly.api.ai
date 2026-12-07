@@ -3,13 +3,24 @@ import { one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, verifyPassword, signSession, verifySession } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie, readForm } from "../lib/http.js";
 import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
-import { authPage, forgotPage } from "./pages.js";
+import { authPage, forgotPage, codePage } from "./pages.js";
 import { handleGoogle } from "./google.js";
+import { issueCode, verifyCode, cooldownLeft, MAX_ATTEMPTS } from "../lib/emailcodes.js";
+import { sendMail, mailerStatus } from "../lib/mailer.js";
+import { verifyEmail, resetEmail } from "../ui/emails.js";
 
 const COOKIE = "suly_session";
 
 export function secret(env) {
   return env.SESSION_SECRET || "dev-only-insecure-secret";
+}
+
+export function isVerified(user) {
+  return Boolean(user && user.email_verified_at);
+}
+
+function clientIp(request) {
+  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
 }
 
 export async function currentUser(env, request) {
@@ -33,23 +44,167 @@ export function homeFor() {
   return "/dashboard";
 }
 
+/** يصدر كود وبيبعته. بيرجع { ok, error, wait } */
+async function sendCode(env, { user, purpose, request }) {
+  const ip = clientIp(request);
+  const issued = await issueCode(env, { user, purpose, ip });
+  if (!issued.ok) return issued;
+  const mail = purpose === "reset" ? resetEmail({ code: issued.code, email: user.email }) : verifyEmail({ code: issued.code, email: user.email });
+  const sent = await sendMail(env, { to: user.email, subject: mail.subject, html: mail.html, text: mail.text });
+  if (!sent.ok) console.log("code-mail-not-sent", purpose, user.email, sent.error || sent.mode);
+  return { ok: true, delivered: sent.ok };
+}
+
+function codeMessage(code) {
+  switch (code) {
+    case "expired":
+      return "الكود انتهى وقته. اطلب كود جديد.";
+    case "bad_code":
+      return "الكود غلط. راجع الأرقام وجرب تاني.";
+    case "too_many_attempts":
+      return "محاولات كتير على الكود ده. اطلب كود جديد.";
+    case "no_code":
+      return "مفيش كود شغال. اطلب كود جديد.";
+    case "cooldown":
+      return "استنى شوية قبل ما تطلب كود جديد.";
+    case "too_many":
+      return "طلبات كتير على نفس البريد. جرّب بعد ربع ساعة.";
+    default:
+      return "حصلت مشكلة. جرّب تاني.";
+  }
+}
+
 export async function handleAuth(request, env, url) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
   const googleReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  const mailerDown = !mailerStatus(env).ready;
 
   if (path === "/auth/google/start" || path === "/auth/google/callback") {
     return await handleGoogle(request, env, url);
   }
 
+  // ---------- تأكيد البريد ----------
+  if (path === "/verify") {
+    const user = await currentUser(env, request);
+    if (!user) return redirect("/login?err=" + encodeURIComponent("لازم تسجل دخول الأول"));
+    if (isVerified(user)) return redirect("/dashboard");
+    if (method === "GET") {
+      const err = url.searchParams.get("err") || "";
+      return html(
+        codePage({
+          mode: "verify",
+          email: user.email,
+          error: err,
+          sent: url.searchParams.get("sent") === "1",
+          cooldown: await cooldownLeft(env, user.id, "verify"),
+          mailerDown,
+        })
+      );
+    }
+    const form = await readForm(request);
+    const res = await verifyCode(env, { user, purpose: "verify", code: String(form.get("code") || "") });
+    if (!res.ok) {
+      return html(
+        codePage({
+          mode: "verify",
+          email: user.email,
+          error: codeMessage(res.error),
+          attemptsLeft: res.attemptsLeft ?? null,
+          cooldown: await cooldownLeft(env, user.id, "verify"),
+          mailerDown,
+        }),
+        400
+      );
+    }
+    await run(env, "UPDATE users SET email_verified_at = ?, updated_at = ? WHERE id = ?", [nowIso(), nowIso(), user.id]);
+    return redirect("/dashboard?ok=" + encodeURIComponent("تم تأكيد بريدك. حسابك اتفعّل."));
+  }
+
+  if (path === "/verify/resend" && method === "POST") {
+    const user = await currentUser(env, request);
+    if (!user) return redirect("/login");
+    if (isVerified(user)) return redirect("/dashboard");
+    const sent = await sendCode(env, { user, purpose: "verify", request });
+    if (!sent.ok) {
+      return redirect("/verify?err=" + encodeURIComponent(sent.error === "cooldown" ? `استنى ${sent.wait || 60} ثانية قبل ما تطلب كود جديد.` : codeMessage(sent.error)));
+    }
+    if (!sent.delivered && !mailerDown) {
+      return redirect("/verify?sent=1&err=" + encodeURIComponent("الكود اتجدد بس مش اتبعت — خدمة البريد فيها مشكلة. جرّب تاني أو كلّم الدعم."));
+    }
+    return redirect("/verify?sent=1");
+  }
+
+  // ---------- استعادة كلمة السر ----------
   if (path === "/forgot") {
-    return html(forgotPage());
+    if (method === "GET") {
+      return html(forgotPage({ sent: url.searchParams.get("sent") === "1", error: url.searchParams.get("err") || "", mailerDown }));
+    }
+    const form = await readForm(request);
+    const email = String(form.get("email") || "").trim().toLowerCase();
+    const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
+    // نفس الرد سواء البريد موجود أو لأ — عشان محدش يعرف مين مسجل.
+    if (user) await sendCode(env, { user, purpose: "reset", request });
+    return redirect("/reset?email=" + encodeURIComponent(email) + "&sent=1");
+  }
+
+  if (path === "/reset") {
+    const email = String((method === "GET" ? url.searchParams.get("email") : "") || "").trim().toLowerCase();
+    if (method === "GET") {
+      if (!email) return redirect("/forgot");
+      const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
+      return html(
+        codePage({
+          mode: "reset",
+          email,
+          error: url.searchParams.get("err") || "",
+          sent: url.searchParams.get("sent") === "1",
+          cooldown: user ? await cooldownLeft(env, user.id, "reset") : 0,
+          mailerDown,
+        })
+      );
+    }
+    const form = await readForm(request);
+    const formEmail = String(form.get("email") || "").trim().toLowerCase();
+    const password = String(form.get("password") || "");
+    const user = await one(env, "SELECT * FROM users WHERE email = ?", [formEmail]);
+    if (!user) {
+      return html(codePage({ mode: "reset", email: formEmail, error: "الكود غلط أو انتهى. اطلب كود جديد من صفحة الاستعادة.", mailerDown }), 400);
+    }
+    if (password.length < 8) {
+      return html(
+        codePage({ mode: "reset", email: formEmail, error: "كلمة السر لازم ٨ أحرف على الأقل.", cooldown: await cooldownLeft(env, user.id, "reset"), mailerDown }),
+        400
+      );
+    }
+    const res = await verifyCode(env, { user, purpose: "reset", code: String(form.get("code") || "") });
+    if (!res.ok) {
+      return html(
+        codePage({
+          mode: "reset",
+          email: formEmail,
+          error: codeMessage(res.error),
+          attemptsLeft: res.attemptsLeft ?? null,
+          cooldown: await cooldownLeft(env, user.id, "reset"),
+          mailerDown,
+        }),
+        400
+      );
+    }
+    const now = nowIso();
+    await run(env, "UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?", [
+      await hashPassword(password),
+      now,
+      now,
+      user.id,
+    ]);
+    return redirect("/login?ok=" + encodeURIComponent("تم تغيير كلمة السر. سجل دخول بكلمة السر الجديدة."));
   }
 
   if (path === "/login") {
     if (method === "GET") {
       const user = await currentUser(env, request);
-      if (user) return redirect(homeFor(user));
+      if (user) return redirect(isVerified(user) ? homeFor(user) : "/verify");
       const mode = url.searchParams.get("mode") === "signup" ? "signup" : "login";
       return html(
         authPage({
@@ -57,6 +212,7 @@ export async function handleAuth(request, env, url) {
           google: googleReady,
           open: await signupOpen(env),
           code: (url.searchParams.get("code") || "").trim().toUpperCase(),
+          notice: url.searchParams.get("ok") || "",
         })
       );
     }
@@ -71,6 +227,7 @@ export async function handleAuth(request, env, url) {
       return html(authPage({ mode: "login", google: googleReady, error: "الحساب موقوف. كلم الإدارة.", values: { email } }), 403);
     }
     const cookie = setCookie(COOKIE, await signSession(secret(env), user.id));
+    if (!isVerified(user)) return redirect("/verify", { "set-cookie": cookie });
     return redirect(homeFor(user), { "set-cookie": cookie });
   }
 
@@ -107,7 +264,9 @@ export async function handleAuth(request, env, url) {
     const created = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
     await ensureUserInvite(env, created);
     const cookie = setCookie(COOKIE, await signSession(secret(env), id));
-    return redirect("/dashboard?ok=" + encodeURIComponent("تم إنشاء حسابك. اعمل مفتاح الـ API عشان تبدأ."), { "set-cookie": cookie });
+    const sent = await sendCode(env, { user: created, purpose: "verify", request });
+    const q = sent.ok && (sent.delivered || mailerDown) ? "sent=1" : sent.ok ? "sent=1&err=" + encodeURIComponent("الحساب اتعمل، بس الكود مش اتبعت — خدمة البريد فيها مشكلة. جرّب \"ابعت كود جديد\" أو كلّم الدعم.") : "err=" + encodeURIComponent(codeMessage(sent.error));
+    return redirect("/verify?" + q, { "set-cookie": cookie });
   }
 
   if (path === "/logout") {

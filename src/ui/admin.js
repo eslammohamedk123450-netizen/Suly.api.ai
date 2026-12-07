@@ -75,6 +75,10 @@ export function adminPage({
   newInvite = null,
   open = false,
   section = "overview",
+  mailer = null,
+  backups = [],
+  lastBackup = null,
+  keepBackups = 30,
   series = [],
   target = null,
   targetRequests = [],
@@ -354,6 +358,38 @@ export function adminPage({
       </div>`
     : "";
 
+  const kb = (n) => `${Math.max(1, Math.round((Number(n) || 0) / 1024))} ك.ب`;
+  const backupsCard = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>النسخ الاحتياطية</h2><span class="small muted">${backups.length}/${keepBackups} — الأقدم بيتحذف لوحده</span></div>
+    <p class="small">نسخة كاملة من كل الجداول كل يوم الساعة ٣ الفجر بتوقيت القاهرة، وآخر ${keepBackups} نسخة بس بتتحفظ.
+      ${lastBackup ? `آخر نسخة: <b>${escapeHtml(fmtWhen(lastBackup.created_at))}</b> (${kb(lastBackup.bytes)}).` : "لسه مفيش نسخة اتعملت."}</p>
+    <p class="small" style="color:#8a5a00">النسخ دي جوه نفس قاعدة البيانات، فبتحمي من غلطة حذف أو تعديل، مش من ضياع القاعدة نفسها. نزّل نسخة على جهازك كل فترة.</p>
+    <form method="post" action="/admin/backups/create" style="margin:12px 0 16px">
+      <button class="btn btn-primary" type="submit">اعمل نسخة دلوقتي</button>
+    </form>
+    <div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>الحجم</th><th>السبب</th><th></th></tr></thead><tbody>${
+      backups.length
+        ? backups
+            .map(
+              (b) => `<tr><td class="mono small">${escapeHtml(fmtWhen(b.created_at))}</td><td class="num">${kb(b.bytes)}</td><td><span class="badge">${b.reason === "manual" ? "يدوي" : "تلقائي"}</span></td><td class="actions"><a class="btn btn-sm" href="/admin/backups/${encodeURIComponent(b.id)}">تنزيل</a></td></tr>`
+            )
+            .join("")
+        : '<tr><td colspan="4" class="muted center">مفيش نسخ لسه.</td></tr>'
+    }</tbody></table></div>
+  </div>`;
+
+  const mailerCard = mailer
+    ? `<div class="card" style="margin-bottom:14px">
+        <div class="sec-title"><h2>البريد</h2><span class="badge ${mailer.ready ? "ok" : "bad"}">${mailer.ready ? "متوصل" : "مش متوصل"}</span></div>
+        <p class="small">المزوّد: <span class="mono">Brevo</span> · المرسل: <span class="mono">${escapeHtml(mailer.from)}</span> · الاسم: <span class="mono">${escapeHtml(mailer.fromName)}</span></p>
+        ${
+          mailer.ready
+            ? '<p class="small">أكواد التأكيد والاستعادة بتتبعت من البريد ده.</p>'
+            : '<p class="small" style="color:#b42318">مفيش <span class="mono">BREVO_API_KEY</span> على السيرفر. الأكواد بتتكتب في اللوج بس ومش بتوصل للمستخدمين، فمحدش يقدر يأكد بريده أو يستعيد كلمة السر.</p>'
+        }
+      </div>`
+    : "";
+
   const rateCard = `<div class="card" style="margin-bottom:14px">
     <div class="sec-title"><h2>سعر الدولار الداخلي</h2><span class="small muted">الأسعار والمحاسبة الداخلية بالدولار المصغّر</span></div>
     <p class="small">كل الأسعار اللي بتشوفها بالجنيه. التحويل الداخلي بسعر ثابت <span class="mono">1$ = ${EGP_PER_USD} ج.م</span>، متغيّر من <span class="mono">src/config.js</span> ومش بيتعدل من الشاشة عشان الأرقام متتغيّرش تحت المستخدمين.</p>
@@ -370,10 +406,14 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${rateCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${mailerCard}${rateCard}${schemaCard}`,
+    backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
   };
 
-  const body = `${flash}${newInvite ? `<div class="flash ok">كود دعوة جديد: <span class="mono" style="font-size:16px">${escapeHtml(newInvite)}</span></div>` : ""}${PAGES[section] || PAGES.overview}`;
+  const mailerWarn = mailer && !mailer.ready
+    ? `<div class="flash err">البريد مش متوصل: مفيش <span class="mono">BREVO_API_KEY</span> على السيرفر، فأكواد تأكيد البريد والاستعادة مش بتتبعت.</div>`
+    : "";
+  const body = `${mailerWarn}${flash}${newInvite ? `<div class="flash ok">كود دعوة جديد: <span class="mono" style="font-size:16px">${escapeHtml(newInvite)}</span></div>` : ""}${PAGES[section] || PAGES.overview}`;
   return adminShell({ title: "لوحة التحكم", admin, active: section === "user" ? "users" : section, body });
 }
 

@@ -4,6 +4,7 @@ import { handleAuth } from "./auth/index.js";
 import { json } from "./lib/http.js";
 import { APP_NAME, BRAND } from "./config.js";
 import { brandMark } from "./ui/brand.js";
+import { createBackup } from "./lib/backups.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
@@ -35,6 +36,16 @@ function errorPage(ref, path) {
 }
 
 export default {
+  // كرون يومي: نسخة احتياطية من كل الجداول، وآخر ٣٠ نسخة بس بتتحفظ.
+  async scheduled(event, env, ctx) {
+    try {
+      const made = await createBackup(env, { reason: "cron" });
+      console.log("backup-ok", made.id, made.bytes, "pruned", made.pruned);
+    } catch (err) {
+      console.error("backup-failed", err && err.stack ? err.stack : err);
+    }
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     try {

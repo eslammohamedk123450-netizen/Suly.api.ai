@@ -226,6 +226,7 @@ const ADMIN_NAV = [
   ["/admin/topups", "طلبات الشحن", "topups", "usage"],
   ["/admin/usage", "الاستخدامات", "usage", "usage"],
   ["/admin/codes", "الأكواد", "codes", "keys"],
+  ["/admin/backups", "النسخ الاحتياطية", "backups", "docs"],
   ["/admin/settings", "الإعدادات", "settings", "docs"],
 ];
 

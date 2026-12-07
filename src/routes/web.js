@@ -1,7 +1,7 @@
 import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, generateApiKey, sha256Hex, randomCode } from "../lib/auth.js";
 import { html, redirect, readForm, escapeHtml, json } from "../lib/http.js";
-import { currentUser, requireUser, handleAuth, sessionCookie } from "../auth/index.js";
+import { currentUser, requireUser, handleAuth, sessionCookie, isVerified } from "../auth/index.js";
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES } from "../config.js";
@@ -15,6 +15,8 @@ import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
 import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } from "../lib/topups.js";
+import { mailerStatus } from "../lib/mailer.js";
+import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 
 async function requireAdmin(env, request) {
   const { user, response } = await requireUser(env, request);
@@ -193,6 +195,7 @@ export async function handleWeb(request, env, url) {
   if ((path === "/keys/create" || path === "/dashboard/keys" || path === "/dashboard/key") && method === "POST") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
+    if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تعمل مفتاح."));
     const form = await readForm(request);
     const label = String(form.get("label") || "").trim().slice(0, 40);
     const { plain, prefix } = generateApiKey();
@@ -231,6 +234,7 @@ export async function handleWeb(request, env, url) {
   if (path === "/playground" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
+    if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تجرب الموديلات."));
     return html(pages.playgroundPage({ user, models: await listModels(env) }));
   }
 
@@ -458,7 +462,7 @@ export async function handleWeb(request, env, url) {
   }
 
   // ---------- الأدمن ----------
-  const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings"];
+  const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings", "/admin/backups"];
   const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)$/);
   if (method === "GET" && (ADMIN_GETS.includes(path) || adminUserMatch)) {
     const { user: admin, response } = await requireAdmin(env, request);
@@ -506,6 +510,15 @@ export async function handleWeb(request, env, url) {
       try {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
+    }
+    let backupList = [], lastBackup = null;
+    if (section === "backups") {
+      try {
+        backupList = await listBackups(env, BACKUP_KEEP);
+        lastBackup = await latestBackup(env);
+      } catch (e) {
+        backupList = [];
+      }
     }
     if (section === "usage") {
       const clauses = [], params = [];
@@ -558,8 +571,36 @@ export async function handleWeb(request, env, url) {
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         series, target, targetRequests, targetKeys, filterUser, filterModel,
+        mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
       })
     );
+  }
+
+  if (path === "/admin/backups/create" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    try {
+      const made = await createBackup(env, { reason: "manual" });
+      return redirect("/admin/backups?ok=" + encodeURIComponent(`تم عمل نسخة (${Math.round(made.bytes / 1024)} ك.ب).`));
+    } catch (err) {
+      return redirect("/admin/backups?err=" + encodeURIComponent("النسخة فشلت: " + (err && err.message ? err.message : "خطأ")));
+    }
+  }
+
+  const backupMatch = path.match(/^\/admin\/backups\/([^/]+)$/);
+  if (backupMatch && method === "GET") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const found = await backupJson(env, decodeURIComponent(backupMatch[1]));
+    if (!found) return redirect("/admin/backups?err=" + encodeURIComponent("النسخة مش موجودة."));
+    const stamp = String(found.meta.created_at || "").replace(/[:.]/g, "-");
+    return new Response(found.json, {
+      headers: {
+        "content-type": "application/json; charset=utf-8",
+        "content-disposition": `attachment; filename="suly-backup-${stamp}.json"`,
+        "cache-control": "no-store",
+      },
+    });
   }
 
   if (path === "/admin/schema" && method === "POST") {
