@@ -15,3 +15,7 @@ database_id = "f41ef8a8-030c-4e46-a4d3-0bae256b332a"
 [[routes]]
 pattern = "api.suly.cloud"
 custom_domain = true
+
+# نسخة احتياطية يومية من كل الجداول (01:00 UTC = 03:00 القاهرة)
+[triggers]
+crons = ["0 1 * * *"]
