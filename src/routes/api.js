@@ -384,38 +384,104 @@ function textFromBlocks(content) {
     .join("\n");
 }
 
+function anthropicToolsToOpenAi(tools) {
+  const out = [];
+  for (const t of Array.isArray(tools) ? tools : []) {
+    if (!t || !t.name) continue;
+    out.push({
+      type: "function",
+      function: { name: t.name, description: t.description || "", parameters: t.input_schema || { type: "object", properties: {} } },
+    });
+  }
+  return out;
+}
+
 /** جسم Anthropic /v1/messages → جسم OpenAI. */
 function anthropicToOpenAi(body, fallbackModel) {
   const messages = [];
   const sys = textFromBlocks(body?.system);
   if (sys.trim()) messages.push({ role: "system", content: sys });
+
   for (const m of Array.isArray(body?.messages) ? body.messages : []) {
-    const text = textFromBlocks(m?.content);
-    if (!text.trim()) continue;
-    messages.push({ role: m?.role === "assistant" ? "assistant" : "user", content: text });
+    const role = m?.role === "assistant" ? "assistant" : "user";
+    if (!Array.isArray(m?.content)) {
+      const text = textFromBlocks(m?.content);
+      if (text.trim()) messages.push({ role, content: text });
+      continue;
+    }
+    const texts = [];
+    const toolUses = [];
+    const toolResults = [];
+    for (const b of m.content) {
+      if (!b) continue;
+      if (b.type === "text" && typeof b.text === "string") texts.push(b.text);
+      else if (b.type === "tool_use") toolUses.push(b);
+      else if (b.type === "tool_result") toolResults.push(b);
+    }
+    for (const tr of toolResults) {
+      const c = typeof tr.content === "string" ? tr.content : textFromBlocks(tr.content);
+      messages.push({ role: "tool", tool_call_id: tr.tool_use_id || "", content: c || "" });
+    }
+    if (toolUses.length) {
+      messages.push({
+        role: "assistant",
+        content: texts.join("\n") || null,
+        tool_calls: toolUses.map((tu) => ({
+          id: tu.id || "toolu_" + newId(""),
+          type: "function",
+          function: { name: tu.name || "tool", arguments: JSON.stringify(tu.input || {}) },
+        })),
+      });
+    } else if (texts.length) {
+      const text = texts.join("\n");
+      if (text.trim()) messages.push({ role, content: text });
+    }
   }
+
   const out = { model: body?.model || fallbackModel || "", messages };
   if (body?.max_tokens !== undefined) out.max_tokens = body.max_tokens;
   if (body?.temperature !== undefined) out.temperature = body.temperature;
   if (body?.top_p !== undefined) out.top_p = body.top_p;
   if (Array.isArray(body?.stop_sequences) && body.stop_sequences.length) out.stop = body.stop_sequences;
   if (body?.stream === true) out.stream = true;
+
+  const tools = anthropicToolsToOpenAi(body?.tools);
+  if (tools.length) {
+    out.tools = tools;
+    const tc = body?.tool_choice;
+    if (tc && tc.type === "any") out.tool_choice = "required";
+    else if (tc && tc.type === "tool" && tc.name) out.tool_choice = { type: "function", function: { name: tc.name } };
+    else if (tc && tc.type === "auto") out.tool_choice = "auto";
+  }
   return out;
 }
 
-/** رد OpenAI → رد Anthropic. */
+/** رد OpenAI → رد Anthropic (غير ستريمنج). */
 function openAiToAnthropic(payload) {
   const choice = payload?.choices?.[0] || {};
-  const text = typeof choice.message?.content === "string" ? choice.message.content : "";
+  const msg = choice.message || {};
   const u = payload?.usage || {};
+  const content = [];
+  if (typeof msg.content === "string" && msg.content) content.push({ type: "text", text: msg.content });
+  let hasTool = false;
+  for (const tc of Array.isArray(msg.tool_calls) ? msg.tool_calls : []) {
+    hasTool = true;
+    let input = {};
+    try {
+      input = JSON.parse(tc.function?.arguments || "{}");
+    } catch {
+      input = {};
+    }
+    content.push({ type: "tool_use", id: tc.id || "toolu_" + newId(""), name: tc.function?.name || "tool", input });
+  }
   const fr = choice.finish_reason;
   return {
     id: "msg_" + newId(""),
     type: "message",
     role: "assistant",
     model: payload?.model || "",
-    content: text ? [{ type: "text", text }] : [],
-    stop_reason: fr === "length" ? "max_tokens" : fr === "tool_calls" ? "tool_use" : "end_turn",
+    content,
+    stop_reason: hasTool ? "tool_use" : fr === "length" ? "max_tokens" : "end_turn",
     stop_sequence: null,
     usage: { input_tokens: u.prompt_tokens || 0, output_tokens: u.completion_tokens || 0 },
   };
@@ -432,6 +498,20 @@ function anthropicError(status, message, type = "invalid_request_error") {
   return json({ type: "error", error: { type: map[status] || type, message } }, status);
 }
 
+function geminiToolsToOpenAi(tools) {
+  const out = [];
+  for (const t of Array.isArray(tools) ? tools : []) {
+    for (const fd of Array.isArray(t?.functionDeclarations) ? t.functionDeclarations : []) {
+      if (!fd || !fd.name) continue;
+      out.push({
+        type: "function",
+        function: { name: fd.name, description: fd.description || "", parameters: fd.parameters || { type: "object", properties: {} } },
+      });
+    }
+  }
+  return out;
+}
+
 /** جسم Gemini generateContent → جسم OpenAI. */
 function geminiToOpenAi(body, modelName) {
   const messages = [];
@@ -441,9 +521,33 @@ function geminiToOpenAi(body, modelName) {
     if (sys.trim()) messages.push({ role: "system", content: sys });
   }
   for (const c of Array.isArray(body?.contents) ? body.contents : []) {
-    const text = (Array.isArray(c?.parts) ? c.parts : []).map((p) => (typeof p?.text === "string" ? p.text : "")).join("");
-    if (!text.trim()) continue;
-    messages.push({ role: c?.role === "model" ? "assistant" : "user", content: text });
+    const parts = Array.isArray(c?.parts) ? c.parts : [];
+    const texts = [];
+    const calls = [];
+    const responses = [];
+    for (const p of parts) {
+      if (!p) continue;
+      if (typeof p.text === "string") texts.push(p.text);
+      else if (p.functionCall) calls.push(p.functionCall);
+      else if (p.functionResponse) responses.push(p.functionResponse);
+    }
+    for (const r of responses) {
+      messages.push({ role: "tool", tool_call_id: r.name || "", content: JSON.stringify(r.response ?? {}) });
+    }
+    if (calls.length) {
+      messages.push({
+        role: "assistant",
+        content: texts.join("") || null,
+        tool_calls: calls.map((fc) => ({
+          id: "call_" + newId(""),
+          type: "function",
+          function: { name: fc.name || "tool", arguments: JSON.stringify(fc.args || {}) },
+        })),
+      });
+    } else if (texts.length) {
+      const text = texts.join("");
+      if (text.trim()) messages.push({ role: c?.role === "model" ? "assistant" : "user", content: text });
+    }
   }
   const gc = body?.generationConfig || body?.generation_config || {};
   const out = { model: modelName, messages };
@@ -451,18 +555,31 @@ function geminiToOpenAi(body, modelName) {
   if (gc.topP !== undefined) out.top_p = gc.topP;
   if (gc.maxOutputTokens !== undefined) out.max_tokens = gc.maxOutputTokens;
   if (Array.isArray(gc.stopSequences) && gc.stopSequences.length) out.stop = gc.stopSequences;
+  const tools = geminiToolsToOpenAi(body?.tools);
+  if (tools.length) out.tools = tools;
   return out;
 }
 
-/** رد OpenAI → رد Gemini. */
+/** رد OpenAI → رد Gemini (غير ستريمنج). */
 function openAiToGemini(payload) {
   const choice = payload?.choices?.[0] || {};
-  const text = typeof choice.message?.content === "string" ? choice.message.content : "";
+  const msg = choice.message || {};
   const u = payload?.usage || {};
+  const parts = [];
+  if (typeof msg.content === "string" && msg.content) parts.push({ text: msg.content });
+  for (const tc of Array.isArray(msg.tool_calls) ? msg.tool_calls : []) {
+    let args = {};
+    try {
+      args = JSON.parse(tc.function?.arguments || "{}");
+    } catch {
+      args = {};
+    }
+    parts.push({ functionCall: { name: tc.function?.name || "tool", args } });
+  }
   return {
     candidates: [
       {
-        content: { parts: text ? [{ text }] : [], role: "model" },
+        content: { parts, role: "model" },
         finishReason: choice.finish_reason === "length" ? "MAX_TOKENS" : "STOP",
         index: 0,
         safetyRatings: [],
@@ -481,6 +598,249 @@ function geminiError(status, message) {
   const map = { 400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 429: "RESOURCE_EXHAUSTED", 402: "RESOURCE_EXHAUSTED", 502: "INTERNAL" };
   return json({ error: { code: status, message, status: map[status] || "INTERNAL" } }, status);
 }
+
+// ---------- ستريمنج بصيغة Anthropic ----------
+
+function sseFrame(event, data) {
+  return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+/**
+ * بيقرا SSE بتاع OpenAI (اللي streamThrough بيبعته) ويحوّله لأحداث Anthropic:
+ * message_start → content_block_* → message_delta → message_stop.
+ */
+function anthropicStreamFromOpenAi(upstream, { modelName, promptTokens = 1 }) {
+  const decoder = new TextDecoder();
+  const enc = new TextEncoder();
+  const id = "msg_" + newId("");
+  let buffer = "";
+  let blockIndex = -1;
+  let textOpen = false;
+  let stopReason = "stop";
+  let usage = null;
+  let chars = 0;
+  const toolBlocks = new Map();
+
+  const stopText = (controller) => {
+    if (!textOpen) return;
+    controller.enqueue(enc.encode(sseFrame("content_block_stop", { type: "content_block_stop", index: blockIndex })));
+    textOpen = false;
+  };
+
+  return upstream.pipeThrough(
+    new TransformStream({
+      start(controller) {
+        controller.enqueue(
+          enc.encode(
+            sseFrame("message_start", {
+              type: "message_start",
+              message: {
+                id,
+                type: "message",
+                role: "assistant",
+                model: modelName,
+                content: [],
+                stop_reason: null,
+                stop_sequence: null,
+                usage: { input_tokens: promptTokens, output_tokens: 0 },
+              },
+            })
+          )
+        );
+        controller.enqueue(enc.encode(sseFrame("ping", { type: "ping" })));
+      },
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const raw = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          const line = raw.trim();
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          let parsed = null;
+          try {
+            parsed = JSON.parse(payload);
+          } catch {
+            continue;
+          }
+          if (parsed.usage) usage = parsed.usage;
+          const choice = parsed.choices?.[0];
+          const delta = choice?.delta || {};
+          if (typeof delta.content === "string" && delta.content) {
+            if (!textOpen) {
+              blockIndex += 1;
+              textOpen = true;
+              controller.enqueue(
+                enc.encode(sseFrame("content_block_start", { type: "content_block_start", index: blockIndex, content_block: { type: "text", text: "" } }))
+              );
+            }
+            chars += delta.content.length;
+            controller.enqueue(
+              enc.encode(sseFrame("content_block_delta", { type: "content_block_delta", index: blockIndex, delta: { type: "text_delta", text: delta.content } }))
+            );
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const key = tc.index ?? 0;
+              let st = toolBlocks.get(key);
+              if (!st) {
+                stopText(controller);
+                blockIndex += 1;
+                st = { blockIndex, args: "" };
+                toolBlocks.set(key, st);
+                controller.enqueue(
+                  enc.encode(
+                    sseFrame("content_block_start", {
+                      type: "content_block_start",
+                      index: st.blockIndex,
+                      content_block: { type: "tool_use", id: tc.id || "toolu_" + newId(""), name: tc.function?.name || "tool", input: {} },
+                    })
+                  )
+                );
+              }
+              const frag = tc.function?.arguments || "";
+              if (frag) {
+                st.args += frag;
+                chars += frag.length;
+                controller.enqueue(
+                  enc.encode(
+                    sseFrame("content_block_delta", { type: "content_block_delta", index: st.blockIndex, delta: { type: "input_json_delta", partial_json: frag } })
+                  )
+                );
+              }
+            }
+          }
+          if (choice?.finish_reason) stopReason = choice.finish_reason;
+        }
+      },
+      flush(controller) {
+        stopText(controller);
+        for (const st of [...toolBlocks.values()].sort((a, b) => a.blockIndex - b.blockIndex)) {
+          controller.enqueue(enc.encode(sseFrame("content_block_stop", { type: "content_block_stop", index: st.blockIndex })));
+        }
+        const map = { stop: "end_turn", length: "max_tokens", tool_calls: "tool_use", content_filter: "end_turn" };
+        const outTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
+        controller.enqueue(
+          enc.encode(
+            sseFrame("message_delta", {
+              type: "message_delta",
+              delta: { stop_reason: map[stopReason] || "end_turn", stop_sequence: null },
+              usage: { output_tokens: outTokens },
+            })
+          )
+        );
+        controller.enqueue(enc.encode(sseFrame("message_stop", { type: "message_stop" })));
+      },
+    })
+  );
+}
+
+// ---------- ستريمنج بصيغة Gemini (alt=sse) ----------
+
+function geminiStreamFromOpenAi(upstream, { modelName }) {
+  const decoder = new TextDecoder();
+  const enc = new TextEncoder();
+  let buffer = "";
+  let usage = null;
+  let stopReason = "stop";
+  let chars = 0;
+  const calls = new Map();
+
+  const frame = (obj) => enc.encode(`data: ${JSON.stringify(obj)}\n\n`);
+
+  return upstream.pipeThrough(
+    new TransformStream({
+      transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0) {
+          const raw = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          const line = raw.trim();
+          if (!line.startsWith("data:")) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === "[DONE]") continue;
+          let parsed = null;
+          try {
+            parsed = JSON.parse(payload);
+          } catch {
+            continue;
+          }
+          if (parsed.usage) usage = parsed.usage;
+          const choice = parsed.choices?.[0];
+          const delta = choice?.delta || {};
+          if (typeof delta.content === "string" && delta.content) {
+            chars += delta.content.length;
+            controller.enqueue(
+              frame({
+                candidates: [{ content: { parts: [{ text: delta.content }], role: "model" }, index: 0 }],
+                modelVersion: modelName,
+              })
+            );
+          }
+          if (Array.isArray(delta.tool_calls)) {
+            for (const tc of delta.tool_calls) {
+              const key = tc.index ?? 0;
+              let st = calls.get(key);
+              if (!st) {
+                st = { name: tc.function?.name || "tool", args: "" };
+                calls.set(key, st);
+              }
+              if (tc.function?.name) st.name = tc.function.name;
+              if (tc.function?.arguments) {
+                st.args += tc.function.arguments;
+                chars += tc.function.arguments.length;
+              }
+            }
+          }
+          if (choice?.finish_reason) stopReason = choice.finish_reason;
+        }
+      },
+      flush(controller) {
+        const parts = [];
+        for (const st of calls.values()) {
+          let args = {};
+          try {
+            args = JSON.parse(st.args || "{}");
+          } catch {
+            args = {};
+          }
+          parts.push({ functionCall: { name: st.name, args } });
+        }
+        if (parts.length) {
+          controller.enqueue(
+            frame({
+              candidates: [{ content: { parts, role: "model" }, finishReason: "STOP", index: 0 }],
+              modelVersion: modelName,
+            })
+          );
+        }
+        const outTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
+        controller.enqueue(
+          frame({
+            candidates: [
+              {
+                content: { parts: [], role: "model" },
+                finishReason: stopReason === "length" ? "MAX_TOKENS" : "STOP",
+                index: 0,
+              },
+            ],
+            usageMetadata: {
+              promptTokenCount: usage?.prompt_tokens || 0,
+              candidatesTokenCount: outTokens,
+              totalTokenCount: (usage?.prompt_tokens || 0) + outTokens,
+            },
+            modelVersion: modelName,
+          })
+        );
+      },
+    })
+  );
+}
+
+const STREAM_HEADERS = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "x-accel-buffering": "no" };
 
 export async function handleApi(request, env, url) {
   const path = url.pathname.replace(/\/+$/, "");
@@ -548,13 +908,15 @@ export async function handleApi(request, env, url) {
     } catch {
       return anthropicError(400, "الجسم لازم يكون JSON صالح.");
     }
-    if (body?.stream === true) {
-      return anthropicError(400, "الستريمنج على مسار Anthropic لسه مش مدعوم. ابعت stream:false، أو استخدم /v1/chat/completions للستريمنج.");
-    }
     const oai = anthropicToOpenAi(body);
     const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
-    if (result.stream) return anthropicError(400, "الستريمنج على مسار Anthropic لسه مش مدعوم.");
     if (result.status !== 200) return anthropicError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    if (result.stream) {
+      return new Response(anthropicStreamFromOpenAi(result.stream, { modelName: oai.model, promptTokens: estimatePromptTokens(oai.messages) }), {
+        status: 200,
+        headers: STREAM_HEADERS,
+      });
+    }
     return json(openAiToAnthropic(result.payload), 200);
   }
 
@@ -569,13 +931,13 @@ export async function handleApi(request, env, url) {
     } catch {
       body = {};
     }
-    if (gem[2] === "streamGenerateContent") {
-      return geminiError(400, "streamGenerateContent لسه مش مدعوم. استخدم generateContent، أو /v1/chat/completions للستريمنج.");
-    }
     const oai = geminiToOpenAi(body, decodeURIComponent(gem[1]));
+    if (gem[2] === "streamGenerateContent") oai.stream = true;
     const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
-    if (result.stream) return geminiError(400, "الستريمنج على مسار Gemini لسه مش مدعوم.");
     if (result.status !== 200) return geminiError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    if (result.stream) {
+      return new Response(geminiStreamFromOpenAi(result.stream, { modelName: oai.model }), { status: 200, headers: STREAM_HEADERS });
+    }
     return json(openAiToGemini(result.payload), 200);
   }
 
