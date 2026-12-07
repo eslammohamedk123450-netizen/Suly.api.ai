@@ -116,7 +116,7 @@ export default {
     }
   },
 
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // مفيش سر = مفيش خدمة. بنقفل بدل ما نشتغل بسر افتراضي ضعيف.
     if (!env.SESSION_SECRET) {
@@ -131,7 +131,7 @@ export default {
       if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) return harden(await handleApi(request, env, url));
       // حماية CSRF لكل المسارات اللي بتستخدم الكوكي — قبل الدخول والتسجيل كمان.
       if (originBlocked(request, url)) return harden(originRejected());
-      const authResponse = await handleAuth(request, env, url);
+      const authResponse = await handleAuth(request, env, url, ctx);
       if (authResponse) return harden(await withAdminBase(authResponse, env));
       if (url.pathname === "/healthz") {
         const out = { ok: true, app: APP_NAME, brand: BRAND };

@@ -7,8 +7,9 @@ TMP=/tmp/liveproof
 mkdir -p "$TMP"
 chmod 700 "$TMP"
 
-ADMIN_EMAIL="eslammohamedk123450@gmail.com"
-DEMO_EMAIL="demo@suly.cloud"
+# الإيميلات بتتاخد من البيئة، مفيش قيم حقيقية مكتوبة في المستودع.
+ADMIN_EMAIL="${ADMIN_EMAIL:?set ADMIN_EMAIL env var}"
+DEMO_EMAIL="${DEMO_EMAIL:-demo@suly.cloud}"
 
 [ -f .admin_pw ] || { openssl rand -base64 24 | tr -d '\n' > .admin_pw; chmod 600 .admin_pw; }
 [ -f .demo_pw ] || { openssl rand -base64 18 | tr -d '\n' > .demo_pw; chmod 600 .demo_pw; }

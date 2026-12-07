@@ -67,6 +67,15 @@ async function assistantDayGate(env) {
   }
 }
 
+/** فك ترميز آمن: قيمة مشفّرة غلط بترجع فاضي بدل ما ترمي 500. */
+function dec(v) {
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return "";
+  }
+}
+
 // 404 واحدة لكل المسارات الغلط: نفس البايتات ونفس الكود ومن غير أي صدى للمسار المطلوب،
 // عشان الصفحة ماتبقاش وسيلة لمعرفة إن مسار معيّن موجود ولا لأ.
 const NOT_FOUND_HTML =
@@ -330,7 +339,7 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     const all = await listModels(env);
-    const wanted = decodeURIComponent(modelPage[1]);
+    const wanted = dec(modelPage[1]);
     const model = all.find((m) => m.name === wanted) || (await getModel(env, wanted));
     if (!model) return redirect("/models?err=" + encodeURIComponent("الموديل غير موجود"));
     const siblings = all.filter((m) => m.name !== model.name && m.family === model.family);
@@ -520,7 +529,8 @@ export async function handleWeb(request, env, url) {
         packages: TOPUP_PACKAGES,
         pending,
         history,
-        payInfo: await getPayInfo(env),
+        // بيانات التحويل (رقم المحفظة واسم صاحبها) بتظهر بس لحساب بريده متأكد.
+        payInfo: user.email_verified_at ? await getPayInfo(env) : {},
         identity: await getIdentity(env),
         flash: flashFromUrl(url),
       })
@@ -565,13 +575,13 @@ export async function handleWeb(request, env, url) {
   if (transferPage && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    const req = await requestFor(env, user.id, decodeURIComponent(transferPage[1]));
+    const req = await requestFor(env, user.id, dec(transferPage[1]));
     if (!req) return redirect("/billing?err=" + encodeURIComponent("الطلب مش موجود."));
     return html(
       pages.topupTransferPage({
         user,
         req,
-        payInfo: await getPayInfo(env),
+        payInfo: user.email_verified_at ? await getPayInfo(env) : {},
         flash: flashFromUrl(url),
       })
     );
@@ -581,7 +591,7 @@ export async function handleWeb(request, env, url) {
   if (proofUpload && method === "POST") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    const id = decodeURIComponent(proofUpload[1]);
+    const id = dec(proofUpload[1]);
     const form = await readForm(request);
     const raw = String(form.get("proof") || "");
     const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
@@ -900,7 +910,7 @@ export async function handleWeb(request, env, url) {
       for (const d of days) series.push({ label: d.slice(5), requests: map.get(d) || 0 });
     }
     if (adminUserMatch) {
-      const id = decodeURIComponent(adminUserMatch[1]);
+      const id = dec(adminUserMatch[1]);
       target = await one(
         env,
         `SELECT u.*,
@@ -945,7 +955,7 @@ export async function handleWeb(request, env, url) {
   if (backupMatch && method === "GET") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const found = await backupJson(env, decodeURIComponent(backupMatch[1]));
+    const found = await backupJson(env, dec(backupMatch[1]));
     if (!found) return redirect("/admin/backups?err=" + encodeURIComponent("النسخة مش موجودة."));
     const stamp = String(found.meta.created_at || "").replace(/[:.]/g, "-");
     return new Response(found.json, {
@@ -1059,7 +1069,7 @@ export async function handleWeb(request, env, url) {
   if (tAdd && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(tAdd[1]);
+    const name = dec(tAdd[1]);
     const params = new URLSearchParams(await request.text());
     const ups = params.getAll("upstream");
     const out = await addTargets(env, name, params.get("key_id") || "", ups);
@@ -1072,7 +1082,7 @@ export async function handleWeb(request, env, url) {
   if (tPrice && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(tPrice[1]);
+    const name = dec(tPrice[1]);
     const form = await readForm(request);
     const priceOf = (v) => {
       const raw = String(v || "").replace(/,/g, "").trim();
@@ -1092,7 +1102,7 @@ export async function handleWeb(request, env, url) {
   if (tFree && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(tFree[1]);
+    const name = dec(tFree[1]);
     const form = await readForm(request);
     const raw = String(form.get("free_until") || "").trim();
     let freeUntil = null;
@@ -1127,8 +1137,8 @@ export async function handleWeb(request, env, url) {
   if (tAct && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(tAct[1]);
-    const id = decodeURIComponent(tAct[2]);
+    const name = dec(tAct[1]);
+    const id = dec(tAct[2]);
     const act = tAct[3];
     if (act === "up" || act === "down") await moveTarget(env, name, id, act);
     else if (act === "toggle") await toggleTarget(env, name, id);
@@ -1199,7 +1209,7 @@ export async function handleWeb(request, env, url) {
   if (modelToggle && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(modelToggle[1]);
+    const name = dec(modelToggle[1]);
     const model = await getModel(env, name);
     if (!model) return redirect("/admin/models?err=" + encodeURIComponent("الموديل غير موجود"));
     const next = Number(model.enabled) === 1 ? 0 : 1;
@@ -1211,7 +1221,7 @@ export async function handleWeb(request, env, url) {
   if (modelEdit && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const name = decodeURIComponent(modelEdit[1]);
+    const name = dec(modelEdit[1]);
     const model = await getModel(env, name);
     if (!model) return redirect("/admin/models?err=" + encodeURIComponent("الموديل غير موجود"));
     const form = await readForm(request);
@@ -1395,7 +1405,7 @@ export async function handleWeb(request, env, url) {
   if (adminProof && method === "GET") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const proof = await proofFor(env, decodeURIComponent(adminProof[1]));
+    const proof = await proofFor(env, dec(adminProof[1]));
     if (!proof) return new Response("لا يوجد إيصال", { status: 404 });
     const bin = atob(proof.data);
     const bytes = new Uint8Array(bin.length);

@@ -11,7 +11,7 @@ BRAND = "Suly Technology"
 [[d1_databases]]
 binding = "DB"
 database_name = "suly-api"
-database_id = "f41ef8a8-030c-4e46-a4d3-0bae256b332a"
+database_id = "REPLACE_WITH_D1_ID"
 
 [[routes]]
 pattern = "api.suly.cloud"

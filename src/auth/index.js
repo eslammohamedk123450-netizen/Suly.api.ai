@@ -76,6 +76,28 @@ export function isVerified(user) {
   return Boolean(user && user.email_verified_at);
 }
 
+/** عدّاد نافذة زمنية في D1 (نفس جدول rate_limits) — بيرجع { ok, retryAfter }. */
+async function bumpCounter(env, key, windowSec, limit) {
+  const now = Date.now();
+  const windowMs = windowSec * 1000;
+  const w = Math.floor(now / windowMs);
+  const k = key + ":" + w;
+  const retryAfter = Math.max(1, Math.ceil(((w + 1) * windowMs - now) / 1000));
+  try {
+    const row = await one(
+      env,
+      `INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)
+       ON CONFLICT(key) DO UPDATE SET count = rate_limits.count + 1
+       RETURNING count`,
+      [k, String(w)]
+    );
+    const used = Number(row?.count || 1);
+    return { ok: used <= limit, used, limit, retryAfter };
+  } catch {
+    return { ok: true, used: 0, limit, retryAfter };
+  }
+}
+
 /**
  * تطبيع البريد: NFC، حروف صغيرة، ورفض أي حرف مش ASCII أو أي حرف تحكم أو U+FFFD.
  * (كان بيسمح بحساب عنوانه فيه U+FFFD من UTF-8 مش صالح.)
@@ -170,7 +192,7 @@ function codeMessage(code) {
   }
 }
 
-export async function handleAuth(request, env, url) {
+export async function handleAuth(request, env, url, ctx = null) {
   const path = url.pathname.replace(/\/+$/, "") || "/";
   const method = request.method.toUpperCase();
   const googleReady = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
@@ -237,10 +259,43 @@ export async function handleAuth(request, env, url) {
       return html(forgotPage({ sent: url.searchParams.get("sent") === "1", error: url.searchParams.get("err") || "", mailerDown }));
     }
     const form = await readForm(request);
-    const email = String(form.get("email") || "").trim().toLowerCase();
-    const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
-    // نفس الرد سواء البريد موجود أو لأ — عشان محدش يعرف مين مسجل.
-    if (user) await sendCode(env, { user, purpose: "reset", request });
+    const email = normalizeEmail(form.get("email"));
+    // حد التسجيل: 3 في الساعة لكل IP، و10 في الساعة لكل دومين بريد.
+    const signupIp = clientIp(request) || "unknown";
+    const ipGate = await bumpCounter(env, "signup-ip:" + signupIp, 3600, 3);
+    if (!ipGate.ok) {
+      return html(
+        authPage({ mode: "signup", google: googleReady, open: openSignup, code, error: `محاولات تسجيل كتير من الشبكة دي. استنى ${Math.ceil(ipGate.retryAfter / 60)} دقيقة.` }),
+        429,
+        { "retry-after": String(ipGate.retryAfter) }
+      );
+    }
+    const domain = (email.split("@")[1] || "").trim();
+    if (domain) {
+      const domGate = await bumpCounter(env, "signup-dom:" + domain, 3600, 10);
+      if (!domGate.ok) {
+        return html(
+          authPage({ mode: "signup", google: googleReady, open: openSignup, code, error: "عدد حسابات كتير اتفتح من دومين البريد ده في وقت قصير. جرّب بعد شوية." }),
+          429,
+          { "retry-after": String(domGate.retryAfter) }
+        );
+      }
+    }
+    const ip = clientIp(request) || "unknown";
+    // حد إرسال أكواد لكل IP: 5 في الساعة.
+    const gate = await bumpCounter(env, "forgot:" + ip, 3600, 5);
+    if (!gate.ok) {
+      return html(forgotPage({ sent: false, error: `محاولات كتير من الشبكة دي. استنى ${Math.ceil(gate.retryAfter / 60)} دقيقة.`, mailerDown }), 429, {
+        "retry-after": String(gate.retryAfter),
+      });
+    }
+    const user = email ? await one(env, "SELECT * FROM users WHERE email = ?", [email]) : null;
+    // نفس الرد سواء البريد موجود أو لأ، وكود الإرسال بيتم في الخلفية عشان الوقت يبقى ثابت.
+    if (user) {
+      const job = sendCode(env, { user, purpose: "reset", request }).catch(() => {});
+      if (ctx && ctx.waitUntil) ctx.waitUntil(job);
+      else await job;
+    }
     return redirect("/reset?email=" + encodeURIComponent(email) + "&sent=1");
   }
 
@@ -294,6 +349,18 @@ export async function handleAuth(request, env, url) {
       now,
       user.id,
     ]);
+    // تغيير كلمة السر بيقطع كل الجلسات (الـepoch اللي في التوقيع) وبيوقف كل مفاتيح الـAPI،
+    // وبتبعت رسالة تنبيه على البريد.
+    try {
+      await run(env, "UPDATE api_keys SET status = 'disabled' WHERE user_id = ? AND status = 'active'", [user.id]);
+    } catch {}
+    const notice = sendMail({
+      to: user.email,
+      subject: "تم تغيير كلمة السر على Suly AI",
+      html: "<p>كلمة سر حسابك اتغيرت من صفحة الاستعادة، وكل مفاتيح الـAPI القديمة اتوقفت.</p><p>لو مش إنت اللي عملت كده، كلّم الدعم فورًا.</p>",
+    }).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(notice);
+    else await notice;
     return redirect("/login?ok=" + encodeURIComponent("تم تغيير كلمة السر. سجل دخول بكلمة السر الجديدة."));
   }
 
@@ -319,17 +386,24 @@ export async function handleAuth(request, env, url) {
     // المفتاح الأساسي = IP + الحساب: المحاولات من IP تانية مش بتأثر على صاحب الحساب.
     const acctKey = "acct:" + ip + "|" + email;
     const ipKey = "ip:" + ip;
-    const failKeys = [acctKey, ipKey];
+    const emailKey = email ? "email:" + email : "";
+    const failKeys = emailKey ? [acctKey, ipKey, emailKey] : [acctKey, ipKey];
     const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
     const isAdmin = Boolean(user && user.role === "admin");
-    const wait = Math.max(await loginWaitMs(env, acctKey, { admin: isAdmin }), await loginWaitMs(env, ipKey, { admin: true }));
+    // أعلى تأخير من التلات مفاتيح: (IP+الحساب)، والحساب لوحده، والـIP لوحده.
+    const wait = Math.max(
+      await loginWaitMs(env, acctKey, { admin: isAdmin }),
+      // مفتاح الحساب لوحده: تأخير قصير (دقيقة كحد أقصى) — كابح سرعة، مش قفل على صاحب الحساب.
+      emailKey ? await loginWaitMs(env, emailKey, { admin: true }) : 0,
+      await loginWaitMs(env, ipKey, { admin: true })
+    );
     if (wait > 0) {
       const secs = Math.max(1, Math.ceil(wait / 1000));
       return html(
         authPage({
           mode: "login",
           google: googleReady,
-          error: `محاولات دخول كتير. استنى ${secs} ثانية وجرّب تاني.`,
+          error: `محاولات دخول كتير. استنى ${secs} ثانية وجرّب تاني — لو ده مش إنت، جرّب بعد شوية من شبكة تانية.`,
           values: { email },
         }),
         429,

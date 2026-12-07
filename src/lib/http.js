@@ -22,7 +22,14 @@ export function parseCookies(request) {
   for (const part of raw.split(";")) {
     const i = part.indexOf("=");
     if (i < 0) continue;
-    out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+    const name = part.slice(0, i).trim();
+    const raw = part.slice(i + 1).trim();
+    try {
+      out[name] = decodeURIComponent(raw);
+    } catch {
+      // كوكي بتشفير % غلط: بنتجاهله بدل ما الطلب كله يقع بـ500.
+      out[name] = "";
+    }
   }
   return out;
 }

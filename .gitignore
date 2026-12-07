@@ -8,3 +8,4 @@ node_modules/
 .admin_pw
 .demo_pw
 .session_secret
+wrangler.toml
