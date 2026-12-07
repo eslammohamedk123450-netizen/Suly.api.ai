@@ -384,6 +384,88 @@ function textFromBlocks(content) {
     .join("\n");
 }
 
+// ---------- صور وصوت: تحويل بين الصيغ ----------
+
+const IMAGE_MIME = /^image\//i;
+
+/** نوع الصوت بصيغة OpenAI (wav/mp3/…) من نوع الملف. */
+function audioFormatFromMime(mime) {
+  const m = String(mime || "").toLowerCase();
+  if (m.includes("wav") || m.includes("wave")) return "wav";
+  if (m.includes("mpeg") || m.includes("mp3")) return "mp3";
+  if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "m4a";
+  if (m.includes("ogg") || m.includes("opus")) return "ogg";
+  if (m.includes("webm")) return "webm";
+  if (m.includes("flac")) return "flac";
+  return "wav";
+}
+
+/** بلوك صورة/صوت بصيغة Anthropic → جزء OpenAI (image_url أو input_audio). */
+function anthropicMediaToOpenAiPart(b) {
+  const type = String(b?.type || "");
+  const src = b?.source || {};
+  if (type === "image") {
+    if (src.type === "base64" && src.data) {
+      const mime = src.media_type || "image/png";
+      return { type: "image_url", image_url: { url: `data:${mime};base64,${src.data}` } };
+    }
+    if (src.type === "url" && src.url) return { type: "image_url", image_url: { url: src.url } };
+    return null;
+  }
+  if (type === "audio" || type === "input_audio") {
+    const data = b?.input_audio?.data || src.data || b?.data;
+    if (!data) return null;
+    const mime = b?.input_audio?.mime_type || src.media_type || b?.media_type || "audio/wav";
+    return {
+      type: "input_audio",
+      input_audio: { data, format: b?.input_audio?.format || audioFormatFromMime(mime) },
+    };
+  }
+  return null;
+}
+
+/** جزء Gemini (inlineData / fileData) → جزء OpenAI. */
+function geminiMediaToOpenAiPart(p) {
+  const inline = p?.inlineData || p?.inline_data;
+  if (inline && inline.data) {
+    const mime = inline.mimeType || inline.mime_type || "application/octet-stream";
+    if (IMAGE_MIME.test(mime)) return { type: "image_url", image_url: { url: `data:${mime};base64,${inline.data}` } };
+    if (/^audio\//i.test(mime)) return { type: "input_audio", input_audio: { data: inline.data, format: audioFormatFromMime(mime) } };
+    return null;
+  }
+  const file = p?.fileData || p?.file_data;
+  if (file) {
+    const mime = file.mimeType || file.mime_type || "";
+    const uri = file.fileUri || file.file_uri || "";
+    if (uri && IMAGE_MIME.test(mime)) return { type: "image_url", image_url: { url: uri } };
+    return null;
+  }
+  return null;
+}
+
+/** data URL أو رابط → بلوك صورة بصيغة Anthropic. */
+function anthropicImageBlockFromUrl(url) {
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(String(url || ""));
+  if (m) return { type: "image", source: { type: "base64", media_type: m[1], data: m[2] } };
+  if (url) return { type: "image", source: { type: "url", url: String(url) } };
+  return null;
+}
+
+/** data URL أو رابط → جزء صورة بصيغة Gemini. */
+function geminiImagePartFromUrl(url) {
+  const m = /^data:([^;]+);base64,([\s\S]*)$/.exec(String(url || ""));
+  if (m) return { inlineData: { mimeType: m[1], data: m[2] } };
+  if (url) return { fileData: { mimeType: "image/*", fileUri: String(url) } };
+  return null;
+}
+
+/** رد OpenAI ممكن يكون content نص أو مصفوفة أجزاء؛ بنوحّدها. */
+function openAiContentParts(msg) {
+  if (Array.isArray(msg?.content)) return msg.content.filter(Boolean);
+  if (typeof msg?.content === "string" && msg.content) return [{ type: "text", text: msg.content }];
+  return [];
+}
+
 function anthropicToolsToOpenAi(tools) {
   const out = [];
   for (const t of Array.isArray(tools) ? tools : []) {
@@ -410,12 +492,18 @@ function anthropicToOpenAi(body, fallbackModel) {
       continue;
     }
     const texts = [];
+    const parts = [];
     const toolUses = [];
     const toolResults = [];
     for (const b of m.content) {
       if (!b) continue;
-      if (b.type === "text" && typeof b.text === "string") texts.push(b.text);
-      else if (b.type === "tool_use") toolUses.push(b);
+      if (b.type === "text" && typeof b.text === "string") {
+        texts.push(b.text);
+        parts.push({ type: "text", text: b.text });
+      } else if (b.type === "image" || b.type === "audio" || b.type === "input_audio") {
+        const part = anthropicMediaToOpenAiPart(b);
+        if (part) parts.push(part);
+      } else if (b.type === "tool_use") toolUses.push(b);
       else if (b.type === "tool_result") toolResults.push(b);
     }
     for (const tr of toolResults) {
@@ -432,6 +520,14 @@ function anthropicToOpenAi(body, fallbackModel) {
           function: { name: tu.name || "tool", arguments: JSON.stringify(tu.input || {}) },
         })),
       });
+    } else if (parts.some((p) => p.type !== "text")) {
+      // رسالة فيها صورة أو صوت: بتروح كأجزاء (multi-part) مش كنص
+      if (role === "assistant") {
+        const text = texts.join("\n");
+        if (text.trim()) messages.push({ role, content: text });
+      } else {
+        messages.push({ role, content: parts });
+      }
     } else if (texts.length) {
       const text = texts.join("\n");
       if (text.trim()) messages.push({ role, content: text });
@@ -462,7 +558,16 @@ function openAiToAnthropic(payload) {
   const msg = choice.message || {};
   const u = payload?.usage || {};
   const content = [];
-  if (typeof msg.content === "string" && msg.content) content.push({ type: "text", text: msg.content });
+  for (const part of openAiContentParts(msg)) {
+    const t = String(part?.type || "");
+    if (t === "text" && typeof part.text === "string") {
+      if (part.text) content.push({ type: "text", text: part.text });
+    } else if (t === "image_url" || t === "image") {
+      const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url || part.url || "";
+      const block = anthropicImageBlockFromUrl(url);
+      if (block) content.push(block);
+    }
+  }
   let hasTool = false;
   for (const tc of Array.isArray(msg.tool_calls) ? msg.tool_calls : []) {
     hasTool = true;
@@ -523,13 +628,20 @@ function geminiToOpenAi(body, modelName) {
   for (const c of Array.isArray(body?.contents) ? body.contents : []) {
     const parts = Array.isArray(c?.parts) ? c.parts : [];
     const texts = [];
+    const contentParts = [];
     const calls = [];
     const responses = [];
     for (const p of parts) {
       if (!p) continue;
-      if (typeof p.text === "string") texts.push(p.text);
-      else if (p.functionCall) calls.push(p.functionCall);
+      if (typeof p.text === "string") {
+        texts.push(p.text);
+        contentParts.push({ type: "text", text: p.text });
+      } else if (p.functionCall) calls.push(p.functionCall);
       else if (p.functionResponse) responses.push(p.functionResponse);
+      else {
+        const media = geminiMediaToOpenAiPart(p);
+        if (media) contentParts.push(media);
+      }
     }
     for (const r of responses) {
       messages.push({ role: "tool", tool_call_id: "call_" + (r.name || "tool"), content: JSON.stringify(r.response ?? {}) });
@@ -544,6 +656,14 @@ function geminiToOpenAi(body, modelName) {
           function: { name: fc.name || "tool", arguments: JSON.stringify(fc.args || {}) },
         })),
       });
+    } else if (contentParts.some((p) => p.type !== "text")) {
+      // صورة أو صوت في parts → بتروح كأجزاء (multi-part)
+      if (c?.role === "model") {
+        const text = texts.join("");
+        if (text.trim()) messages.push({ role: "assistant", content: text });
+      } else {
+        messages.push({ role: "user", content: contentParts });
+      }
     } else if (texts.length) {
       const text = texts.join("");
       if (text.trim()) messages.push({ role: c?.role === "model" ? "assistant" : "user", content: text });
@@ -566,7 +686,16 @@ function openAiToGemini(payload) {
   const msg = choice.message || {};
   const u = payload?.usage || {};
   const parts = [];
-  if (typeof msg.content === "string" && msg.content) parts.push({ text: msg.content });
+  for (const part of openAiContentParts(msg)) {
+    const t = String(part?.type || "");
+    if (t === "text" && typeof part.text === "string") {
+      if (part.text) parts.push({ text: part.text });
+    } else if (t === "image_url" || t === "image") {
+      const url = typeof part.image_url === "string" ? part.image_url : part.image_url?.url || part.url || "";
+      const g = geminiImagePartFromUrl(url);
+      if (g) parts.push(g);
+    }
+  }
   for (const tc of Array.isArray(msg.tool_calls) ? msg.tool_calls : []) {
     let args = {};
     try {

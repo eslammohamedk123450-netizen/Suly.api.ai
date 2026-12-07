@@ -549,12 +549,21 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
     </div>
 
     <div class="fmtblock">
-      <h3>اللي مش مدعوم على مساري Anthropic وGemini</h3>
+      <h3>الصور والصوت على مساري Anthropic وGemini</h3>
       <ul class="small muted" style="margin:0;padding-inline-start:18px;line-height:1.9">
-        <li><b>الصور: مش مدعومة خالص.</b> لو الرسالة فيها صورة، بتتجاهل والموديل بيقرا النص بس.</li>
-        <li><b>الصوت: مش مدعوم خالص</b> على المسارين دول.</li>
-        <li>على مسار OpenAI (<span class="mono">/v1/chat/completions</span>) الصور والصوت شغالين زي الأول.</li>
+        <li><b>الصور مدعومة على المسارين.</b> على Anthropic ابعت بلوك <span class="mono">image</span> بـ <span class="mono">source.type=base64</span> (أو <span class="mono">url</span>)، وعلى Gemini استخدم <span class="mono">inlineData</span> أو <span class="mono">fileData</span> جوه <span class="mono">parts</span>. بنحوّلها لصيغة المزوّد، والموديل لازم يكون بيفهم صور (زي <span class="mono">suly-onyx-3.0</span>).</li>
+        <li><b>الصوت:</b> التحويل مدعوم (<span class="mono">input_audio</span>)، بس لازم الموديل نفسه يقبل إدخال صوت. الموديلات الحالية نص وصور، فمش بيرجع غير خطأ من المزوّد لو بعتّ صوت.</li>
+        <li>لسه مش مدعوم: الفيديو وملفات PDF على المسارين، والصور في الردود الستريمنج.</li>
       </ul>
+      ${codeBlock(`curl ${baseUrl}/v1/messages \
+  -H "x-api-key: sk-suly-YOUR_KEY" \
+  -H "anthropic-version: 2023-06-01" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"${models[0]?.name || "suly-onyx-5"}","max_tokens":256,"messages":[{"role":"user","content":[{"type":"text","text":"وصف الصورة"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"<base64>"}}]}]}'`)}
+      ${codeBlock(`curl "${baseUrl}/v1beta/models/${models[0]?.name || "suly-onyx-5"}:generateContent" \
+  -H "x-goog-api-key: sk-suly-YOUR_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"contents":[{"parts":[{"text":"وصف الصورة"},{"inlineData":{"mimeType":"image/png","data":"<base64>"}}]}]}'`)}
       <p class="small muted" style="margin-top:10px"><b>الستريمنج مدعوم على التلات مسارات:</b> OpenAI بـ <span class="mono">stream:true</span>، وAnthropic بـ <span class="mono">stream:true</span> (أحداث <span class="mono">message_start</span> / <span class="mono">content_block_delta</span> / <span class="mono">message_delta</span> / <span class="mono">message_stop</span>)، وGemini بـ <span class="mono">:streamGenerateContent?alt=sse</span>. الأدوات (tools / tool_use / functionCall) مدعومة على التلاتة كمان.</p>
     </div>
   </div>
