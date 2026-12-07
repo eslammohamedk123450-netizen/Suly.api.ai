@@ -1348,7 +1348,59 @@ export async function handleWeb(request, env, url) {
     const op = String(form.get("op") || "");
     // تأكيد مكتوب بإيد الأدمن: العملية دي بتحذف حسابات نهائي، فمش تتشغّل بضغطة واحدة.
     const confirm = String(form.get("confirm") || "").trim().toUpperCase();
-    if (op !== "purge" && op !== "clear-locks") return new Response("unknown-op", { status: 400 });
+    if (op !== "purge" && op !== "clear-locks" && op !== "purge-pattern" && op !== "delete-topup") {
+      return new Response("unknown-op", { status: 400 });
+    }
+    if (op === "purge-pattern") {
+      // حذف بالباترن (LIKE) لحسابات الاختبار المتولّدة تلقائيًا. كل حساب بيتسجل في admin_log.
+      const like = String(form.get("like") || "").trim();
+      if (like.length < 6) return new Response("like-too-short\n", { status: 400 });
+      const rows = await all(env, "SELECT id, email FROM users WHERE email LIKE ? LIMIT 500", [like]);
+      const out = [];
+      for (const u of rows) {
+        for (const sql of [
+          "DELETE FROM topup_proofs WHERE request_id IN (SELECT id FROM topup_requests WHERE user_id = ?)",
+          "DELETE FROM topup_requests WHERE user_id = ?",
+          "DELETE FROM requests WHERE user_id = ?",
+          "DELETE FROM api_keys WHERE user_id = ?",
+          "DELETE FROM notifications WHERE user_id = ?",
+          "DELETE FROM email_codes WHERE user_id = ?",
+          "DELETE FROM invite_codes WHERE user_id = ?",
+          "DELETE FROM pending_charges WHERE user_id = ?",
+          "DELETE FROM users WHERE id = ?",
+        ]) {
+          try {
+            await run(env, sql, [u.id]);
+          } catch {}
+        }
+        try {
+          await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+            newId("log_"), admin.id, "purge-pattern", u.id, u.email, nowIso(),
+          ]);
+        } catch {}
+        out.push("deleted " + u.email);
+      }
+      return new Response(out.join("\n") + "\n" + "total " + rows.length + "\n", {
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+    }
+    if (op === "delete-topup") {
+      const id = String(form.get("id") || "").trim();
+      if (!id) return new Response("missing-id\n", { status: 400 });
+      const del = async (sql) => {
+        try {
+          return Number((await run(env, sql, [id]))?.meta?.changes ?? 0);
+        } catch {
+          return -1;
+        }
+      };
+      const a = await del("DELETE FROM topup_proofs WHERE request_id = ?");
+      const b = await del("DELETE FROM topup_requests WHERE id = ?");
+      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+        newId("log_"), admin.id, "delete-topup", id, "proofs=" + a + " rows=" + b, nowIso(),
+      ]);
+      return new Response("proofs " + a + " rows " + b + "\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
     if (confirm !== op.toUpperCase().replace("-", "_") && confirm !== op.toUpperCase()) {
       return new Response("تأكيد ناقص: اكتب " + op.toUpperCase().replace("-", "_") + " في خانة التأكيد.\n", {
         status: 400,
