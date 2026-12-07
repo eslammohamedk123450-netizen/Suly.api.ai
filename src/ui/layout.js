@@ -213,7 +213,6 @@ const NAV = [
   ["/playground", "التجربة", "playground", "bolt"],
   ["/billing", "الرصيد والشحن", "billing", "wallet"],
   ["/usage", "الاستخدام", "usage", "usage"],
-  ["/referrals", "الدعوات", "referrals", "gift"],
   ["/docs", "التوثيق", "docs", "docs"],
   ["/support", "الدعم", "support", "help"],
   ["/account", "الحساب", "account", "account"],

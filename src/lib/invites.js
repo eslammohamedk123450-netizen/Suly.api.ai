@@ -2,9 +2,11 @@
 import { all, one, run, nowIso } from "./db.js";
 import { randomCode } from "./auth.js";
 
+// التسجيل مفتوح افتراضيًا. القيمة دي بتتغير بس من لوحة التحكم (مفتاح «تفعيل الدعوات»).
 export async function signupOpen(env) {
   const row = await one(env, "SELECT value FROM settings WHERE key = 'signup_open'");
-  return String(row?.value || "0") === "1";
+  if (!row) return true;
+  return String(row.value) !== "0";
 }
 
 export async function setSignupOpen(env, open) {

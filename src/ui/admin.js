@@ -629,11 +629,11 @@ export function adminPage({
   </div>`;
 
   const signupCard = `<div class="card">
-    <div class="sec-title"><h2>التسجيل</h2><span class="badge ${open ? "ok" : ""}">${open ? "مفتوح للكل" : "بكود دعوة بس"}</span></div>
-    <p class="small muted">${open ? "أي حد يقدر يعمل حساب من غير كود." : "كل مستخدم عنده كود دعوة شخصي بيقدر يشاركه."}</p>
+    <div class="sec-title"><h2>تفعيل الدعوات</h2><span class="badge ${open ? "" : "ok"}">${open ? "مقفول — التسجيل مفتوح" : "مفعّل — التسجيل بكود"}</span></div>
+    <p class="small muted">${open ? "التسجيل مفتوح لأي حد من غير كود. الأكواد القديمة لسه محفوظة تحت ومش بتظهر للمستخدمين." : "التسجيل محتاج كود دعوة، وصفحة إنشاء الحساب بتطلب الكود."}</p>
     <form method="post" action="/admin/signup-mode">
-      <input type="hidden" name="open" value="${open ? "0" : "1"}">
-      <button class="btn ${open ? "" : "btn-primary"}" type="submit">${open ? "رجّعه بكود دعوة بس" : "افتح التسجيل للكل"}</button>
+      <input type="hidden" name="invites" value="${open ? "1" : "0"}">
+      <button class="btn ${open ? "" : "btn-primary"}" type="submit">${open ? "فعّل الدعوات" : "اقفل الدعوات وافتح التسجيل"}</button>
     </form>
   </div>`;
 

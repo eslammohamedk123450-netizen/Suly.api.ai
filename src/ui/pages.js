@@ -34,7 +34,7 @@ export function landing({ models }) {
     <h1>وصول للموديلات<br>بمفاتيحك</h1>
     <p class="lead">سجّل، خُد مفتاح API، وابدأ تبعت طلباتك على موديلاتنا بأسماء ثابتة.</p>
     <div class="cta">
-      <a class="btn btn-primary" href="/signup">إنشاء حساب بكود دعوة</a>
+      <a class="btn btn-primary" href="/signup">إنشاء حساب</a>
       <a class="btn" href="/docs">شوف التوثيق</a>
     </div>
   </section>
@@ -138,7 +138,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent, mod
     <div class="sec-title" style="margin:0"><h2 style="font-size:17px">مفاتيح الـ API</h2><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span><a class="btn btn-sm" href="/keys">إدارة المفاتيح</a></div>
   </div>
 
-  ${user.role === "admin" ? `<div class="card"><div class="sec-title"><h2>لوحة التحكم</h2><a class="btn btn-sm btn-primary" href="/admin">افتح لوحة التحكم</a></div><p class="small muted">الأرصدة والمستخدمين وأكواد الدعوة.</p></div>` : ""}
+  ${user.role === "admin" ? `<div class="card"><div class="sec-title"><h2>لوحة التحكم</h2><a class="btn btn-sm btn-primary" href="/admin">افتح لوحة التحكم</a></div><p class="small muted">الأرصدة والمستخدمين وطلبات الشحن.</p></div>` : ""}
 
   <div class="card">
     <div class="sec-title"><h2>آخر ٢٠ طلب</h2><a class="small" href="/usage">كل الاستخدام</a></div>
@@ -283,7 +283,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   <div class="grid c2" style="margin-top:18px">
     <div class="card"><h2>العنوان الأساسي</h2>${codeBlock(`${baseUrl}/v1`)}<p class="small muted" style="margin-top:10px">مسار الشات: <span class="mono">/v1/chat/completions</span> — مسار الموديلات: <span class="mono">/v1/models</span></p></div>
-    <div class="card"><h2>المصادقة</h2>${codeBlock('Authorization: Bearer sk-suly-YOUR_KEY')}<p class="small muted" style="margin-top:10px">${user ? 'المفتاح بتاعك موجود في <a href="/dashboard">لوحتك</a>.' : 'المفتاح بيتولد لحسابك بعد التسجيل بكود الدعوة.'}</p></div>
+    <div class="card"><h2>المصادقة</h2>${codeBlock('Authorization: Bearer sk-suly-YOUR_KEY')}<p class="small muted" style="margin-top:10px">${user ? 'المفتاح بتاعك موجود في <a href="/dashboard">لوحتك</a>.' : 'المفتاح بيتولد لحسابك بعد التسجيل.'}</p></div>
   </div>
 
   <div class="card">
@@ -547,12 +547,6 @@ export function accountPage({ user, invite = null, inviteLink = "", flash = "" }
       <tr><td class="muted small" style="width:150px">الرصيد</td><td class="num">${fmtEgpAuto(user.balance_micros)}</td></tr>
       <tr><td class="muted small" style="width:150px">الحد اليومي</td><td class="num">${user.daily_cap_micros > 0 ? fmtEgpAuto(user.daily_cap_micros) : "—"}</td></tr>
     </table>
-  </div>
-  <div class="card">
-    <div class="sec-title"><h2>كود الدعوة بتاعك</h2><span class="muted small">شاركه وخلّي غيرك يعمل حساب</span></div>
-    ${invite ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(invite.code)}">نسخ</button></div>
-      ${inviteLink ? `<div class="keybox" style="margin-top:8px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(inviteLink)}">نسخ الرابط</button></div>` : ""}
-      <p class="small muted" style="margin-top:8px">اللي بيسجّل بكودك: <strong>${invite.used_count || 0}</strong>.</p>` : ""}
   </div>
   <div class="card">
     <div class="sec-title"><h2>الخروج</h2><a class="btn btn-sm" href="/logout">خروج من الحساب</a></div>
@@ -1331,44 +1325,6 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
     })();
   </script>`;
   return shell({ title: "تحويل مبلغ الشحن", user, active: "billing", body });
-}
-
-// ---------- الدعوات ----------
-
-export function referralsPage({ user, invite = null, inviteLink = "", joinedCount = 0, lastJoined = null, flash = "" }) {
-  const revoked = Boolean(invite && invite.revoked);
-  const body = `
-  ${flash}
-  <div class="sec-title"><h1 style="margin:0">الدعوات</h1><span class="muted small">${escapeHtml(user.email)}</span></div>
-  <p class="muted">شارك كودك، وكل واحد بيعمل حساب بيه بيتحسب هنا.</p>
-
-  <div class="card">
-    <div class="sec-title"><h2>كود الدعوة بتاعك</h2>${revoked ? '<span class="badge bad">الكود ملغي</span>' : '<span class="badge ok">شغال</span>'}</div>
-    ${
-      invite
-        ? `<div class="keybox"><code>${escapeHtml(invite.code)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(
-            invite.code
-          )}">نسخ الكود</button></div>
-      <div class="keybox" style="margin-top:10px"><code>${escapeHtml(inviteLink)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(
-            inviteLink
-          )}">نسخ الرابط</button></div>
-      <p class="small muted" style="margin-top:10px">اللي بيفتح الرابط بيلاقي الكود متكتوب لوحده في صفحة التسجيل.</p>
-      ${
-        revoked
-          ? '<p class="small" style="color:var(--warn)">الكود ده اتلغى، فمش هينفع حد يسجّل بيه. كلم الإدارة لو محتاج كود جديد.</p>'
-          : ""
-      }`
-        : '<p class="small muted">مفيش كود دعوة على حسابك لسه. جرّب تحدّث الصفحة.</p>'
-    }
-  </div>
-
-  <div class="grid c2" style="margin-top:18px">
-    <div class="card stat"><div class="label">عدد اللي انضموا بكودك</div><div class="value">${joinedCount}</div><div class="hint">بيزيد أول ما حد يعمل حساب بالكود أو بالرابط</div></div>
-    <div class="card stat"><div class="label">آخر واحد انضم</div><div class="value" style="font-size:19px">${
-      lastJoined ? whenText(lastJoined) : "—"
-    }</div><div class="hint">${lastJoined ? "بتوقيت القاهرة" : "لسه محدش سجّل بكودك"}</div></div>
-  </div>`;
-  return shell({ title: "الدعوات", user, active: "referrals", body });
 }
 
 // ---------- الدعم والمساعدة ----------

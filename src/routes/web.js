@@ -137,8 +137,6 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
       models: await listModels(env),
       daily,
       baseUrl: baseUrl(url),
-      invite,
-      inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
       newKey,
       flash,
     })
@@ -301,12 +299,9 @@ export async function handleWeb(request, env, url) {
   if (path === "/account" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    const invite = await ensureUserInvite(env, user);
     return html(
       pages.accountPage({
         user,
-        invite,
-        inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
         flash: url.searchParams.get("ok") ? `<div class="flash ok">${escapeHtml(url.searchParams.get("ok"))}</div>` : "",
       })
     );
@@ -387,26 +382,6 @@ export async function handleWeb(request, env, url) {
       done
         ? "/billing?ok=" + encodeURIComponent("تم إلغاء طلب الشحن.")
         : "/billing?err=" + encodeURIComponent("مفيش طلب معلق بالرقم ده.")
-    );
-  }
-
-  // ---------- الدعوات ----------
-  if (path === "/referrals" && method === "GET") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return response;
-    const invite = await ensureUserInvite(env, user);
-    const joined = invite
-      ? await one(env, "SELECT COUNT(*) AS c, MAX(created_at) AS last_joined FROM users WHERE invite_code = ?", [invite.code])
-      : null;
-    return html(
-      pages.referralsPage({
-        user,
-        invite,
-        inviteLink: invite ? `${baseUrl(url)}/signup?code=${invite.code}` : "",
-        joinedCount: joined?.c || 0,
-        lastJoined: joined?.last_joined || null,
-        flash: flashFromUrl(url),
-      })
     );
   }
 
@@ -896,13 +871,17 @@ export async function handleWeb(request, env, url) {
   }
 
 
+  // مفتاح «تفعيل الدعوات» في لوحة التحكم: invites=1 يعني التسجيل بكود، وأي حاجة تانية يعني مفتوح.
   if (path === "/admin/signup-mode" && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
     const form = await readForm(request);
-    const open = String(form.get("open") || "") === "1";
-    await setSignupOpen(env, open);
-    return redirect("/admin/codes?ok=" + encodeURIComponent(open ? "التسجيل مفتوح للكل دلوقتي" : "التسجيل رجع بكود دعوة بس"));
+    const invitesOn = String(form.get("invites") || "0") === "1";
+    await setSignupOpen(env, !invitesOn);
+    return redirect(
+      "/admin/codes?ok=" +
+        encodeURIComponent(invitesOn ? "تم تفعيل الدعوات — التسجيل بقى بكود دعوة" : "تم إيقاف الدعوات — التسجيل مفتوح للكل")
+    );
   }
 
   const adminAction = path.match(/^\/admin\/(users|invites)\/([^/]+)\/(balance|cap|status|revoke)$/);
