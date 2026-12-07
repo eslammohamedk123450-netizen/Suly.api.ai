@@ -107,6 +107,7 @@ function levelCard(m, providers, providerModels = {}) {
 
 export function adminPage({
   admin,
+  assistant = null,
   families = [],
   models = [],
   providers = [],
@@ -450,6 +451,21 @@ export function adminPage({
     <p class="small">كل الأسعار اللي بتشوفها بالجنيه. التحويل الداخلي بسعر ثابت <span class="mono">1$ = ${EGP_PER_USD} ج.م</span>، متغيّر من <span class="mono">src/config.js</span> ومش بيتعدل من الشاشة عشان الأرقام متتغيّرش تحت المستخدمين.</p>
   </div>`;
 
+  const assistantCard = assistant
+    ? `<div class="card" style="margin-bottom:14px">
+        <div class="sec-title"><h2>مساعد المنصة</h2><span class="small muted">الموديل اللي بيرد على أسئلة الزوار والمستخدمين</span></div>
+        <p class="small">المساعد بيشتغل بمفتاح أحد المزوّدين، وبيختار أرخص موديل قادر من قائمة النماذج اللي اتجابت من المزوّد. تقدر تثبّت موديل معيّن من هنا.</p>
+        <p class="small">الشغّال دلوقتي: <span class="mono">${escapeHtml(assistant.auto || "مفيش مزوّد جاهز")}</span>${assistant.current ? ' <span class="badge">محدد يدويًا</span>' : ' <span class="badge">تلقائي</span>'}</p>
+        <form method="post" action="/admin/settings/assistant" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+          <select name="assistant_model" style="max-width:440px">
+            <option value="">تلقائي (الأرخص القادر)</option>
+            ${assistant.options.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === assistant.current ? " selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
+          </select>
+          <button class="btn btn-primary" type="submit">حفظ</button>
+        </form>
+      </div>`
+    : "";
+
   const H = (t, note = "") => `<div class="sec-title"><h1 style="margin:0">${t}</h1><span class="muted small">${note}</span></div>`;
 
   const PAGES = {
@@ -461,7 +477,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${mailerCard}${rateCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
   };
 

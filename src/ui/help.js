@@ -161,36 +161,46 @@ export function articleBySlug(slug) {
 }
 
 const WIDGET_CSS = `
-.help-fab{position:fixed;left:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border-radius:999px;border:1px solid var(--accent-line, rgba(124,92,255,.30));background:linear-gradient(135deg,#7C5CFF,#5B7CFF);color:#fff;box-shadow:0 8px 22px rgba(0,0,0,.5);cursor:pointer}
-.help-fab svg{width:21px;height:21px}
+.help-fab{position:fixed;left:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border-radius:999px;border:1px solid var(--accent-line, rgba(124,92,255,.30));background:linear-gradient(135deg,#7C5CFF,#5B7CFF);color:#fff;box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer}
+.help-fab svg{width:22px;height:22px}
 .help-fab:hover{filter:brightness(1.08)}
 .help-fab:focus-visible,.help-panel:focus-visible{outline:2px solid var(--accent, #7C5CFF);outline-offset:2px}
-.help-panel{color:#EDF1F7;position:fixed;left:16px;bottom:70px;z-index:60;width:350px;max-width:calc(100vw - 32px);max-height:min(68vh,500px);display:none;flex-direction:column;background:var(--panel, #0D1016);border:1px solid var(--line2, rgba(255,255,255,.13));border-radius:14px;box-shadow:0 20px 50px rgba(0,0,0,.6);overflow:hidden;direction:rtl;text-align:right}
+.help-panel{color:#EDF1F7;position:fixed;left:16px;bottom:72px;z-index:60;width:360px;max-width:calc(100vw - 32px);height:min(70vh,520px);display:none;flex-direction:column;background:var(--panel, #0D1016);border:1px solid var(--line2, rgba(255,255,255,.13));border-radius:16px;box-shadow:0 22px 54px rgba(0,0,0,.6);overflow:hidden;direction:rtl;text-align:right}
 .help-panel.open{display:flex}
-.help-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;border-bottom:1px solid var(--line, rgba(255,255,255,.07));font-size:13.5px;color:#EDF1F7}
-.help-head strong{color:#EDF1F7;font-weight:700}
-.help-x{background:none;border:none;color:var(--muted, #8A93A3);font-size:14px;line-height:1;cursor:pointer;padding:4px 6px;border-radius:7px;font-family:inherit}
+.help-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line, rgba(255,255,255,.07));background:rgba(255,255,255,.02)}
+.help-who{display:flex;align-items:center;gap:9px;min-width:0}
+.help-who strong{display:block;font-size:13.5px;font-weight:700;color:#EDF1F7;line-height:1.2}
+.help-who small{display:block;font-size:11px;color:#8A93A3;line-height:1.4;margin-top:2px}
+.help-dot{width:8px;height:8px;border-radius:999px;background:#34D399;flex:0 0 auto;box-shadow:0 0 0 3px rgba(52,211,153,.16)}
+.help-x{background:none;border:none;color:var(--muted, #8A93A3);font-size:14px;line-height:1;cursor:pointer;padding:5px 7px;border-radius:7px;font-family:inherit}
 .help-x:hover{background:rgba(255,255,255,.07);color:var(--text, #EDF1F7)}
-.help-search{padding:9px 11px;border-bottom:1px solid var(--line, rgba(255,255,255,.07))}
-.help-search input{width:100%;padding:8px 10px;border-radius:9px;font-size:13px;background:#0A0D12;border:1px solid rgba(255,255,255,.13);color:#EDF1F7;font-family:inherit;outline:none}
-.help-search input::placeholder{color:#5C6575}
-.help-search input:focus{border-color:rgba(124,92,255,.7);box-shadow:0 0 0 3px rgba(124,92,255,.14)}
-.help-list{overflow-y:auto;padding:2px 0;flex:1 1 auto;-webkit-overflow-scrolling:touch}
-.help-item{padding:9px 13px;border-bottom:1px solid rgba(255,255,255,.045)}
-.help-item:last-child{border-bottom:none}
-.help-q{font-size:13px;font-weight:700;margin-bottom:2px;color:#EDF1F7}
-.help-a{font-size:12px;color:#8A93A3;line-height:1.6}
-.help-more{display:inline-block;margin-top:4px;font-size:11.5px}
-.help-empty{padding:13px;font-size:12px;color:var(--muted, #8A93A3);margin:0}
-.help-foot{display:flex;gap:7px;align-items:center;padding:9px 11px;border-top:1px solid var(--line, rgba(255,255,255,.07));flex-wrap:wrap}
-.help-btn{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;padding:7px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.04);color:#EDF1F7;font:inherit;font-size:12.5px;font-weight:600;text-decoration:none;cursor:pointer}
-.help-btn:hover{background:rgba(255,255,255,.08);text-decoration:none}
-.help-btn-primary{background:linear-gradient(135deg,#7C5CFF,#5B7CFF);border-color:transparent;color:#fff;font-weight:700}
-.help-btn-primary:hover{filter:brightness(1.08)}
+.help-list{overflow-y:auto;padding:12px;flex:1 1 auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px}
+.help-msg{max-width:88%;padding:9px 12px;border-radius:13px;font-size:12.8px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+.help-msg.bot{align-self:flex-start;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);border-bottom-right-radius:5px}
+.help-msg.me{align-self:flex-end;background:linear-gradient(135deg,#7C5CFF,#5B7CFF);color:#fff;border-bottom-left-radius:5px}
+.help-msg.err{background:rgba(242,109,109,.10);border-color:rgba(242,109,109,.35);color:#F2B8B8}
+.help-goto{display:inline-flex;align-items:center;gap:6px;margin-top:7px;padding:6px 11px;border-radius:9px;background:rgba(124,92,255,.18);border:1px solid rgba(124,92,255,.4);color:#CFC6FF;font-size:12px;font-weight:700;text-decoration:none}
+.help-goto:hover{background:rgba(124,92,255,.28);text-decoration:none}
+.help-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.help-chip{padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:#C9D0DC;font:inherit;font-size:11.5px;cursor:pointer}
+.help-chip:hover{background:rgba(255,255,255,.09);color:#EDF1F7}
+.help-typing{display:inline-flex;gap:4px;align-items:center;height:12px}
+.help-typing i{width:5px;height:5px;border-radius:999px;background:#8A93A3;display:block;animation:helpBlink 1s infinite}
+.help-typing i:nth-child(2){animation-delay:.15s}
+.help-typing i:nth-child(3){animation-delay:.3s}
+@keyframes helpBlink{0%,60%,100%{opacity:.25}30%{opacity:1}}
+.help-compose{display:flex;gap:7px;padding:9px 11px;border-top:1px solid var(--line, rgba(255,255,255,.07));background:rgba(255,255,255,.015)}
+.help-compose input{flex:1 1 auto;min-width:0;padding:9px 11px;border-radius:10px;font-size:13px;background:#0A0D12;border:1px solid rgba(255,255,255,.13);color:#EDF1F7;font-family:inherit;outline:none}
+.help-compose input::placeholder{color:#5C6575}
+.help-compose input:focus{border-color:rgba(124,92,255,.7);box-shadow:0 0 0 3px rgba(124,92,255,.14)}
+.help-compose button{padding:0 14px;border-radius:10px;border:none;background:linear-gradient(135deg,#7C5CFF,#5B7CFF);color:#fff;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.help-compose button:disabled{opacity:.55;cursor:default}
+.help-foot{display:flex;gap:14px;align-items:center;justify-content:center;padding:8px 11px;border-top:1px solid var(--line, rgba(255,255,255,.07));font-size:11.5px;color:#8A93A3}
+.help-foot a{color:#8A93A3}
+.help-foot a:hover{color:#EDF1F7;text-decoration:none}
 @media(max-width:640px){
-  .help-fab{left:12px;bottom:12px;width:42px;height:42px}
-  .help-fab svg{width:20px;height:20px}
-  .help-panel{left:12px;right:12px;bottom:62px;width:auto;max-width:none;max-height:min(60vh,420px)}
+  .help-fab{left:12px;bottom:12px;width:44px;height:44px}
+  .help-panel{left:12px;right:12px;bottom:64px;width:auto;max-width:none;height:min(74vh,560px)}
 }
 `;
 
@@ -203,66 +213,127 @@ const WIDGET_JS = `
   var fab = document.getElementById('helpFab');
   var panel = document.getElementById('helpPanel');
   if (!fab || !panel) return;
-  var input = document.getElementById('helpSearch');
   var list = document.getElementById('helpList');
+  var form = document.getElementById('helpForm');
+  var input = document.getElementById('helpInput');
+  var sendBtn = document.getElementById('helpSend');
   var closeBtn = document.getElementById('helpClose');
-  var dataEl = document.getElementById('helpFaqData');
-  var items = [];
-  try { items = JSON.parse((dataEl && dataEl.textContent) || '[]'); } catch (e) { items = []; }
-  function norm(s) {
-    return String(s == null ? '' : s).toLowerCase()
-      .replace(/[\\u064B-\\u0652\\u0670\\u0640]/g, '')
-      .replace(/[\\u0623\\u0625\\u0622\\u0671]/g, '\\u0627')
-      .replace(/\\u0649/g, '\\u064A')
-      .replace(/\\u0629/g, '\\u0647')
-      .replace(/\\s+/g, ' ')
-      .trim();
-  }
+  var history = [];
+  var busy = false;
+  var started = false;
+
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  for (var i = 0; i < items.length; i++) {
-    items[i]._n = norm(items[i].q + ' ' + items[i].a + ' ' + (items[i].tags || ''));
+  function scrollDown() { list.scrollTop = list.scrollHeight; }
+
+  function bubble(cls, text) {
+    var d = document.createElement('div');
+    d.className = 'help-msg ' + cls;
+    d.textContent = text;
+    list.appendChild(d);
+    scrollDown();
+    return d;
   }
-  function render(q) {
-    var nq = norm(q);
-    var out = [];
-    for (var i = 0; i < items.length; i++) {
-      if (!nq || items[i]._n.indexOf(nq) >= 0) out.push(items[i]);
+
+  function greeting() {
+    if (started) return;
+    started = true;
+    bubble('bot', 'أهلاً. أنا مساعد Suly، بجاوبك على أسئلة المنصة: الموديلات، المفاتيح، الرصيد، والخطوات على أي صفحة.');
+    var chips = document.createElement('div');
+    chips.className = 'help-chips';
+    var qs = ['إزاي أعمل مفتاح API؟', 'إزاي أزوّد رصيدي؟', 'إيه الفرق بين Onyx و Apex؟'];
+    for (var i = 0; i < qs.length; i++) {
+      (function (q) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'help-chip';
+        b.textContent = q;
+        b.addEventListener('click', function () { send(q); });
+        chips.appendChild(b);
+      })(qs[i]);
     }
-    if (!out.length) {
-      list.innerHTML = '<p class="help-empty">مفيش سؤال مطابق. ابعت لنا من زر «تواصل الآن» تحت.</p>';
-      return;
-    }
-    var html = '';
-    for (var j = 0; j < out.length; j++) {
-      var it = out[j];
-      html += '<div class="help-item"><div class="help-q">' + esc(it.q) + '</div><div class="help-a">' + esc(it.a) + '</div>';
-      if (it.href) html += '<a class="help-more" href="' + esc(it.href) + '">التفاصيل</a>';
-      html += '</div>';
-    }
-    list.innerHTML = html;
+    list.appendChild(chips);
+    scrollDown();
   }
+
+  function addLink(container, link) {
+    if (!link || !link.path) return;
+    var a = document.createElement('a');
+    a.className = 'help-goto';
+    a.href = link.path;
+    a.textContent = 'افتح ' + (link.label || link.path) + ' ←';
+    container.appendChild(a);
+    scrollDown();
+  }
+
+  function fail(text) {
+    var d = bubble('bot err', text);
+    addLink(d, { path: '/support', label: 'صفحة الدعم' });
+  }
+
+  function send(question) {
+    var q = String(question || '').trim();
+    if (!q || busy) return;
+    busy = true;
+    if (sendBtn) sendBtn.disabled = true;
+    if (input) { input.value = ''; }
+    bubble('me', q);
+    var typing = document.createElement('div');
+    typing.className = 'help-msg bot';
+    typing.innerHTML = '<span class="help-typing"><i></i><i></i><i></i></span>';
+    list.appendChild(typing);
+    scrollDown();
+
+    fetch('/assistant/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question: q, history: history.slice(-6) })
+    })
+      .then(function (r) { return r.json().catch(function () { return { ok: false, message: 'حصلت مشكلة في الاتصال.' }; }); })
+      .then(function (data) {
+        if (typing.parentNode) typing.parentNode.removeChild(typing);
+        if (data && data.ok && data.answer) {
+          var d = bubble('bot', data.answer);
+          if (data.link) addLink(d, data.link);
+          history.push({ role: 'user', content: q });
+          history.push({ role: 'assistant', content: String(data.answer).slice(0, 600) });
+        } else {
+          fail((data && data.message) || 'مش قادر أجاوب دلوقتي. جرّب تاني بعد لحظة.');
+        }
+      })
+      .catch(function () {
+        if (typing.parentNode) typing.parentNode.removeChild(typing);
+        fail('مش قادر أوصل للسيرفر دلوقتي. جرّب تاني بعد لحظة.');
+      })
+      .then(function () {
+        busy = false;
+        if (sendBtn) sendBtn.disabled = false;
+        if (input) input.focus();
+      });
+  }
+
   function open() {
     panel.classList.add('open');
     fab.setAttribute('aria-expanded', 'true');
-    render(input ? input.value : '');
+    greeting();
     if (input) input.focus();
   }
   function close() {
     panel.classList.remove('open');
     fab.setAttribute('aria-expanded', 'false');
   }
+
   fab.addEventListener('click', function (e) {
     e.stopPropagation();
     if (panel.classList.contains('open')) close(); else open();
   });
   if (closeBtn) closeBtn.addEventListener('click', close);
-  if (input) input.addEventListener('input', function () { render(input.value); });
-  if (input) input.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') e.preventDefault();
+  if (form) form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    send(input ? input.value : '');
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && panel.classList.contains('open')) close();
@@ -276,36 +347,28 @@ const WIDGET_JS = `
 `;
 
 /**
- * فقاعة المساعدة: زر صغير في الركن + بانل فيه بحث في الأسئلة وزر مراسلة الدعم.
+ * فقاعة المساعد: زر في الركن + بانل شات بيرد من مزوّد المنصة.
  * بتتحقن في كل صفحة من shell() في layout.js.
  */
 export function helpBubble() {
-  const data = JSON.stringify(
-    FAQ.map((f) => ({ q: f.q, a: f.a, href: f.href || "", tags: f.tags || "" }))
-  )
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
   return `
-<button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel" aria-label="المساعدة والدعم" title="المساعدة والدعم">
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9.2 8.8a2.9 2.9 0 1 1 3.9 2.75c-.85.34-1.3 1.05-1.3 1.95v.2"/><circle cx="11.8" cy="17.4" r="1" fill="currentColor" stroke="none"/></svg>
+<button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel" aria-label="مساعد Suly" title="مساعد Suly">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.9-.9L3 20.5l1.6-4.5A8.1 8.1 0 0 1 3.5 11.5 8.4 8.4 0 0 1 12 3.2a8.4 8.4 0 0 1 9 8.3z"/></svg>
 </button>
-<div class="help-panel" id="helpPanel" role="dialog" aria-label="المساعدة">
+<div class="help-panel" id="helpPanel" role="dialog" aria-label="مساعد Suly">
   <div class="help-head">
-    <strong>المساعدة</strong>
+    <div class="help-who">
+      <span class="help-dot" aria-hidden="true"></span>
+      <div><strong>مساعد Suly</strong><small>اسألني عن أي حاجة في المنصة</small></div>
+    </div>
     <button class="help-x" id="helpClose" type="button" aria-label="إغلاق">✕</button>
   </div>
-  <div class="help-search">
-    <input id="helpSearch" type="search" placeholder="دوّر على سؤال…" autocomplete="off" aria-label="ابحث في الأسئلة">
-  </div>
-  <div class="help-list" id="helpList">
-    <noscript><p class="help-empty">البحث محتاج JavaScript. <a href="/support">صفحة الدعم</a> فيها نفس الأسئلة.</p></noscript>
-  </div>
-  <div class="help-foot">
-    <a class="help-btn help-btn-primary" href="${escapeHtml(mailtoUrl(SUPPORT_SUBJECT))}">تواصل الآن</a>
-    <a class="help-btn" href="/support">صفحة الدعم</a>
-  </div>
+  <div class="help-list" id="helpList" aria-live="polite"></div>
+  <form class="help-compose" id="helpForm" autocomplete="off">
+    <input id="helpInput" type="text" maxlength="500" placeholder="اكتب سؤالك…" aria-label="سؤالك">
+    <button type="submit" id="helpSend">إرسال</button>
+  </form>
+  <div class="help-foot"><a href="/support">صفحة الدعم</a><a href="/help">مقالات المساعدة</a></div>
 </div>
-<script type="application/json" id="helpFaqData">${data}</script>
 <script>${WIDGET_JS}</script>`;
 }

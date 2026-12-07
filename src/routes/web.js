@@ -19,6 +19,41 @@ import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest } f
 import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
+import { askAssistant, assistantOptions } from "../lib/assistant.js";
+
+// حدود استخدام مساعد المنصة: في الذاكرة لكل IP، وسقف يومي مشترك في الإعدادات.
+const ASSISTANT_DAILY_CAP = 400;
+const assistantHits = new Map();
+
+function assistantAllow(ip) {
+  const now = Date.now();
+  const windowMs = 3600000;
+  const arr = (assistantHits.get(ip) || []).filter((t) => now - t < windowMs);
+  if (arr.length >= 20) {
+    assistantHits.set(ip, arr);
+    return false;
+  }
+  arr.push(now);
+  assistantHits.set(ip, arr);
+  if (assistantHits.size > 2000) assistantHits.clear();
+  return true;
+}
+
+async function assistantDayGate(env) {
+  try {
+    const day = cairoDay();
+    const row = await one(env, "SELECT value FROM settings WHERE key = 'assistant_count'");
+    const [d, n] = String(row?.value || "").split(":");
+    const count = d === day ? Number(n) || 0 : 0;
+    if (count >= ASSISTANT_DAILY_CAP) return { ok: false };
+    await run(env, "INSERT INTO settings (key, value) VALUES ('assistant_count', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [
+      `${day}:${count + 1}`,
+    ]);
+    return { ok: true };
+  } catch {
+    return { ok: true };
+  }
+}
 
 async function requireAdmin(env, request) {
   const { user, response } = await requireUser(env, request);
@@ -442,6 +477,39 @@ export async function handleWeb(request, env, url) {
     return json(payload, result.status);
   }
 
+  // ---------- مساعد المنصة ----------
+  if (path === "/assistant/chat" && method === "POST") {
+    const user = await currentUser(env, request);
+    const role = user && user.role === "admin" ? "admin" : user ? "user" : "guest";
+    let body = {};
+    try {
+      body = await request.json();
+    } catch {
+      body = {};
+    }
+    const question = String(body?.question ?? "").trim();
+    if (question.length < 2) return json({ ok: false, message: "اكتب سؤالك الأول." }, 400);
+    if (question.length > 500) return json({ ok: false, message: "السؤال طويل شوية. اختصره وابعت تاني." }, 400);
+    const history = Array.isArray(body?.history) ? body.history.slice(-6) : [];
+
+    const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "unknown";
+    if (!assistantAllow(ip)) return json({ ok: false, message: "الأسئلة كتير في وقت قصير. جرّب بعد شوية أو ابعت للدعم." });
+    const gate = await assistantDayGate(env);
+    if (!gate.ok) return json({ ok: false, message: "المساعد مشغول جدًا دلوقتي. جرّب بعد شوية أو ابعت للدعم." });
+
+    const out = await askAssistant(env, { question, history, role });
+    if (!out.ok) {
+      console.log("assistant-fail", out.reason, out.detail || "");
+      const messages = {
+        not_configured: "مساعد المنصة مش متوصّل بمزوّد دلوقتي، فمش هقدر أجاوب.",
+        upstream: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
+        empty: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
+      };
+      return json({ ok: false, message: messages[out.reason] || messages.upstream });
+    }
+    return json({ ok: true, answer: out.text, link: out.link || null });
+  }
+
   // ---------- التوثيق ----------
   if (path === "/docs") {
     const user = await currentUser(env, request);
@@ -513,6 +581,8 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
+    let assistant = null;
+    if (section === "settings") assistant = await assistantOptions(env);
     let backupList = [], lastBackup = null, providerModelLists = {};
     if (section === "providers" || section === "models") providerModelLists = await getProviderModelLists(env);
     if (section === "backups") {
@@ -575,6 +645,7 @@ export async function handleWeb(request, env, url) {
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
+        assistant,
       })
     );
   }
@@ -604,6 +675,16 @@ export async function handleWeb(request, env, url) {
         "cache-control": "no-store",
       },
     });
+  }
+
+  if (path === "/admin/settings/assistant" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const value = String(form.assistant_model || "").trim();
+    if (value && !/^prv_[A-Za-z0-9]+\|.+$/.test(value)) return redirect("/admin/settings?err=" + encodeURIComponent("اختيار غير صالح."));
+    await run(env, "INSERT INTO settings (key, value) VALUES ('assistant_model', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [value]);
+    return redirect("/admin/settings?ok=" + encodeURIComponent(value ? "اتحفظ موديل المساعد." : "المساعد هيختار الموديل لوحده."));
   }
 
   if (path === "/admin/schema" && method === "POST") {
