@@ -54,7 +54,7 @@ const STYLE = `<style>
   .pg-composer .btn{width:100%}
   .pg-bubble,.pg-err{max-width:94%}
 }
-.pg-bubble.md{white-space:normal}
+.pg-bubble.md{white-space:normal;width:100%}
 ${MD_CSS}
 </style>`;
 

@@ -875,7 +875,8 @@ export function playgroundPage({ user, models }) {
     .map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} — ${escapeHtml(m.label)}</option>`)
     .join("");
   const body = `
-  <style>${MD_CSS}</style>
+  <style>${MD_CSS}
+  .chat .msg.md{width:100%;max-width:88%}</style>
   <div class="sec-title"><h1 style="margin:0">التجربة السريعة</h1><span class="muted small">جرّب الموديلات من غير كود</span></div>
   <div class="card" style="margin-bottom:12px">
     <label for="pg-model">الموديل</label>
