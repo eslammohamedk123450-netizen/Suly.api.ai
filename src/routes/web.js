@@ -116,6 +116,49 @@ async function dailySpend(env, userId, days = 7) {
   return out;
 }
 
+/** استهلاك آخر ٧ أيام بالساعة (توقيت القاهرة) من سجل الطلبات الفعلي. */
+async function hourlySpend(env, userId, days = 7) {
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const rows = await all(
+    env,
+    `SELECT created_at, COALESCE(cost_micros, 0) AS cost,
+            COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0) AS tokens
+       FROM requests WHERE user_id = ? AND created_at >= ?`,
+    [userId, since]
+  );
+  const stamp = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Cairo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hour12: false,
+  });
+  const buckets = new Map();
+  for (const r of rows) {
+    const parts = stamp.formatToParts(new Date(r.created_at));
+    const pick = (t) => (parts.find((p) => p.type === t) || {}).value || "";
+    const hour = String(Number(pick("hour")) % 24).padStart(2, "0");
+    const key = `${pick("year")}-${pick("month")}-${pick("day")}T${hour}`;
+    const cur = buckets.get(key) || { spend: 0, tokens: 0, count: 0 };
+    cur.spend += Number(r.cost) || 0;
+    cur.tokens += Number(r.tokens) || 0;
+    cur.count += 1;
+    buckets.set(key, cur);
+  }
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit" });
+  const out = [];
+  for (let d = days - 1; d >= 0; d--) {
+    const dayKey = dayFmt.format(new Date(Date.now() - d * 86400000));
+    for (let h = 0; h < 24; h++) {
+      const key = `${dayKey}T${String(h).padStart(2, "0")}`;
+      const b = buckets.get(key) || { spend: 0, tokens: 0, count: 0 };
+      out.push({ day: dayKey, hour: h, spend: b.spend, tokens: b.tokens, count: b.count });
+    }
+  }
+  return out;
+}
+
 async function renderDashboard(env, request, url, { newKey = null, flash = "" } = {}) {
   const { user } = await requireUser(env, request);
   const day = cairoDay();
@@ -159,6 +202,8 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
       recent: recent.slice(0, 5),
       models: await listModels(env),
       daily,
+      hourly: await hourlySpend(env, user.id),
+      rate: egpRate(),
       baseUrl: baseUrl(url),
       newKey,
       flash,

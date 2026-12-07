@@ -74,66 +74,27 @@ export function setupPage({ error = "" } = {}) {
   return shell({ title: "إعداد", body, showNav: false });
 }
 
-export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null, unread = 0 }) {
+export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], hourly = [], rate = 60, baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null, unread = 0 }) {
   const activeKeys = keys.filter((k) => k.status === "active");
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
   const topupLine = lastTopup
     ? `آخر شحن ${fmtEgpRaw(lastTopup.amount_egp)} ج.م · ${escapeHtml(String(fmtDay(lastTopup.decided_at || lastTopup.created_at)).slice(5))}`
     : "مفيش شحن لسه";
 
-  const mkChart = (W, H, fs) => {
-    const n = daily.length;
-    if (!n) return "";
-    const padX = 16, padT = Math.round(H * 0.135), padB = Math.round(H * 0.17);
-    const vals = daily.map((d) => Number(d.spend) || 0);
-    const max = Math.max(...vals, 1);
-    const x = (i) => padX + (i * (W - padX * 2)) / Math.max(1, n - 1);
-    const y = (v) => padT + (1 - v / max) * (H - padT - padB);
-    const pts = vals.map((v, i) => [x(i), y(v)]);
-    let line = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-    for (let i = 1; i < pts.length; i++) {
-      const [x0, y0] = pts[i - 1];
-      const [x1, y1] = pts[i];
-      const cx = ((x0 + x1) / 2).toFixed(1);
-      line += ` C ${cx} ${y0.toFixed(1)} ${cx} ${y1.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+  const hours = Array.isArray(hourly) ? hourly : [];
+  const dayTotals = (() => {
+    const map = new Map();
+    for (const b of hours) {
+      const cur = map.get(b.day) || { day: b.day, spend: 0, tokens: 0, count: 0 };
+      cur.spend += Number(b.spend) || 0;
+      cur.tokens += Number(b.tokens) || 0;
+      cur.count += Number(b.count) || 0;
+      map.set(b.day, cur);
     }
-    const base = (H - padB).toFixed(1);
-    const area = `${line} L ${pts[n - 1][0].toFixed(1)} ${base} L ${pts[0][0].toFixed(1)} ${base} Z`;
-    const grid = [0, 0.5, 1]
-      .map((f) => {
-        const gy = (padT + (1 - f) * (H - padT - padB)).toFixed(1);
-        return `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="rgba(27,35,52,.08)" stroke-width="1" stroke-dasharray="4 6" />`;
-      })
-      .join("");
-    const dots = pts
-      .map(([px, py], i) => {
-        const last = i === pts.length - 1;
-        return `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${last ? 4 : 2.6}" fill="#FFFFFF" stroke="var(--accent)" stroke-width="${last ? 2.4 : 1.8}" />`;
-      })
-      .join("");
-    const xlabels = daily
-      .map((d, i) => {
-        const label = String(d.day || "").slice(5).replace("-", "/");
-        return `<text x="${x(i).toFixed(1)}" y="${H - Math.round(H * 0.055)}" text-anchor="middle" font-size="${fs}" fill="rgba(27,35,52,.5)" font-family="inherit">${label}</text>`;
-      })
-      .join("");
-    return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="الاستهلاك آخر ٧ أيام">
-      <defs>
-        <linearGradient id="dashFill${W}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28" />
-          <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02" />
-        </linearGradient>
-      </defs>
-      ${grid}
-      <text x="${padX}" y="${padT - 10}" font-size="${fs}" fill="rgba(27,35,52,.45)" font-family="inherit">${fmtEgpAuto(max)}</text>
-      <path d="${area}" fill="url(#dashFill${W})" />
-      <path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
-      ${dots}
-      ${xlabels}
-    </svg>`;
-  };
-  const chartD = daily.length ? mkChart(720, 210, 11) : "";
-  const chartM = daily.length ? mkChart(360, 180, 10) : "";
+    return [...map.values()];
+  })();
+  const weekTotal = dayTotals.reduce((a, d) => a + d.spend, 0);
+  const chartJson = JSON.stringify({ hourly: hours, rate }).replace(/</g, "\\u003c");
 
   const actRows = recent.length
     ? recent
@@ -166,9 +127,15 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   .dash .dhead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:10px}
   .dash .dhead h2{margin:0;font-size:17px}
   .dash .dsum{font-size:13px;color:var(--muted)}
-  .dash .dchart svg{width:100%;height:auto;display:block;direction:ltr}
-  .dash .dchart .cm{display:none}
-  @media (max-width:640px){ .dash .dchart .cd{display:none} .dash .dchart .cm{display:block} }
+  .dash .dchartwrap{position:relative;margin-top:4px}
+  .dash .dchartwrap svg{width:100%;height:auto;display:block;direction:ltr;touch-action:pan-y}
+  .dash .dtip{position:absolute;pointer-events:none;background:#0F1729;color:#fff;border-radius:10px;padding:7px 10px;
+    font-size:11.5px;line-height:1.6;white-space:nowrap;transform:translate(-50%,-115%);opacity:0;transition:opacity .12s ease;
+    box-shadow:0 10px 24px -12px rgba(15,23,41,.7);z-index:3;direction:rtl}
+  .dash .dtip.on{opacity:1}
+  .dash .dtip b{font-weight:800}
+  .dash .ddaybox{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;font-size:12.5px;line-height:1.8}
+  .dash .ddaybox .dd-h{font-weight:800;font-size:13px;margin-inline-end:6px}
   .dash .dkeys{display:flex;align-items:center;gap:14px}
   .dash .dkeys .di{width:44px;height:44px;flex:0 0 44px;border-radius:13px;display:grid;place-items:center;
     background:var(--accent-soft);color:var(--accent)}
@@ -217,13 +184,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   </style>
   ${flash}
   <div class="dash">
-  <div class="dtopbar">
-    <h1>لوحتي</h1>
-    <div class="dquick">
-      <a class="dchip" href="/billing" title="المحفظة والشحن">${ICON_WALLET}<span>${fmtEgpAuto(user.balance_micros)}</span></a>
-      <a class="dbell${unread > 0 ? " has" : ""}" href="/notifications" title="الإشعارات" aria-label="الإشعارات">${ICON_BELL}${unread > 0 ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</a>
-    </div>
-  </div>
+  <div class="dtopbar"><h1>لوحتي</h1></div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
 
   <div class="dtiles">
@@ -253,9 +214,11 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
     <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
     <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي.</p></div>` : ""}
 
-  ${daily.length ? `<div class="dcard dchart">
-    <div class="dhead"><h2>الاستهلاك آخر ٧ أيام</h2><span class="dsum">${fmtEgpAuto(daily.reduce((a, b) => a + (Number(b.spend) || 0), 0))}</span></div>
-    <div class="cd">${chartD}</div><div class="cm">${chartM}</div>
+  ${hours.length ? `<div class="dcard dchart">
+    <div class="dhead"><h2>الاستهلاك آخر ٧ أيام</h2><span class="dsum">${fmtEgpAuto(weekTotal)}</span></div>
+    <div class="dchartwrap" id="dchart"></div>
+    <div class="ddaybox" id="dday"><span class="muted small">مرّر على المنحنى أو المسه تشوف استهلاك كل ساعة — واضغط على يوم تشوف تفصيله.</span></div>
+    <script type="application/json" id="dchartdata">${chartJson}</script>
   </div>` : ""}
 
   <div class="dcard dkeys">
@@ -271,6 +234,114 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
     <div class="dhead"><h2>الأنشطة</h2><a class="small" href="/usage">كل الاستخدام</a></div>
     ${actRows}
   </div>
+
+  <script>
+  (function () {
+    var el = document.getElementById('dchart');
+    var raw = document.getElementById('dchartdata');
+    if (!el || !raw) return;
+    var D = {};
+    try { D = JSON.parse(raw.textContent || '{}'); } catch (e) { return; }
+    var H = D.hourly || [];
+    if (!H.length) return;
+    var RATE = Number(D.rate) || 60;
+    var W = 720, HH = 210, padX = 16, padT = 26, padB = 30;
+    var max = 1, i;
+    for (i = 0; i < H.length; i++) if (Number(H[i].spend) > max) max = Number(H[i].spend);
+    var step = (W - padX * 2) / Math.max(1, H.length - 1);
+    function X(k) { return padX + k * step; }
+    function Y(v) { return padT + (1 - v / max) * (HH - padT - padB); }
+    function egp(micros) {
+      var v = (Number(micros) || 0) / 1000000 * RATE;
+      var d = v >= 100 ? 0 : v >= 1 ? 2 : 4;
+      return v.toFixed(d) + ' ج.م';
+    }
+    function tok(n) {
+      n = Number(n) || 0;
+      if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+      if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+      return String(n);
+    }
+    var line = '', k;
+    for (k = 0; k < H.length; k++) line += (k ? ' L ' : 'M ') + X(k).toFixed(1) + ' ' + Y(Number(H[k].spend) || 0).toFixed(1);
+    var base = (HH - padB).toFixed(1);
+    var area = line + ' L ' + X(H.length - 1).toFixed(1) + ' ' + base + ' L ' + X(0).toFixed(1) + ' ' + base + ' Z';
+    var grid = '';
+    [0, 0.5, 1].forEach(function (f) {
+      var gy = (padT + (1 - f) * (HH - padT - padB)).toFixed(1);
+      grid += '<line x1="' + padX + '" y1="' + gy + '" x2="' + (W - padX) + '" y2="' + gy + '" stroke="rgba(27,35,52,.08)" stroke-width="1" stroke-dasharray="4 6"/>';
+    });
+    var xlab = '';
+    for (var d = 0; d < 7; d++) {
+      var idx = d * 24 + 12;
+      if (idx > H.length - 1) idx = H.length - 1;
+      var lab = String(H[idx].day || '').slice(5).replace('-', '/');
+      xlab += '<text x="' + X(idx).toFixed(1) + '" y="' + (HH - 8) + '" text-anchor="middle" font-size="11" fill="rgba(27,35,52,.5)" font-family="inherit">' + lab + '</text>';
+    }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + HH + '" role="img" aria-label="الاستهلاك آخر ٧ أيام">'
+      + '<defs><linearGradient id="dashFill2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--accent)" stop-opacity="0.28"/><stop offset="100%" stop-color="var(--accent)" stop-opacity="0.02"/></linearGradient></defs>'
+      + grid
+      + '<rect id="dband" x="0" y="' + padT + '" width="0" height="' + (HH - padT - padB) + '" fill="var(--accent)" opacity="0.07" rx="4"/>'
+      + '<path d="' + area + '" fill="url(#dashFill2)"/>'
+      + '<path d="' + line + '" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>'
+      + '<line id="dhline" x1="0" y1="' + padT + '" x2="0" y2="' + base + '" stroke="var(--accent)" stroke-width="1" stroke-dasharray="3 4" opacity="0"/>'
+      + '<circle id="dhdot" r="4" fill="#ffffff" stroke="var(--accent)" stroke-width="2.4" opacity="0"/>'
+      + xlab + '</svg><div class="dtip" id="dtip"></div>';
+    el.innerHTML = svg;
+    var svgEl = el.querySelector('svg'), tip = el.querySelector('.dtip'),
+        hline = el.querySelector('#dhline'), dot = el.querySelector('#dhdot'), band = el.querySelector('#dband');
+
+    function idxFrom(clientX) {
+      var r = svgEl.getBoundingClientRect();
+      var nx = (clientX - r.left) / r.width * W;
+      var k2 = Math.round((nx - padX) / step);
+      if (k2 < 0) k2 = 0;
+      if (k2 > H.length - 1) k2 = H.length - 1;
+      return k2;
+    }
+    function show(k2) {
+      var b = H[k2];
+      var px = X(k2), py = Y(Number(b.spend) || 0);
+      hline.setAttribute('x1', px); hline.setAttribute('x2', px); hline.setAttribute('opacity', '0.55');
+      dot.setAttribute('cx', px); dot.setAttribute('cy', py); dot.setAttribute('opacity', '1');
+      var hh = String(b.hour).padStart(2, '0') + ':00';
+      tip.innerHTML = '<b>' + String(b.day).slice(5).replace('-', '/') + ' · ' + hh + '</b><br>' + egp(b.spend) + ' · ' + tok(b.tokens) + ' توكن · ' + (Number(b.count) || 0) + ' طلب';
+      tip.style.left = (px / W * 100) + '%';
+      tip.style.top = (py / HH * 100) + '%';
+      tip.classList.add('on');
+    }
+    function hide() {
+      tip.classList.remove('on');
+      hline.setAttribute('opacity', '0');
+      dot.setAttribute('opacity', '0');
+    }
+    function dayDetail(k2) {
+      var day = H[k2].day, spend = 0, tokens = 0, count = 0, best = null;
+      for (var j = 0; j < H.length; j++) {
+        if (H[j].day !== day) continue;
+        spend += Number(H[j].spend) || 0;
+        tokens += Number(H[j].tokens) || 0;
+        count += Number(H[j].count) || 0;
+        if (!best || Number(H[j].spend) > Number(best.spend)) best = H[j];
+      }
+      var box = document.getElementById('dday');
+      if (box) {
+        box.innerHTML = '<span class="dd-h">' + String(day).slice(5).replace('-', '/') + '</span>'
+          + egp(spend) + ' · ' + tok(tokens) + ' توكن · ' + count + ' طلب'
+          + (best && Number(best.spend) > 0 ? ' · أعلى ساعة ' + String(best.hour).padStart(2, '0') + ':00 بـ ' + egp(best.spend) : ' · مفيش استهلاك في اليوم ده');
+      }
+      var dayIndex = Math.floor(k2 / 24);
+      band.setAttribute('x', X(dayIndex * 24).toFixed(1));
+      band.setAttribute('width', Math.max(step * 24, 2).toFixed(1));
+    }
+    svgEl.addEventListener('mousemove', function (e) { show(idxFrom(e.clientX)); });
+    svgEl.addEventListener('mouseleave', hide);
+    svgEl.addEventListener('touchstart', function (e) { if (e.touches[0]) show(idxFrom(e.touches[0].clientX)); }, { passive: true });
+    svgEl.addEventListener('touchmove', function (e) { if (e.touches[0]) show(idxFrom(e.touches[0].clientX)); }, { passive: true });
+    svgEl.addEventListener('touchend', function () { setTimeout(hide, 1800); });
+    svgEl.addEventListener('click', function (e) { dayDetail(idxFrom(e.clientX)); });
+  })();
+  </script>
 
   ${user.role === "admin" ? `<div class="dcard dkeys">
     <div class="di">${ICON_CHART}</div>

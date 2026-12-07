@@ -27,7 +27,17 @@ export async function currentUser(env, request) {
   const cookies = parseCookies(request);
   const uid = await verifySession(secret(env), cookies[COOKIE]);
   if (!uid) return null;
-  return await one(env, "SELECT * FROM users WHERE id = ?", [uid]);
+  try {
+    // عدد الإشعارات غير المقروءة بيتحسب هنا مرة واحدة، عشان الجرس يظهر في كل صفحة.
+    return await one(
+      env,
+      `SELECT u.*, (SELECT COUNT(*) FROM notifications n WHERE n.user_id = u.id AND n.read_at IS NULL) AS unread_count
+         FROM users u WHERE u.id = ?`,
+      [uid]
+    );
+  } catch (e) {
+    return await one(env, "SELECT * FROM users WHERE id = ?", [uid]);
+  }
 }
 
 export async function requireUser(env, request) {

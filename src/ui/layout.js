@@ -2,6 +2,7 @@ import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { helpCss, helpBubble } from "./help.js";
 import { brandCss, brandHead, brandMark } from "./brand.js";
+import { fmtEgpAuto } from "../lib/money.js";
 
 const CSS = `
 :root{
@@ -153,7 +154,23 @@ svg{max-width:100%;height:auto}
 .sidebar-foot a{display:flex;align-items:center;gap:7px;color:var(--muted)}
 .app-main{margin-right:236px;min-height:100vh;display:flex;flex-direction:column}
 .app-main main{padding:24px 0 56px;flex:1 0 auto;width:100%}
-.mobilebar{display:none}
+.mobilebar{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:22}
+.mobilebar .menubtn{display:none}
+.mobilebar .t{font-weight:800;font-size:14.5px}
+.mobilebar .tbbar{margin-inline-start:auto;display:flex;align-items:center;gap:8px}
+.mobilebar .tchip{display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 12px;border-radius:999px;
+  border:1px solid var(--line);background:var(--bg2);color:var(--text);font-weight:800;font-size:13px;text-decoration:none;white-space:nowrap}
+.mobilebar .tchip svg{width:17px;height:17px;flex:0 0 17px;color:var(--accent)}
+.mobilebar .tchip:hover{border-color:var(--accent-line);background:var(--accent-soft)}
+.mobilebar .tbell{position:relative;width:36px;height:36px;flex:0 0 36px;border-radius:999px;border:1px solid var(--line);
+  background:var(--bg2);color:var(--muted);display:grid;place-items:center;text-decoration:none}
+.mobilebar .tbell svg{width:18px;height:18px}
+.mobilebar .tbell.has{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+.mobilebar .tbell i{position:absolute;top:-4px;inset-inline-end:-4px;min-width:17px;height:17px;border-radius:999px;
+  background:#E5484D;color:#fff;font-style:normal;font-size:10px;font-weight:800;display:grid;place-items:center;
+  padding:0 4px;border:2px solid var(--panel)}
+@media(max-width:900px){.mobilebar .menubtn{display:inline-flex;align-items:center;justify-content:center;
+  background:var(--bg2);border:1px solid var(--line2);color:var(--text);border-radius:9px;padding:4px 10px;font-size:16px;cursor:pointer;line-height:1}}
 @media(max-width:640px){.hide-sm{display:none}
   .chart{display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:10px}
 .chart .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px;height:100%;background:rgba(255,255,255,.03);border-radius:10px;padding:6px 4px}
@@ -166,9 +183,11 @@ svg{max-width:100%;height:auto}
   .sidebar{transform:translateX(100%);transition:transform .18s ease;box-shadow:-24px 0 48px rgba(0,0,0,.5)}
   .sidebar.open{transform:none}
   .app-main{margin-right:0}
-  .mobilebar{display:flex;align-items:center;gap:10px;height:54px;padding:0 14px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(7,8,11,.94);backdrop-filter:blur(10px);z-index:20}
-  .mobilebar button{background:rgba(255,255,255,.04);border:1px solid var(--line2);color:var(--text);border-radius:9px;padding:4px 10px;font-size:16px;cursor:pointer;line-height:1}
-  .mobilebar .t{font-weight:700;font-size:14px}
+  .mobilebar{height:52px;padding:0 12px}
+  .mobilebar .t{font-size:13.5px}
+  .mobilebar .tchip{height:32px;padding:0 10px;font-size:12px}
+  .mobilebar .tbell{width:32px;height:32px;flex-basis:32px}
+  .mobilebar .tbell svg{width:16px;height:16px}
   .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:35;display:none}
   .scrim.on{display:block}
 }
@@ -270,9 +289,13 @@ ${brand ? brandHead() : ""}
 </aside>
 <div class="scrim" id="scrim"></div>
 <div class="app-main">
-  <header class="mobilebar">
-    <button id="sideToggle" aria-label="القائمة">☰</button>
+  <header class="mobilebar topbar">
+    <button id="sideToggle" class="menubtn" aria-label="القائمة">☰</button>
     <span class="t">${escapeHtml(APP_NAME)}</span>
+    <div class="tbbar">
+      <a class="tchip" href="/billing" title="المحفظة والشحن">${ICONS.wallet}<span>${fmtEgpAuto(user.balance_micros)}</span></a>
+      <a class="tbell${Number(user.unread_count) > 0 ? " has" : ""}" href="/notifications" title="الإشعارات" aria-label="الإشعارات">${ICONS.bell}${Number(user.unread_count) > 0 ? `<i>${Number(user.unread_count) > 9 ? "9+" : Number(user.unread_count)}</i>` : ""}</a>
+    </div>
   </header>
   <main><div class="wrap">${body}</div></main>
 </div>
