@@ -54,7 +54,7 @@ export default {
       try {
         await refreshEgpRate(env);
       } catch {}
-      if (url.pathname.startsWith("/v1/")) return await handleApi(request, env, url);
+      if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) return await handleApi(request, env, url);
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return authResponse;
       if (url.pathname === "/healthz") {
@@ -69,7 +69,7 @@ export default {
       return await handleWeb(request, env, url);
     } catch (err) {
       console.error("unhandled", err && err.stack ? err.stack : err);
-      if (url.pathname.startsWith("/v1/")) {
+      if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) {
         return json({ error: { message: "خطأ داخلي في السيرفر.", type: "server_error" } }, 500);
       }
       const ref = Math.random().toString(36).slice(2, 8).toUpperCase();
