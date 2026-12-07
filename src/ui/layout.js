@@ -121,6 +121,7 @@ svg{max-width:100%;height:auto}
 .footer-links a{color:var(--muted);text-decoration:none}
 .footer-links a:hover{color:var(--accent)}
 .footer .wrap{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.app-main .footer{padding:18px 22px 34px;border-top:1px solid var(--line)}
 .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .keybox code{flex:1 1 240px;background:#06080C;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-family:ui-monospace,monospace;font-size:12.5px;direction:ltr;text-align:left;overflow-x:auto;white-space:nowrap}
 .bar{height:6px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:7px}
@@ -263,7 +264,7 @@ function confirmDialog() {
     <p id="sulyConfirmMsg"></p>
     <div class="sd-actions">
       <button type="button" class="sd-danger" id="sulyConfirmYes">\u062d\u0630\u0641</button>
-      <button type="button" id="sulyConfirmNo">\u0625\u0644\u063a\u0627\u0621</button>
+      <button type="button" id="sulyConfirmNo">\u0631\u062c\u0648\u0639</button>
     </div>
   </div>
 </dialog>`;
@@ -286,6 +287,7 @@ const CONFIRM_JS = `
     t.textContent=o.title||"\u062a\u0623\u0643\u064a\u062f";
     m.textContent=o.message||"";
     yes.textContent=o.confirmLabel||"\u062d\u0630\u0641";
+    no.textContent=o.cancelLabel||"\u0631\u062c\u0648\u0639";
     yes.className=o.danger===false?"sd-ok":"sd-danger";
     dlg.showModal();
     return new Promise(function(res){ resolver=res; });
@@ -302,6 +304,7 @@ const CONFIRM_JS = `
       message:msg,
       title:f.getAttribute("data-confirm-title")||"\u062a\u0623\u0643\u064a\u062f",
       confirmLabel:f.getAttribute("data-confirm-label")||"\u062d\u0630\u0641",
+      cancelLabel:f.getAttribute("data-confirm-cancel-label")||"\u0631\u062c\u0648\u0639",
       danger:f.getAttribute("data-confirm-danger")!=="0"
     }).then(function(ok){
       if(ok){ f.setAttribute("data-confirmed","1"); if(f.requestSubmit) f.requestSubmit(); else f.submit(); }
@@ -387,6 +390,11 @@ ${brand ? brandHead() : ""}
     </div>
   </header>
   <main><div class="wrap">${body}</div></main>
+  <footer class="footer"><div class="wrap footer-legal">
+    <span>${escapeHtml(BRAND)}</span>
+    <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}">${escapeHtml(l.label)}</a>`).join("")}</nav>
+    <span>${escapeHtml(APP_NAME)}</span>
+  </div></footer>
 </div>
 ${confirmDialog()}
 ${helpBubble()}

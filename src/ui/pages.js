@@ -434,16 +434,27 @@ export function copyField(value, label = "") {
 }
 
 export function docsPage({ user, models, baseUrl }) {
+  const money = (v) => (Number.isFinite(v) ? v.toFixed(2) + " ج.م" : '<span class="badge warn">غير محدد</span>');
   const modelRows = models
-    .map(
-      (m) => `<tr>
+    .map((m) => {
+      // الموديل المجاني في فترة الإطلاق: بنقول إنه مجاني، والسعر المكتوب هو سعر ما بعد الإطلاق.
+      if (m.freeNow) {
+        return `<tr>
+        <td class="mono">${escapeHtml(m.name)}</td>
+        <td>${escapeHtml(m.label)} <span class="badge ok">مجاني</span></td>
+        <td class="small muted">${escapeHtml(m.description || "")}</td>
+        <td class="num" colspan="2"><b>مجاني دلوقتي</b>${m.freeLabel ? ` <span class="small muted">(لحد ${escapeHtml(m.freeLabel)})</span>` : ""}
+          <div class="small muted">بعد الإطلاق: ${money(m.price_in_egp)} إدخال / ${money(m.price_out_egp)} إخراج لكل مليون توكن</div></td>
+      </tr>`;
+      }
+      return `<tr>
         <td class="mono">${escapeHtml(m.name)}</td>
         <td>${escapeHtml(m.label)}</td>
         <td class="small muted">${escapeHtml(m.description || "")}</td>
-        <td class="num">${Number.isFinite(m.price_in_egp) ? m.price_in_egp.toFixed(2) + " ج.م" : '<span class="badge warn">غير محدد</span>'}</td>
-        <td class="num">${Number.isFinite(m.price_out_egp) ? m.price_out_egp.toFixed(2) + " ج.م" : '<span class="badge warn">غير محدد</span>'}</td>
-      </tr>`
-    )
+        <td class="num">${money(m.price_in_egp)}</td>
+        <td class="num">${money(m.price_out_egp)}</td>
+      </tr>`;
+    })
     .join("");
 
   const curl = `curl ${baseUrl}/v1/chat/completions \\
@@ -1765,7 +1776,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
           <div class="hsub">${fmtEgpRaw(pending.amount_egp)} ج.م · ${escapeHtml(pending.code || pending.id.slice(-6))}</div>
           <div class="actions" style="margin-top:10px;gap:8px;flex-wrap:wrap">
             <a class="btn btn-sm btn-primary" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
-            <form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="إلغاء الطلب">
+            <form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="أيوه، الغي الطلب" data-confirm-cancel-label="رجوع">
               <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
               <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
             </form>
@@ -2087,7 +2098,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
     <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
       <a class="btn btn-sm" href="/billing">رجوع للرصيد</a>
       ${["pending", "review"].includes(req.status)
-        ? `<form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="إلغاء الطلب">
+        ? `<form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="أيوه، الغي الطلب" data-confirm-cancel-label="رجوع">
              <input type="hidden" name="id" value="${escapeHtml(req.id)}">
              <button class="btn btn-sm btn-danger" type="submit">إلغاء الطلب</button>
            </form>`

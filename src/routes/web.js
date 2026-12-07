@@ -785,7 +785,8 @@ export async function handleWeb(request, env, url) {
 
   if (path === "/docs") {
     const user = await currentUser(env, request);
-    return html(pages.docsPage({ user, models: await listModels(env), baseUrl: baseUrl(url) }));
+    const docsModels = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
+    return html(pages.docsPage({ user, models: docsModels, baseUrl: baseUrl(url) }));
   }
 
   // ---------- الدعم والمساعدة ----------

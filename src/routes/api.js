@@ -19,8 +19,10 @@ function apiError(status, message, type = "invalid_request_error", code = null, 
 }
 
 async function authenticate(env, request, url = null) {
-  // المفتاح من الهيدر بس — مفيش قبول للمفتاح في الـquery string (بيتسجل في اللوجات وبيتسرب).
-  const token = bearer(request) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key");
+  // المفتاح من الهيدر. استثناء واحد: مسارات Gemini (?key=) لأن مكتبات جوجل الرسمية
+  // مابتعرفش تبعت هيدر مفتاح — بنقبل ?key= هناك بس، مش على /v1/chat/completions.
+  const geminiKey = url && /^\/v1(beta)?\/models\//.test(new URL(request.url).pathname) ? url.searchParams.get("key") : null;
+  const token = bearer(request) || request.headers.get("x-api-key") || request.headers.get("x-goog-api-key") || (geminiKey || "").trim() || null;
   if (!token) return { error: apiError(401, "مفيش مفتاح في الهيدر. ابعت Authorization: Bearer sk-suly-...", "authentication_error", "missing_api_key") };
   const hash = await sha256Hex(token);
   const row = await one(
@@ -306,13 +308,15 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
             controller.enqueue(new TextEncoder().encode(line + "\n\n"));
             continue;
           }
+          // اسم الموديل اللي العميل طلبه هو اللي بيرجع في كل chunk — مش اسم المزوّد.
+          if (parsed && typeof parsed === "object") parsed.model = model.name;
           if (parsed.usage) usage = parsed.usage;
           const delta = parsed.choices?.[0]?.delta;
           if (delta?.content) chars += String(delta.content).length;
           if (Array.isArray(delta?.tool_calls)) {
             for (const tc of delta.tool_calls) chars += String(tc?.function?.arguments || "").length;
           }
-          controller.enqueue(new TextEncoder().encode(line + "\n\n"));
+          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(parsed)}\n\n`));
         }
       },
       async flush(controller) {
@@ -580,6 +584,29 @@ export async function runChatCompletion(env, user, keyId, body) {
     });
     console.log("upstream-error", model.name, status, e?.code || "", String(e?.message || "").slice(0, 300));
     return errorBody(status, "الموديل مش متاح دلوقتي. جرّب تاني بعد لحظة أو جرّب موديل تاني.", "upstream_error", e?.code || "upstream_error");
+  }
+
+  // موديلات التفكير: لو max_tokens صغير خلص كله على التفكير، المحتوى بيرجع فاضي.
+  // رد فاضي بـ200 مش مفيد لحد — بنرجع خطأ واضح بدل ما نخصم على لا شيء.
+  if (!String(out.text || "").trim() && !out.tool_calls && out.finish_reason === "length") {
+    leaveFlight(flightKey);
+    await record(env, {
+      userId: user.id,
+      keyId,
+      model: model.name,
+      promptTokens: 0,
+      completionTokens: 0,
+      cost: 0,
+      status: 400,
+      latency: Date.now() - started,
+      attempts: JSON.stringify(out.attempts || []),
+    });
+    return errorBody(
+      400,
+      "الرد رجع فاضي لأن max_tokens (" + String(opts.max_tokens) + ") خلص كله على التفكير الداخلي للموديل. زوّد max_tokens (جرّب 500 أو أكتر) وجرّب تاني.",
+      "invalid_request_error",
+      "empty_completion"
+    );
   }
 
   const latency = Date.now() - started;

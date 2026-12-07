@@ -1,5 +1,5 @@
 // كل حاجة الدخول والتسجيل هنا. عشان استبدال النظام (مثلاً Supabase) يبقى في مكان واحد.
-import { one, run, newId, nowIso } from "../lib/db.js";
+import { one, all, run, newId, nowIso } from "../lib/db.js";
 import { hashPassword, verifyPassword, signSession, verifySession } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie, readForm } from "../lib/http.js";
 import { errorPage } from "../ui/pages.js";
@@ -351,14 +351,32 @@ export async function handleAuth(request, env, url, ctx = null) {
       user.id,
     ]);
     // تغيير كلمة السر بيقطع كل الجلسات (الـepoch اللي في التوقيع) وبيوقف كل مفاتيح الـAPI،
-    // وبتبعت رسالة تنبيه على البريد.
+    // وبتبعت رسالة تنبيه على البريد فيها المفاتيح اللي اتوقفت بالاسم.
+    let disabledKeys = [];
+    try {
+      disabledKeys = await all(
+        env,
+        "SELECT label, key_prefix, created_at FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at",
+        [user.id]
+      );
+    } catch {}
     try {
       await run(env, "UPDATE api_keys SET status = 'disabled' WHERE user_id = ? AND status = 'active'", [user.id]);
     } catch {}
+    const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const keyRows = disabledKeys.length
+      ? `<ul>${disabledKeys
+          .map((k) => `<li><b>${esc(k.label || "مفتاح")}</b> — <span dir="ltr">${esc(k.key_prefix)}…</span> <span style="color:#666">(اتعمل ${esc(String(k.created_at || "").slice(0, 10))})</span></li>`)
+          .join("")}</ul>`
+      : "";
+    const keysNote = disabledKeys.length
+      ? `<p>المفاتيح دي اتوقفت خلاص ومش هتشتغل تاني:</p>${keyRows}
+         <p>المفتاح الكامل مش محفوظ عندنا ومش ممكن نرجّعه. عشان ترجع تشتغل: افتح صفحة المفاتيح <a href="https://api.suly.cloud/keys">api.suly.cloud/keys</a>، اعمل مفتاح جديد، وحدّثه في تطبيقك أو الكود اللي بيستخدمه. وبعدها امسح المفتاح القديم من نفس الصفحة عشان القايمة تفضل نضيفة.</p>`
+      : `<p>مفيش مفاتيح شغالة كانت على حسابك وقت التغيير، فمفيش حاجة اتوقفت.</p>`;
     const notice = sendMail({
       to: user.email,
-      subject: "تم تغيير كلمة السر على Suly AI",
-      html: "<p>كلمة سر حسابك اتغيرت من صفحة الاستعادة، وكل مفاتيح الـAPI القديمة اتوقفت.</p><p>لو مش إنت اللي عملت كده، كلّم الدعم فورًا.</p>",
+      subject: disabledKeys.length ? "تم تغيير كلمة السر — ومفاتيح الـAPI اتوقفت" : "تم تغيير كلمة السر على Suly AI",
+      html: `<p>كلمة سر حسابك على Suly AI اتغيرت من صفحة الاستعادة.</p>${keysNote}<p>لو مش إنت اللي عملت كده، غيّر كلمة السر فورًا وكلّم الدعم.</p>`,
     }).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(notice);
     else await notice;

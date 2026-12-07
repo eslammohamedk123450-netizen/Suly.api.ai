@@ -110,6 +110,7 @@ const CLIENT = String.raw`
   function labelOf(id) { return (LABELS[id] && LABELS[id].label) || id; }
   function getKey() { return (keyEl.value || "").trim(); }
 
+  var lastLoadedKey = "";
   function loadModels() {
     var key = getKey();
     if (!key) {
@@ -117,6 +118,7 @@ const CLIENT = String.raw`
       models = []; selected = null; renderList(); setModel(null);
       return;
     }
+    lastLoadedKey = key;
     try { sessionStorage.setItem(KEYSTORE, key); } catch (e) {}
     setState("بنحمّل النماذج…", "");
     fetch("/v1/models", { headers: { authorization: "Bearer " + key } })
@@ -345,6 +347,15 @@ const CLIENT = String.raw`
     eye.textContent = hidden ? "إخفاء" : "إظهار";
   });
   keyEl.addEventListener("change", loadModels);
+  // التحقق بيحصل وانت بتكتب/بتلصق، مش بس لما تخرج من الخانة.
+  var keyTimer = null;
+  keyEl.addEventListener("input", function () {
+    if (keyTimer) clearTimeout(keyTimer);
+    var v = getKey();
+    if (!v) { models = []; selected = null; renderList(); setModel(null); setState("الصق مفتاحك عشان نحمّل النماذج.", "warn"); return; }
+    if (v === lastLoadedKey) return;
+    keyTimer = setTimeout(loadModels, 500);
+  });
   keyEl.addEventListener("paste", function () { setTimeout(loadModels, 60); });
   copyBtn.addEventListener("click", function () {
     var txt = codeEl.textContent || "";

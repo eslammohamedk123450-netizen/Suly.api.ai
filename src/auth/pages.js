@@ -67,13 +67,14 @@ const STYLE = `<style>
   }
 </style>`;
 
-function doc(title, body) {
+function doc(title, body, description = "") {
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
+${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}
 <meta name="theme-color" content="#F6F8FE">
 ${brandHead()}
 ${STYLE}<style>${helpCss()}${brandCss()}</style>
@@ -210,7 +211,13 @@ ${EYE_JS}
   });
 })();
 </script>`;
-  return doc("تسجيل الدخول", body);
+  return doc(
+    isSignup ? "إنشاء حساب" : "تسجيل الدخول",
+    body,
+    isSignup
+      ? "أنشئ حسابك على Suly AI وابدأ تستخدم موديلات الذكاء الاصطناعي بمفتاح API واحد، بالدفع بالجنيه المصري."
+      : "سجل دخولك على Suly AI عشان تدير مفاتيح الـAPI ورصيدك واستخدامك."
+  );
 }
 
 export function forgotPage({ sent = false, error = "", mailerDown = false } = {}) {
@@ -232,6 +239,7 @@ export function forgotPage({ sent = false, error = "", mailerDown = false } = {}
         <button class="auth-btn" type="submit">ابعت الكود</button>
       </form>
       ${warn}
+      <div class="otp-warn" style="margin-top:14px">تنبيه: تغيير كلمة السر بيوقف كل مفاتيح الـAPI الشغالة على حسابك. بعد ما تغيّرها هتلاقي رسالة على بريدك فيها المفاتيح اللي اتوقفت، وإزاي تعمل مفتاح جديد.</div>
       <div class="auth-foot" style="justify-content:center">
         <a href="/login">رجوع لتسجيل الدخول</a>
       </div>
@@ -361,13 +369,15 @@ export function codePage({
     ? `<div class="otp-warn">خدمة البريد مش متفعّلة على السيرفر دلوقتي، فالكود مش هيوصلك. كلّم الدعم من صفحة الدعم وفعّل حسابك يدويًا.</div>`
     : "";
   const tries = attemptsLeft != null ? `<div class="otp-warn">فاضل ${attemptsLeft} محاولة على الكود ده.</div>` : "";
+  const keysWarn = isReset ? `<div class="otp-warn">تنبيه: تغيير كلمة السر بيوقف كل مفاتيح الـAPI الشغالة على حسابك. بعد ما تغيّرها هتلاقي رسالة على بريدك فيها المفاتيح اللي اتوقفت، وإزاي تعمل مفتاح جديد.</div>` : "";
 
   const boxes = Array.from({ length: 6 }, (_, i) =>
     `<input type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="رقم ${i + 1}" ${i === 0 ? "autofocus" : ""}>`
   ).join("");
 
   const pw = isReset
-    ? `<label for="r-password">كلمة السر الجديدة</label>
+    ? `${keysWarn}
+       <label for="r-password">كلمة السر الجديدة</label>
        <div class="pw">
          <input class="auth-in" id="r-password" name="password" type="password" autocomplete="new-password" minlength="8" placeholder="٨ أحرف على الأقل" required>
          <button class="eye" type="button" data-eye="r-password" aria-label="إظهار كلمة المرور">${EYE}</button>
