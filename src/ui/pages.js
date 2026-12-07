@@ -549,10 +549,11 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
     </div>
 
     <div class="fmtblock">
-      <h3>اللي مش مدعوم حاليًا</h3>
+      <h3>اللي مش مدعوم على مساري Anthropic وGemini</h3>
       <ul class="small muted" style="margin:0;padding-inline-start:18px;line-height:1.9">
-        <li>الصور والصوت على مساري Anthropic وGemini: بيتمرّر النص بس، مش بيتبعت للصور.</li>
-        <li>على مسار OpenAI كل حاجة شغالة زي الأول (نص، صور، أدوات، ستريمنج).</li>
+        <li><b>الصور: مش مدعومة خالص.</b> لو الرسالة فيها صورة، بتتجاهل والموديل بيقرا النص بس.</li>
+        <li><b>الصوت: مش مدعوم خالص</b> على المسارين دول.</li>
+        <li>على مسار OpenAI (<span class="mono">/v1/chat/completions</span>) الصور والصوت شغالين زي الأول.</li>
       </ul>
       <p class="small muted" style="margin-top:10px"><b>الستريمنج مدعوم على التلات مسارات:</b> OpenAI بـ <span class="mono">stream:true</span>، وAnthropic بـ <span class="mono">stream:true</span> (أحداث <span class="mono">message_start</span> / <span class="mono">content_block_delta</span> / <span class="mono">message_delta</span> / <span class="mono">message_stop</span>)، وGemini بـ <span class="mono">:streamGenerateContent?alt=sse</span>. الأدوات (tools / tool_use / functionCall) مدعومة على التلاتة كمان.</p>
     </div>
