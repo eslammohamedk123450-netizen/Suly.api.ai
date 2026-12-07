@@ -70,12 +70,11 @@ export function fmtEgpAuto(micros) {
   return `${n.toFixed(6)} ج.م`;
 }
 
-/** سعر تحويل الدولار للجنيه المصري. الافتراضي من البنك المركزي (بيع ٥٤.٠٠ جنيه للدولار، ٦ ديسمبر ٢٠٢٦). */
-export const DEFAULT_EGP_PER_USD = 54;
+/** سعر التحويل بيجي من مكان واحد بس: EGP_PER_USD في src/config.js. */
+export const DEFAULT_EGP_PER_USD = EGP_PER_USD;
 
-export function egpRate(env) {
-  const n = Number(env && env.EGP_PER_USD);
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_EGP_PER_USD;
+export function egpRate() {
+  return EGP_PER_USD;
 }
 
 /** ميكرو دولار → جنيه مصري */
