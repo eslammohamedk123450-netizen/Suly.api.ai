@@ -1392,7 +1392,8 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
         function idxOf(c){ return num(c.dataset.idx, 0); }
         arr.sort(function(a,b){
           var d = 0;
-          if(mode==="cheap") d = num(a.dataset.price, 1e15) - num(b.dataset.price, 1e15);
+          // المجاني الأول دايمًا في «الأرخص»، وبعدين السعر تصاعدي.
+          if(mode==="cheap") d = (a.dataset.free==="1"?-1:num(a.dataset.price, 1e15)) - (b.dataset.free==="1"?-1:num(b.dataset.price, 1e15));
           else if(mode==="strong") d = num(b.dataset.level, 0) - num(a.dataset.level, 0);
           else if(mode==="used") d = num(b.dataset.uses, 0) - num(a.dataset.uses, 0);
           else if(mode==="free") d = (b.dataset.free==="1"?1:0) - (a.dataset.free==="1"?1:0);
