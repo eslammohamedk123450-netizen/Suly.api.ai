@@ -161,6 +161,9 @@ const CHARGE_DDL = [
      latency_ms INTEGER NOT NULL DEFAULT 0, target_label TEXT NOT NULL DEFAULT '', attempts TEXT NOT NULL DEFAULT '',
      created_at TEXT NOT NULL, settled_at TEXT)`,
   "CREATE INDEX IF NOT EXISTS idx_pending_charges_user ON pending_charges(user_id, created_at)",
+  `CREATE TABLE IF NOT EXISTS form_tokens (
+     token TEXT PRIMARY KEY, user_id TEXT NOT NULL, purpose TEXT NOT NULL,
+     created_at TEXT NOT NULL, used_at TEXT)`,
 ];
 
 const SECURITY_DDL = [

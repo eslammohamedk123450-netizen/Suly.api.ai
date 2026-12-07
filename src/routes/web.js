@@ -22,6 +22,7 @@ import { getIdentity, saveIdentity, withIdentity } from "../lib/identity.js";
 import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
+import { issueMoneyToken, consumeMoneyToken } from "../lib/formtoken.js";
 import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
 
 // حدود استخدام سولينا: عدّاد في D1 لكل IP (مش في الذاكرة، عشان ما يضيعش مع كل نسخة Worker).
@@ -909,6 +910,7 @@ export async function handleWeb(request, env, url) {
       }
       for (const d of days) series.push({ label: d.slice(5), requests: map.get(d) || 0 });
     }
+    let moneyToken = "";
     if (adminUserMatch) {
       const id = dec(adminUserMatch[1]);
       target = await one(
@@ -922,6 +924,7 @@ export async function handleWeb(request, env, url) {
       );
       if (!target) return redirect("/admin/users?err=" + encodeURIComponent("المستخدم غير موجود"));
       targetRequests = await all(env, "SELECT * FROM requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 20", [id]);
+      moneyToken = await issueMoneyToken(env, admin.id, "balance");
       const k = await one(env, "SELECT COUNT(*) AS c FROM api_keys WHERE user_id = ?", [id]);
       targetKeys = k ? k.c : 0;
     }
@@ -934,6 +937,7 @@ export async function handleWeb(request, env, url) {
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, identity, targets: targetMap, keys: keyChoices, costs: costList,
+        moneyToken,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
         notifList,
       })
@@ -1286,6 +1290,10 @@ export async function handleWeb(request, env, url) {
       const target = await one(env, "SELECT * FROM users WHERE id = ?", [targetId]);
       if (!target) return redirect("/admin/users?err=" + encodeURIComponent("المستخدم غير موجود"));
       if (action === "balance") {
+        // توكن استخدام-مرة-واحدة: الضغطة التانية أو الريفريش بعد POST مش بيضيفوا تاني.
+        if (!(await consumeMoneyToken(env, form.get("once"), "balance"))) {
+          return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("الطلب ده اتنفذ بالفعل. الصفحة اتحدّثت — لو عايز تضيف تاني، اكتب المبلغ واضغط من جديد."));
+        }
         const delta = egpToMicros(form.get("amount"));
         if (delta === 0) return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("المبلغ صفر — مفيش تغيير"));
         // تعديل ذرّي: مفيش قراءة-ثم-كتابة، فمستحيل يضيع تعديل متزامن.

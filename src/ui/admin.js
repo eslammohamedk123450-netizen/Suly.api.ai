@@ -376,6 +376,7 @@ export function adminPage({
   notifPreview = null,
   notifForm = {},
   target = null,
+  moneyToken = "",
   targetRequests = [],
   targetKeys = 0,
   filterUser = "",
@@ -763,6 +764,7 @@ export function adminPage({
         <p class="small muted">${escapeHtml(target.name || "—")} · ${escapeHtml(target.email)} · ${targetKeys} مفتاح · اتسجل ${escapeHtml(fmtDay(target.created_at))}</p>
         <div class="actions" style="gap:10px;flex-wrap:wrap">
           <form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/balance">
+            <input type="hidden" name="once" value="${escapeHtml(moneyToken)}">
             <input name="amount" placeholder="١٠٠" dir="ltr" required><button class="btn-ok" type="submit">إضافة رصيد</button>
           </form>
           <form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/cap">
