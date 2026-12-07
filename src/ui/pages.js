@@ -1729,6 +1729,8 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   const wanted = [100, 200, 500, 1000, 2000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
   const presets = wanted.length ? wanted : packages.map((p) => p.egp);
   const walletReady = Boolean(payInfo.pay_wallet_number);
+  // الشروط اللي بتخص الفلوس — لينك مباشر جنب الشحن.
+  const payPolicyLink = `<p class="small muted" style="margin:10px 0 0">قبل ما تشحن، اقرأ <a href="/refunds">سياسة الشحن والاسترداد</a> و<a href="/terms">شروط الاستخدام</a>.</p>`;
 
   const statusInfo = (st) =>
     st === "approved"
@@ -1874,6 +1876,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
           <span><b>فودافون كاش</b><small>${walletReady ? escapeHtml(payInfo.pay_wallet_number) + (payInfo.pay_wallet_name ? " — " + escapeHtml(payInfo.pay_wallet_name) : "") : "بيانات المحفظة هتظهر بعد التأكيد"}</small></span>
         </label>
 
+        ${payPolicyLink}
         <div class="tstep">٢ · اختر قيمة الشحن</div>
         <div class="amt-grid">${amountBtns}
           <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr" aria-label="مبلغ مخصص"></div>

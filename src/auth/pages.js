@@ -49,6 +49,9 @@ const STYLE = `<style>
   .auth-err{background:#fef3f2;border:1px solid #fbd6d2;color:#b42318;font-size:13.5px;padding:10px 12px;border-radius:9px;margin:0 0 6px}
   .auth-note{font-size:12.5px;color:#5F6571;margin:16px 0 0;text-align:center;line-height:1.7}
   .auth-note a{color:#3B56D9;text-decoration:none;font-weight:600}
+  .auth-consent{font-size:12px;line-height:1.9;color:#6B7488;margin:2px 0 12px}
+  .auth-consent a{color:#3B56D9;text-decoration:none}
+  .auth-consent a:hover{text-decoration:underline}
   .invite-link{display:inline-block;margin:12px 0 0;font-size:12.5px;color:#3B56D9;text-decoration:none;font-weight:600;cursor:pointer}
   .invite-link:hover{text-decoration:underline}
   .auth-brandline{margin:22px 0 0;text-align:center;font-size:12.5px;color:#5F6571}
@@ -126,6 +129,9 @@ export function authPage({ mode = "login", google = false, open = false, code = 
       <input class="auth-in" id="s-email" name="email" type="email" placeholder="you@example.com" value="${escapeHtml(values.email || "")}" autocomplete="email" required>
       ${pwField("s-password", "كلمة المرور", "new-password")}
       ${inviteField}
+      <p class="auth-consent">بإنشاء حساب، أنت موافق على
+        <a href="/terms">شروط الاستخدام</a> و<a href="/privacy">سياسة الخصوصية</a>
+        و<a href="/refunds">سياسة الشحن والاسترداد</a> و<a href="/acceptable-use">سياسة الاستخدام المقبول</a>.</p>
       <button class="auth-btn" type="submit">متابعة</button>
     </form>`;
 

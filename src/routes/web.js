@@ -24,6 +24,7 @@ import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 import { issueMoneyToken, consumeMoneyToken } from "../lib/formtoken.js";
 import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
+import { legalPage } from "../ui/legal.js";
 
 // حدود استخدام سولينا: عدّاد في D1 لكل IP (مش في الذاكرة، عشان ما يضيعش مع كل نسخة Worker).
 const ASSISTANT_DAILY_CAP = 400;
@@ -303,6 +304,15 @@ export async function handleWeb(request, env, url) {
   // ---------- الدخول والتسجيل (موديول الـ auth) ----------
   const authResponse = await handleAuth(request, env, url);
   if (authResponse) return authResponse;
+
+  // ---------- الصفحات القانونية (عامة، من غير تسجيل دخول) ----------
+  if (method === "GET") {
+    const legalKey = { "/terms": "terms", "/privacy": "privacy", "/refunds": "refunds", "/acceptable-use": "acceptable-use", "/security": "security" }[path];
+    if (legalKey) {
+      const user = await currentUser(env, request);
+      return html(legalPage(legalKey, user));
+    }
+  }
 
   // ---------- الصفحة الرئيسية ----------
   if (path === "/" && method === "GET") {

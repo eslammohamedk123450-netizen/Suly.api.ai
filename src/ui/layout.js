@@ -2,6 +2,15 @@ import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { helpCss, helpBubble } from "./help.js";
 import { brandCss, brandHead, brandMark } from "./brand.js";
+
+// روابط الصفحات القانونية في الفوتر (نفس ترتيب الصفحات المعتمد).
+const LEGAL_FOOTER_LINKS = [
+  { href: "/terms", label: "شروط الاستخدام" },
+  { href: "/privacy", label: "سياسة الخصوصية" },
+  { href: "/refunds", label: "سياسة الشحن والاسترداد" },
+  { href: "/acceptable-use", label: "سياسة الاستخدام المقبول" },
+  { href: "/security", label: "الأمان" },
+];
 import { fmtEgpAuto } from "../lib/money.js";
 
 const CSS = `
@@ -107,6 +116,10 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 svg{max-width:100%;height:auto}
 .feature .ico{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);border:1px solid var(--accent-line);margin-bottom:10px;font-size:16px}
 .footer{border-top:1px solid var(--line);padding:16px 0 72px;color:var(--muted);font-size:12.5px}
+.footer-legal{flex-direction:column;align-items:center;gap:12px;text-align:center}
+.footer-links{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.footer-links a{color:var(--muted);text-decoration:none}
+.footer-links a:hover{color:var(--accent)}
 .footer .wrap{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .keybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .keybox code{flex:1 1 240px;background:#06080C;border:1px solid var(--line);border-radius:9px;padding:9px 11px;font-family:ui-monospace,monospace;font-size:12.5px;direction:ltr;text-align:left;overflow-x:auto;white-space:nowrap}
@@ -297,9 +310,9 @@ const CONFIRM_JS = `
 })();
 `;
 
-export function shell({ title, user = null, active = "", body, showNav = true, brand = true }) {
+export function shell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
   if (user && showNav) return appShell({ title, user, active, body, brand });
-  return pageShell({ title, user: null, active, body, showNav });
+  return pageShell({ title, user: null, active, body, showNav, description });
 }
 
 const NAV = [
@@ -390,7 +403,7 @@ ${helpBubble()}
 </body></html>`;
 }
 
-function pageShell({ title, user = null, active = "", body, showNav = true, brand = true }) {
+function pageShell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
   const navItems = user
     ? [
         ["/dashboard", "لوحتي", "dashboard"],
@@ -416,6 +429,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true, bran
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
+${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
 <style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
 ${brand ? brandHead() : ""}
@@ -426,7 +440,11 @@ ${brand ? brandHead() : ""}
   ${nav}
 </div></header>
 <main><div class="wrap">${body}</div></main>
-<footer class="footer"><div class="wrap"><span>${escapeHtml(BRAND)}</span><span>${escapeHtml(APP_NAME)} — المرحلة الأولى</span></div></footer>
+<footer class="footer"><div class="wrap footer-legal">
+  <span>${escapeHtml(BRAND)}</span>
+  <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}">${escapeHtml(l.label)}</a>`).join("")}</nav>
+  <span>${escapeHtml(APP_NAME)}</span>
+</div></footer>
 ${confirmDialog()}
 ${helpBubble()}
 <script>${SCRIPT}</script>
