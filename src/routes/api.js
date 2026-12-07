@@ -921,7 +921,7 @@ export async function handleApi(request, env, url) {
   }
 
   // ---------- Gemini-compatible: /v1beta/models/{model}:generateContent ----------
-  const gem = path.match(/^\/v1beta\/models\/([^/:]+):(generateContent|streamGenerateContent)$/);
+  const gem = path.match(/^\/v1(?:beta)?\/models\/([^/:]+):(generateContent|streamGenerateContent)$/);
   if (gem && method === "POST") {
     const auth = await authenticate(env, request, url);
     if (auth.error) return geminiError(auth.error.status || 401, authMessage(auth.error.status));
