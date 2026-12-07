@@ -2291,7 +2291,7 @@ export function guidePage({ user = null, models = [], flash = "" }) {
   const allModels = models.filter((m) => m.enabled !== 0).map((m) => m.name);
   const preferred = ["suly-nova-1.0", "suly-onyx-5", "suly-apex-5", "suly-onyx-3.0"];
   const samples = [...preferred.filter((n) => allModels.includes(n)), ...allModels.filter((n) => !preferred.includes(n))].slice(0, 4);
-  const M = allModels.includes("suly-onyx-5") ? "suly-onyx-5" : samples[0] || "suly-onyx-5";
+  const M = allModels.includes("suly-onyx-3.0") ? "suly-onyx-3.0" : samples[0] || "suly-onyx-3.0";
   const V = allModels.includes("suly-apex-5") ? "suly-apex-5" : M;
 
   const py = `from openai import OpenAI
@@ -2503,7 +2503,7 @@ console.log(resp.choices[0].message.content);`;
     <div class="ghero">
       <span class="gpill">دليل الربط والتكامل</span>
       <h1>إزاي تربط المنصة بأي أداة</h1>
-      <p class="glead">بوابة موحّدة تتيح الوصول لنماذجنا من خلال واجهة برمجة واحدة متوافقة مع معايير OpenAI. مفتاح واحد ورابط واحد، ويشتغل مع أي برنامج أو مكتبة بتدعم OpenAI — للدردشة، للبرمجة، أو أي خدمة.</p>
+      <p class="glead">بوابة واحدة توصلك لكل موديلاتنا من خلال واجهة برمجية واحدة متوافقة مع معايير OpenAI. مفتاح واحد ورابط واحد، وتشتغل مع أي برنامج أو مكتبة أو خدمة.</p>
       <div class="gcta">
         <button class="btn btn-primary copy" type="button" data-copy="${BASE}">انسخ الـ Base URL</button>
         <a class="btn" href="/keys">روح للمفاتيح</a>
