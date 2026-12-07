@@ -87,6 +87,14 @@ const EMAIL_DDL = [
      backup_id TEXT NOT NULL, seq INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY (backup_id, seq))`,
 ];
 
+// قائمة الموديلات اللي بنجيبها من كل مزوّد.
+const DISCOVERY_DDL = [
+  `CREATE TABLE IF NOT EXISTS provider_models (
+     provider_id TEXT PRIMARY KEY, fetched_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'ok',
+     error TEXT NOT NULL DEFAULT '', http_status INTEGER NOT NULL DEFAULT 0, url TEXT NOT NULL DEFAULT '',
+     models TEXT NOT NULL DEFAULT '[]', count INTEGER NOT NULL DEFAULT 0)`,
+];
+
 // أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.
 const ALTERS = [
   "ALTER TABLE users ADD COLUMN email_verified_at TEXT",
@@ -107,6 +115,7 @@ export async function applySchema(env) {
   for (const sql of BILLING_DDL) await safe(sql);
   for (const sql of ALTERS) await safe(sql);
   for (const sql of EMAIL_DDL) await safe(sql);
+  for (const sql of DISCOVERY_DDL) await safe(sql);
 
   // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
   const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");

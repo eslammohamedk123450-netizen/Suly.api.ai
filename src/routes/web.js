@@ -6,7 +6,8 @@ import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, usd
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES } from "../config.js";
 import { listModels, getModel, listFamilies, createFamily, createModel, isPriced } from "../lib/models.js";
-import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey } from "../lib/routing.js";
+import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
+import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
@@ -512,7 +513,8 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
-    let backupList = [], lastBackup = null;
+    let backupList = [], lastBackup = null, providerModelLists = {};
+    if (section === "providers" || section === "models") providerModelLists = await getProviderModelLists(env);
     if (section === "backups") {
       try {
         backupList = await listBackups(env, BACKUP_KEEP);
@@ -571,7 +573,7 @@ export async function handleWeb(request, env, url) {
       adminUi.adminPage({
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
-        series, target, targetRequests, targetKeys, filterUser, filterModel,
+        series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
       })
     );
@@ -651,6 +653,17 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/providers?ok=" + encodeURIComponent("تمت إضافة المزوّد. ضيف مفتاحه من الكارت اللي ظهر تحت."));
   }
 
+  const providerDiscover = path.match(/^\/admin\/providers\/([^/]+)\/discover$/);
+  if (providerDiscover && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const provider = await providerById(env, providerDiscover[1]);
+    if (!provider) return redirect("/admin/providers?err=" + encodeURIComponent("المزوّد غير موجود."));
+    const out = await discoverProviderModels(env, provider);
+    if (!out.ok) return redirect("/admin/providers?err=" + encodeURIComponent(`جلب النماذج فشل: ${out.error}`));
+    return redirect("/admin/providers?ok=" + encodeURIComponent(`جبت ${out.models.length} موديل من ${provider.name}.`));
+  }
+
   const providerKeyAdd = path.match(/^\/admin\/providers\/([^/]+)\/keys$/);
   if (providerKeyAdd && method === "POST") {
     const { response } = await requireAdmin(env, request);
@@ -691,7 +704,8 @@ export async function handleWeb(request, env, url) {
     const priceIn = priceOf(form.get("price_in_egp"));
     const priceOut = priceOf(form.get("price_out_egp"));
     const level = String(form.get("level") || "").trim().slice(0, 10);
-    const upstream = String(form.get("upstream") || "").trim().slice(0, 120) || null;
+    const pick = String(form.get("upstream_pick") || "").trim();
+    const upstream = String(pick && pick !== "__manual__" ? pick : form.get("upstream") || "").trim().slice(0, 120) || null;
     const providerId = String(form.get("provider_id") || "").trim() || null;
     const caps = form.getAll ? form.getAll("caps") : [String(form.get("caps") || "")].filter(Boolean);
     await run(

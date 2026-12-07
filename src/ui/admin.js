@@ -24,7 +24,53 @@ function providerSelect(model, providers) {
   return `<select name="provider_id">${opts}</select>`;
 }
 
-function levelCard(m, providers) {
+function discoveryBlock(provider, list) {
+  const models = list && Array.isArray(list.models) ? list.models : [];
+  const when = list ? `آخر جلب ${fmtWhen(list.fetched_at)}` : "لسه ما جبتناش القائمة";
+  const status = list && list.status === "error" ? `<div class="flash err" style="margin:8px 0 0">${escapeHtml(list.error || "فشل الجلب.")}</div>` : "";
+  const chips = models.length
+    ? `<div style="max-height:170px;overflow:auto;margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+         ${models.slice(0, 80).map((id) => `<span class="badge mono" style="font-size:11px">${escapeHtml(id)}</span>`).join("")}
+         ${models.length > 80 ? `<span class="badge">+${models.length - 80}</span>` : ""}
+       </div>`
+    : "";
+  return `<div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
+    <div class="sec-title" style="margin:0 0 6px;flex-wrap:wrap;gap:8px">
+      <span style="font-weight:700">النماذج المتاحة عند المزوّد</span>
+      <span class="small muted">${when}${models.length ? ` · ${models.length} موديل` : ""}</span>
+    </div>
+    <form method="post" action="/admin/providers/${escapeHtml(provider.id)}/discover">
+      <button class="btn btn-sm ${models.length ? "" : "btn-primary"}" type="submit">${models.length ? "تحديث القائمة" : "اعرف النماذج المتاحة"}</button>
+    </form>
+    ${status}${chips}
+  </div>`;
+}
+
+function upstreamField(m, providerModels = {}) {
+  const list = m.provider_id ? providerModels[m.provider_id] : null;
+  const models = list && Array.isArray(list.models) ? list.models : [];
+  const manual = `<input name="upstream" value="${escapeHtml(m.upstream || "")}" dir="ltr" placeholder="مثال: gemini-3.5-flash-lite">`;
+  if (!m.provider_id) {
+    return `${manual}<p class="small muted" style="margin:6px 0 0">اختار مزوّد الأول عشان تظهر قائمة نماذجه.</p>`;
+  }
+  if (!models.length) {
+    const state = list && list.status === "error" ? `آخر محاولة فشلت: ${escapeHtml(list.error || "")}` : "لسه ما جبتناش قائمة النماذج من المزوّد ده.";
+    return `${manual}<p class="small muted" style="margin:6px 0 0">${state} اكتب الاسم يدوي، أو اضغط "اعرف النماذج المتاحة" في صفحة المزوّدين.</p>`;
+  }
+  const known = models.includes(m.upstream);
+  const opts = models
+    .map((id) => `<option value="${escapeHtml(id)}" ${m.upstream === id ? "selected" : ""}>${escapeHtml(id)}</option>`)
+    .join("");
+  return `<select name="upstream_pick" style="margin-bottom:6px">
+      <option value="">— اختار موديل من قائمة المزوّد —</option>
+      ${opts}
+      <option value="__manual__" ${known ? "" : "selected"}>إدخال يدوي</option>
+    </select>
+    ${manual}
+    <p class="small muted" style="margin:6px 0 0">القائمة من المزوّد نفسه، آخر جلب ${escapeHtml(fmtWhen(list.fetched_at))} · ${models.length} موديل.</p>`;
+}
+
+function levelCard(m, providers, providerModels = {}) {
   const priced = isPriced(m);
   const routed = isRouted(m);
   return `<div class="modelcard" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel)">
@@ -43,8 +89,7 @@ function levelCard(m, providers) {
         <div><label>سعر الخارج — جنيه لكل مليون توكن</label>
           <input name="price_out_egp" dir="ltr" inputmode="decimal" value="${Number.isFinite(m.price_out_egp) ? m.price_out_egp : ""}" placeholder="غير محدد"></div>
         <div><label>المزوّد</label>${providerSelect(m, providers)}</div>
-        <div><label>اسم الموديل عند المزوّد</label>
-          <input name="upstream" value="${escapeHtml(m.upstream || "")}" dir="ltr" placeholder="مثال: gemini-3.5-flash-lite"></div>
+        <div><label>اسم الموديل عند المزوّد</label>${upstreamField(m, providerModels)}</div>
       </div>
       <label style="margin-top:12px">الوصف</label>
       <input name="description" value="${escapeHtml(m.description)}" maxlength="200">
@@ -85,13 +130,14 @@ export function adminPage({
   targetKeys = 0,
   filterUser = "",
   filterModel = "",
+  providerModels = {},
 }) {
   const familyBlocks = families.length
     ? families
         .map((f) => {
           const levels = models.filter((m) => m.family === f.name);
           const cards = levels.length
-            ? levels.map((m) => levelCard(m, providers)).join("")
+            ? levels.map((m) => levelCard(m, providers, providerModels)).join("")
             : `<p class="small muted">مفيش مستويات في العائلة دي لسه.</p>`;
           return `<div class="card" style="margin-bottom:14px">
             <div class="sec-title"><h2>${escapeHtml(f.label)}</h2><span class="mono small muted">${escapeHtml(f.name)}</span></div>
@@ -140,6 +186,7 @@ export function adminPage({
               <input name="label" placeholder="اسم المفتاح — مثال أساسي">
               <button class="btn btn-primary btn-sm" type="submit">أضف مفتاح</button>
             </form>
+            ${discoveryBlock(p, providerModels[p.id])}
           </div>`;
         })
         .join("")
