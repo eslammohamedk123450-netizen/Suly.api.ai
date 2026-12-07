@@ -6,14 +6,16 @@ import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeM
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity } from "../lib/identity.js";
+import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens } from "../lib/ratelimit.js";
 
-function errorBody(status, message, type = "invalid_request_error", code = null, param = null) {
-  return { status, payload: { error: { message, type, code: code || type, param } } };
+function errorBody(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
+  const payload = { error: { message, type, code: code || type, param } };
+  return headers ? { status, payload, headers } : { status, payload };
 }
 
-function apiError(status, message, type = "invalid_request_error", code = null, param = null) {
-  const e = errorBody(status, message, type, code, param);
-  return json(e.payload, e.status);
+function apiError(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
+  const e = errorBody(status, message, type, code, param, headers);
+  return json(e.payload, e.status, e.headers || {});
 }
 
 async function authenticate(env, request, url = null) {
@@ -24,7 +26,7 @@ async function authenticate(env, request, url = null) {
   const row = await one(
     env,
     `SELECT k.id AS key_id, k.status AS key_status, k.cap_micros AS key_cap, k.expires_at AS key_expires,
-            (SELECT COALESCE(SUM(r.cost_micros),0) FROM requests r WHERE r.key_id = k.id) AS key_spend,
+            COALESCE(k.spent_micros,0) AS key_spend,
             u.*
        FROM api_keys k JOIN users u ON u.id = k.user_id
       WHERE k.key_hash = ?`,
@@ -36,37 +38,128 @@ async function authenticate(env, request, url = null) {
     return { error: apiError(401, "المفتاح ده انتهت مدته. اعمل مفتاح جديد من صفحة المفاتيح.", "authentication_error", "api_key_expired") };
   }
   if (Number(row.key_cap) > 0 && Number(row.key_spend) >= Number(row.key_cap)) {
-    return { error: apiError(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "rate_limit_error", "key_cap_reached") };
+    // استهلاك السقف مش «محاولات كتير» — ده رصيد مفتاح خلص، فالنوع insufficient_quota
+    // عشان مكتبات OpenAI/Anthropic ماتعيدش المحاولة في لوب.
+    return { error: apiError(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "insufficient_quota", "key_cap_reached") };
   }
   if (row.status !== "active") return { error: apiError(403, "الحساب موقوف. كلم الإدارة.", "permission_error", "account_disabled") };
   if (!row.email_verified_at) {
     return { error: apiError(403, "الحساب لسه مش متأكد. أكد بريدك من الموقع الأول.", "permission_error", "email_not_verified") };
   }
+  // حد الطلبات لكل مفتاح (دلو توكنز في الدقيقة) — 429 مع Retry-After.
+  const lim = apiLimits(env);
+  const gate = await takeRateToken(env, "k:" + row.key_id, lim.perMinute);
+  if (!gate.ok) {
+    return {
+      error: apiError(
+        429,
+        "عدد الطلبات على المفتاح ده أكتر من المسموح. استنى شوية وجرّب تاني.",
+        "rate_limit_error",
+        "rate_limit_exceeded",
+        null,
+        { "retry-after": String(gate.retryAfter) }
+      ),
+    };
+  }
   return { user: row, keyId: row.key_id };
 }
 
 /**
- * خصم ذرّي: UPDATE مشروط بالرصيد، وسطر السجل في نفس الـbatch.
- * لو الصف مش اتغير (الرصيد مبقاش يكفي) بنرجّع ok=false — بس السجل بيتكتب برضه.
+ * الخصم المالي: نيّة مكتوبة الأول، وبعدها خصم + سطر سجل + عدّادات في batch واحد.
+ * لو الستريم اتقطع في نص الرد والسياق اتفكّ، النيّة بتفضل في pending_charges
+ * وبتتخلّص مع أول طلب جديد — فالفلوس والاستهلاك ما بيسيبوش بعض أبدًا.
  */
-async function debitAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
+async function settleCharge(env, row) {
   const now = nowIso();
+  const cost = Number(row.cost_micros) || 0;
   const stmts = [
-    env.DB.prepare("UPDATE users SET balance_micros = balance_micros - ?, updated_at = ? WHERE id = ? AND balance_micros >= ?").bind(
-      cost,
-      now,
-      user.id,
-      cost
-    ),
     env.DB.prepare(
-      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
+      "UPDATE users SET balance_micros = balance_micros - ?, spent_micros = COALESCE(spent_micros,0) + ?, updated_at = ? WHERE id = ? AND balance_micros >= ?"
+    ).bind(cost, cost, now, row.user_id, cost),
+    env.DB.prepare(
+      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(newId("req_"), user.id, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, now, targetLabel, attempts),
+    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", row.attempts || ""),
   ];
-  if (keyId) stmts.push(env.DB.prepare("UPDATE api_keys SET last_used_at = ? WHERE id = ?").bind(now, keyId));
+  if (row.key_id) {
+    stmts.push(
+      env.DB.prepare("UPDATE api_keys SET spent_micros = COALESCE(spent_micros,0) + ?, last_used_at = ? WHERE id = ?").bind(cost, now, row.key_id)
+    );
+  }
+  stmts.push(env.DB.prepare("DELETE FROM pending_charges WHERE id = ?").bind(row.id));
   const res = await env.DB.batch(stmts);
-  const changes = Number(res?.[0]?.meta?.changes ?? res?.[0]?.changes ?? 0);
-  return { ok: changes > 0, balance: Math.max(0, (Number(user.balance_micros) || 0) - cost) };
+  const debited = Number(res?.[0]?.meta?.changes ?? 0) > 0;
+  const ledger = Number(res?.[1]?.meta?.changes ?? 0) > 0;
+  return { ok: debited, ledger };
+}
+
+async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
+  const row = {
+    id: newId("req_"),
+    user_id: user.id,
+    key_id: keyId || null,
+    model,
+    prompt_tokens: Number(promptTokens) || 0,
+    completion_tokens: Number(completionTokens) || 0,
+    cost_micros: Number(cost) || 0,
+    day: cairoDay(),
+    status,
+    latency_ms: Number(latency) || 0,
+    target_label: targetLabel || "",
+    attempts: attempts || "",
+    created_at: nowIso(),
+  };
+  try {
+    await env.DB.prepare(
+      `INSERT INTO pending_charges (id, user_id, key_id, model, prompt_tokens, completion_tokens, cost_micros, day, status, latency_ms, target_label, attempts, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(row.id, row.user_id, row.key_id, row.model, row.prompt_tokens, row.completion_tokens, row.cost_micros, row.day, row.status, row.latency_ms, row.target_label, row.attempts, row.created_at)
+      .run();
+  } catch (err) {
+    console.log("charge-intent-failed", String((err && err.message) || err).slice(0, 160));
+  }
+  let out;
+  try {
+    out = await settleCharge(env, row);
+  } catch (err) {
+    console.log("charge-settle-failed", String((err && err.message) || err).slice(0, 160));
+    out = { ok: false, ledger: false };
+  }
+  return { ...out, id: row.id, balance: Math.max(0, (Number(user.balance_micros) || 0) - row.cost_micros) };
+}
+
+/** بخلّص أي خصومات معلّقة للحساب (ستريم اتقطع، أو D1 وقع في نص الخصم). */
+export async function settlePendingCharges(env, userId) {
+  let rows = [];
+  try {
+    rows = await all(env, "SELECT * FROM pending_charges WHERE user_id = ? ORDER BY created_at LIMIT 25", [userId]);
+  } catch {
+    return 0;
+  }
+  let done = 0;
+  for (const row of rows) {
+    try {
+      const out = await settleCharge(env, row);
+      if (out.ledger || out.ok) done++;
+    } catch (err) {
+      console.log("pending-charge-failed", row.id, String((err && err.message) || err).slice(0, 120));
+    }
+  }
+  if (done) console.log("pending-charges-settled", userId, done);
+  return done;
+}
+
+/** المصروف المعلّق (لسه ما اتخصمش من الرصيد) — بيدخل في حساب السقف عشان ما يتخطاش. */
+async function pendingSpend(env, { userId, keyId = null }) {
+  try {
+    const row = keyId
+      ? await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS s FROM pending_charges WHERE key_id = ?", [keyId])
+      : await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS s FROM pending_charges WHERE user_id = ?", [userId]);
+    return Number(row?.s || 0);
+  } catch {
+    return 0;
+  }
 }
 
 /** أقصى عدد توكنز إخراج يقدر يدفعه المبلغ المتاح (بالميكرو). */
@@ -115,7 +208,8 @@ const CLIENT_PARAMS = [
 // وده سلوك العميل نفسه — مش بنرفعه من غير علمه.)
 const MIN_MAX_TOKENS = 1;
 
-function buildOpts(body) {
+function buildOpts(body, env) {
+  const ceiling = apiLimits(env).maxOutputTokens;
   const opts = {};
   for (const k of CLIENT_PARAMS) {
     if (body?.[k] !== undefined && body[k] !== null) opts[k] = body[k];
@@ -123,7 +217,8 @@ function buildOpts(body) {
   for (const k of ["max_tokens", "max_completion_tokens"]) {
     if (opts[k] !== undefined) {
       const n = Number(opts[k]);
-      opts[k] = Number.isFinite(n) && n > 0 ? Math.max(Math.floor(n), MIN_MAX_TOKENS) : MIN_MAX_TOKENS;
+      // سقف إخراج: الطلب بيتقصّر على أقصى حد مسموح، مش بيترفض.
+      opts[k] = Number.isFinite(n) && n > 0 ? Math.min(Math.max(Math.floor(n), MIN_MAX_TOKENS), ceiling) : MIN_MAX_TOKENS;
     }
   }
   return opts;
@@ -131,7 +226,7 @@ function buildOpts(body) {
 
 function estimatePromptTokens(messages) {
   try {
-    return Math.max(1, Math.ceil(JSON.stringify(messages || []).length / 4));
+    return estimateTokens(JSON.stringify(messages || []));
   } catch {
     return 1;
   }
@@ -149,7 +244,7 @@ function usageFields(cost, balance) {
  * ستريمنج SSE متوافق مع OpenAI: بنمرر chunks المزوّد زي ما هي، وبنحسب الاستهلاك من الـusage
  * أو من طول النص لو المزوّد مابعتش usage، وبنخصم بعد ما الستريم يخلص.
  */
-export function streamThrough(env, { user, keyId, model, upstream, targetLabel, messages, costRow = null }) {
+export function streamThrough(env, { user, keyId, model, upstream, targetLabel, messages, costRow = null, onSettled = null }) {
   const decoder = new TextDecoder();
   let buffer = "";
   let chars = 0;
@@ -165,7 +260,12 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
     const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
     const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
     try {
-      const out = await debitAndRecord(env, {
+      if (onSettled) {
+        try {
+          onSettled();
+        } catch {}
+      }
+      const out = await chargeAndRecord(env, {
         user,
         keyId,
         model: model.name,
@@ -291,22 +391,36 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
  * بيرجع { status, payload, meta } أو { status, stream, headers } في حالة الستريمنج.
  */
 export async function runChatCompletion(env, user, keyId, body) {
-  const modelName = body?.model;
-  if (!modelName) return errorBody(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model", "model");
+  // أي خصم معلّق من ستريم اتقطع بيتخلّص هنا الأول، عشان الحساب يبقى مطابق للسجل.
+  try {
+    await settlePendingCharges(env, user.id);
+  } catch {}
+  // الاسم لازم يكون نص: غير كده بنقول 400 واضحة بدل 404 بتقول «الموديل غير متاح» وتعيد الاسم زي ما هو.
+  const rawModel = body?.model;
+  if (rawModel === undefined || rawModel === null || rawModel === "") {
+    return errorBody(400, "لازم تحدد اسم الموديل في حقل model.", "invalid_request_error", "missing_model", "model");
+  }
+  if (typeof rawModel !== "string") {
+    return errorBody(400, "حقل model لازم يكون نص فيه اسم الموديل.", "invalid_request_error", "invalid_model", "model");
+  }
+  const modelName = rawModel.trim();
+  const shownName = modelName.length > 64 ? modelName.slice(0, 64) + "…" : modelName;
   const model = await getModel(env, modelName);
   if (!model || !model.enabled) {
     const names = (await listModels(env)).map((m) => m.name).join(", ");
-    return errorBody(404, `الموديل ${modelName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found", "model");
+    return errorBody(404, `الموديل ${shownName} غير متاح. المتاح: ${names}`, "invalid_request_error", "model_not_found", "model");
   }
   if (!Array.isArray(body?.messages) || body.messages.length === 0) {
     return errorBody(400, "حقل messages لازم يكون قائمة فيها رسالة واحدة على الأقل.", "invalid_request_error", "invalid_messages", "messages");
   }
 
-  // الموديل المجاني بيشتغل حتى لو الرصيد صفر — غير كده أي حساب جديد مش هيقدر يجربه.
+  // سياسة الموديل المجاني: مجاني يعني مجاني — مش بيتحاسب ولا بيتوقف بسقف الرصيد ولا الحد اليومي
+  // ولا سقف المفتاح، وبيفضل خاضع لحد الطلبات وحد طول الطلب. أي موديل مدفوع بيتحاسب عادي.
   const freeNow = isFreeNow(model);
   if (!freeNow && user.balance_micros <= 0) {
     return errorBody(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
   }
+  const lim = apiLimits(env);
   // سقف المفتاح ومدته بيتفرضوا هنا كمان مش في الصفحة بس
   let keyBudget = null;
   if (keyId) {
@@ -318,24 +432,56 @@ export async function runChatCompletion(env, user, keyId, body) {
       if (keyRow.expires_at && Date.parse(keyRow.expires_at) <= Date.now()) {
         return errorBody(401, "المفتاح ده انتهت مدته. اعمل مفتاح جديد من صفحة المفاتيح.", "authentication_error", "api_key_expired");
       }
-      if (Number(keyRow.cap_micros) > 0) {
-        const ks = await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS spend FROM requests WHERE key_id = ?", [keyId]);
-        keyBudget = Math.max(0, Number(keyRow.cap_micros) - Number(ks?.spend || 0));
-        if (Number(ks?.spend || 0) >= Number(keyRow.cap_micros)) {
-          return errorBody(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "rate_limit_error", "key_cap_reached");
+      if (!freeNow && Number(keyRow.cap_micros) > 0) {
+        const ks = await one(env, "SELECT COALESCE(spent_micros,0) AS spend FROM api_keys WHERE id = ?", [keyId]);
+        const pend = await pendingSpend(env, { userId: user.id, keyId });
+        const spent = Number(ks?.spend || 0) + pend;
+        keyBudget = Math.max(0, Number(keyRow.cap_micros) - spent);
+        if (spent >= Number(keyRow.cap_micros)) {
+          return errorBody(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "insufficient_quota", "key_cap_reached");
         }
       }
     }
   }
   const spentToday = await todaySpend(env, user.id);
-  if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
-    return errorBody(429, "وصلت للحد اليومي. جرّب تاني بكرة أو اطلب رفع الحد.", "rate_limit_error", "daily_cap_reached");
+  if (!freeNow && user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
+    return errorBody(429, "وصلت للحد اليومي. جرّب تاني بكرة أو اطلب رفع الحد.", "insufficient_quota", "daily_cap_reached");
   }
 
-  const opts = buildOpts(body);
+  const opts = buildOpts(body, env);
   const identity = await getIdentity(env);
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const messages = withIdentity(body.messages, { identity, modelName: model.name, hasTools });
+
+  // طول الطلب: بنرفض قبل ما نكلم المزوّد، مش بعده.
+  const promptTokens = estimatePromptTokens(messages);
+  if (promptTokens > lim.promptTokenCap) {
+    return errorBody(
+      400,
+      `الطلب أطول من الحد المسموح (${lim.promptTokenCap} توكن تقديري). اختصر الطلب أو قسّمه على أكتر من طلب.`,
+      "invalid_request_error",
+      "prompt_too_long",
+      "messages"
+    );
+  }
+
+  // تجربة النماذج من الموقع (من غير مفتاح): حد طلبات على الحساب نفسه.
+  const flightKey = keyId ? "k:" + keyId : "u:" + user.id;
+  if (!keyId) {
+    const gate = await takeRateToken(env, "u:" + user.id, lim.perMinute);
+    if (!gate.ok) {
+      return errorBody(429, "عدد الطلبات كتير. استنى شوية وجرّب تاني.", "rate_limit_error", "rate_limit_exceeded", null, {
+        "retry-after": String(gate.retryAfter),
+      });
+    }
+  }
+  const flights = enterFlight(flightKey);
+  if (flights > lim.inflight) {
+    leaveFlight(flightKey);
+    return errorBody(429, "فيه طلبات كتير شغالة في نفس الوقت. استنى الطلبات الحالية تخلص وجرّب تاني.", "rate_limit_error", "too_many_concurrent_requests", null, {
+      "retry-after": "1",
+    });
+  }
 
   // سقف المخرجات = أقل ميزانية من الرصيد والحد اليومي وسقف المفتاح.
   {
@@ -343,7 +489,6 @@ export async function runChatCompletion(env, user, keyId, body) {
     let budget = freeNow ? Number.MAX_SAFE_INTEGER : Number(user.balance_micros) || 0;
     if (Number(user.daily_cap_micros) > 0) budget = Math.min(budget, Math.max(0, Number(user.daily_cap_micros) - spentToday));
     if (keyBudget !== null) budget = Math.min(budget, keyBudget);
-    const promptTokens = estimatePromptTokens(messages);
     const inCost = Math.ceil((promptTokens * (Number(model.price_in_egp) || 0)) / rate);
     const left = budget - inCost;
     if (left <= 0) {
@@ -383,6 +528,7 @@ export async function runChatCompletion(env, user, keyId, body) {
         attempts: JSON.stringify(e?.attempts || []),
       });
       console.log("upstream-error", model.name, status, e?.code || "", String(e?.message || "").slice(0, 300));
+      leaveFlight(flightKey);
       return errorBody(status, "الموديل مش متاح دلوقتي. جرّب تاني بعد لحظة أو جرّب موديل تاني.", "upstream_error", e?.code || "upstream_error");
     }
     return {
@@ -400,6 +546,7 @@ export async function runChatCompletion(env, user, keyId, body) {
         targetLabel: streamOut.target?.label || "",
         messages,
         costRow: await getCost(env, streamOut.target?.provider_id, streamOut.target?.upstream),
+        onSettled: () => leaveFlight(flightKey),
       }),
     };
   }
@@ -428,7 +575,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
   const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
 
-  const charged = await debitAndRecord(env, {
+  leaveFlight(flightKey);
+  const charged = await chargeAndRecord(env, {
     user,
     keyId,
     model: model.name,
@@ -696,9 +844,9 @@ function authMessage(status) {
   return "مفتاح الـ API غير صحيح أو ناقص. ابعت Authorization: Bearer sk-suly-...";
 }
 
-function anthropicError(status, message, type = "invalid_request_error") {
-  const map = { 401: "authentication_error", 403: "permission_error", 404: "not_found_error", 429: "rate_limit_error", 402: "insufficient_quota" };
-  return json({ type: "error", error: { type: map[status] || type, message } }, status);
+function anthropicError(status, message, type = "invalid_request_error", headers = {}) {
+  const map = { 401: "authentication_error", 403: "permission_error", 404: "not_found_error", 413: "invalid_request_error", 429: "rate_limit_error", 402: "insufficient_quota" };
+  return json({ type: "error", error: { type: map[status] || type, message } }, status, headers);
 }
 
 function geminiToolsToOpenAi(tools) {
@@ -821,9 +969,9 @@ function openAiToGemini(payload) {
   };
 }
 
-function geminiError(status, message) {
-  const map = { 400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 429: "RESOURCE_EXHAUSTED", 402: "RESOURCE_EXHAUSTED", 502: "INTERNAL" };
-  return json({ error: { code: status, message, status: map[status] || "INTERNAL" } }, status);
+function geminiError(status, message, headers = {}) {
+  const map = { 400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 413: "INVALID_ARGUMENT", 429: "RESOURCE_EXHAUSTED", 402: "RESOURCE_EXHAUSTED", 502: "INTERNAL" };
+  return json({ error: { code: status, message, status: map[status] || "INTERNAL" } }, status, headers);
 }
 
 // ---------- ستريمنج بصيغة Anthropic ----------
@@ -1071,11 +1219,50 @@ function geminiStreamFromOpenAi(upstream, { modelName }) {
 
 const STREAM_HEADERS = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "x-accel-buffering": "no" };
 
+/** قراءة الجسم مع حد للحجم: 413 لو أكبر من الحد، ومش بنقرا الستريم كله في الذاكرة. */
+async function readJsonBody(request, env) {
+  const max = apiLimits(env).maxBodyBytes;
+  const declared = Number(request.headers.get("content-length") || 0);
+  if (declared && declared > max) return { tooLarge: true };
+  let text = "";
+  try {
+    text = await request.text();
+  } catch {
+    return { invalid: true };
+  }
+  // كل حرف في الـUTF-8 بيتحوّل لحد 4 بايت، فبنقارن بالحجم الفعلي مش بعدد الحروف.
+  const bytes = new TextEncoder().encode(text).length;
+  if (bytes > max) return { tooLarge: true };
+  if (!text.trim()) return { empty: true };
+  try {
+    return { body: JSON.parse(text) };
+  } catch {
+    return { invalid: true };
+  }
+}
+
+function bodyError(env, read, { anthropic = false, gemini = false } = {}) {
+  const max = apiLimits(env).maxBodyBytes;
+  const tooBig = `الطلب أكبر من الحد المسموح (${Math.floor(max / 1000)} كيلوبايت). اختصره أو قسّمه.`;
+  if (read.tooLarge) {
+    if (anthropic) return anthropicError(413, tooBig);
+    if (gemini) return geminiError(413, tooBig);
+    return apiError(413, tooBig, "invalid_request_error", "payload_too_large");
+  }
+  if (anthropic) return anthropicError(400, "الجسم لازم يكون JSON صالح.");
+  if (gemini) return geminiError(400, "الجسم لازم يكون JSON صالح.");
+  return apiError(400, "الجسم لازم يكون JSON صالح.", "invalid_request_error", "invalid_json");
+}
+
 export async function handleApi(request, env, url) {
   const path = url.pathname.replace(/\/+$/, "");
   const method = request.method.toUpperCase();
 
-  if (path === "/v1/models" && method === "GET") {
+  // HEAD بيتصرف زي GET (الـSDK بيستعملها للفحص) من غير جسم.
+  const isHead = method === "HEAD";
+  const readMethod = isHead ? "GET" : method;
+
+  if (path === "/v1/models" && readMethod === "GET") {
     const auth = await authenticate(env, request);
     if (auth.error) return auth.error;
     const list = await listModels(env);
@@ -1098,7 +1285,22 @@ export async function handleApi(request, env, url) {
     });
   }
 
-  if (path === "/v1/me" && method === "GET") {
+  // قائمة الموديلات بصيغة Gemini — المكتبات الرسمية بتسألها الأول قبل أي طلب.
+  if ((path === "/v1beta/models" || path === "/v1/models" && url.searchParams.get("alt") === "gemini") && readMethod === "GET") {
+    const auth = await authenticate(env, request);
+    if (auth.error) return geminiError(auth.error.status || 401, authMessage(auth.error.status));
+    const list = await listModels(env);
+    return json({
+      models: list.map((m) => ({
+        name: "models/" + m.name,
+        displayName: m.label || m.name,
+        description: m.description || "",
+        supportedGenerationMethods: ["generateContent", "streamGenerateContent"],
+      })),
+    });
+  }
+
+  if (path === "/v1/me" && readMethod === "GET") {
     const auth = await authenticate(env, request);
     if (auth.error) return auth.error;
     const spent = await todaySpend(env, auth.user.id);
@@ -1115,31 +1317,25 @@ export async function handleApi(request, env, url) {
     const auth = await authenticate(env, request);
     if (auth.error) return auth.error;
 
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return apiError(400, "الجسم لازم يكون JSON صالح.", "invalid_request_error", "invalid_json");
-    }
+    const read = await readJsonBody(request, env);
+    if (!read.body) return bodyError(env, read);
 
-    const result = await runChatCompletion(env, auth.user, auth.keyId, body);
+    const result = await runChatCompletion(env, auth.user, auth.keyId, read.body);
     if (result.stream) return new Response(result.stream, { status: result.status, headers: result.headers });
-    return json(result.payload, result.status);
+    return json(result.payload, result.status, result.headers || {});
   }
 
   // ---------- Anthropic-compatible: /v1/messages ----------
   if (path === "/v1/messages" && method === "POST") {
     const auth = await authenticate(env, request, url);
     if (auth.error) return anthropicError(auth.error.status || 401, authMessage(auth.error.status));
-    let body;
-    try {
-      body = await request.json();
-    } catch {
-      return anthropicError(400, "الجسم لازم يكون JSON صالح.");
-    }
-    const oai = anthropicToOpenAi(body);
+    const read = await readJsonBody(request, env);
+    if (!read.body) return bodyError(env, read, { anthropic: true });
+    const oai = anthropicToOpenAi(read.body);
     const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
-    if (result.status !== 200) return anthropicError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    if (result.status !== 200) {
+      return anthropicError(result.status, result.payload?.error?.message || "خطأ في الطلب.", "invalid_request_error", result.headers || {});
+    }
     if (result.stream) {
       return new Response(anthropicStreamFromOpenAi(result.stream, { modelName: oai.model }), {
         status: 200,
@@ -1154,16 +1350,14 @@ export async function handleApi(request, env, url) {
   if (gem && method === "POST") {
     const auth = await authenticate(env, request, url);
     if (auth.error) return geminiError(auth.error.status || 401, authMessage(auth.error.status));
-    let body = {};
-    try {
-      body = await request.json();
-    } catch {
-      body = {};
-    }
-    const oai = geminiToOpenAi(body, decodeURIComponent(gem[1]));
+    const read = await readJsonBody(request, env);
+    if (!read.body && read.tooLarge) return bodyError(env, read, { gemini: true });
+    const oai = geminiToOpenAi(read.body || {}, decodeURIComponent(gem[1]));
     if (gem[2] === "streamGenerateContent") oai.stream = true;
     const result = await runChatCompletion(env, auth.user, auth.keyId, oai);
-    if (result.status !== 200) return geminiError(result.status, result.payload?.error?.message || "خطأ في الطلب.");
+    if (result.status !== 200) {
+      return geminiError(result.status, result.payload?.error?.message || "خطأ في الطلب.", result.headers || {});
+    }
     if (result.stream) {
       return new Response(geminiStreamFromOpenAi(result.stream, { modelName: oai.model }), { status: 200, headers: STREAM_HEADERS });
     }

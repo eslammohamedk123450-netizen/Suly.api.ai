@@ -147,6 +147,20 @@ const ALTERS = [
   "ALTER TABLE api_keys ADD COLUMN expires_at TEXT",
   "ALTER TABLE api_keys ADD COLUMN key_last4 TEXT",
   "ALTER TABLE users ADD COLUMN session_epoch INTEGER DEFAULT 0",
+  "ALTER TABLE users ADD COLUMN spent_micros INTEGER DEFAULT 0",
+  "ALTER TABLE api_keys ADD COLUMN spent_micros INTEGER DEFAULT 0",
+];
+
+// طابور الخصومات: بنكتب نيّة الخصم قبل الرد، وبنفضّيها بخصم ذرّي + سطر سجل في نفس الـbatch.
+// لو السياق اتقطع في نص الستريم، الصف بيفضل هنا ويتخصم مع أول طلب جديد.
+const CHARGE_DDL = [
+  `CREATE TABLE IF NOT EXISTS pending_charges (
+     id TEXT PRIMARY KEY, user_id TEXT NOT NULL, key_id TEXT, model TEXT,
+     prompt_tokens INTEGER NOT NULL DEFAULT 0, completion_tokens INTEGER NOT NULL DEFAULT 0,
+     cost_micros INTEGER NOT NULL DEFAULT 0, day TEXT NOT NULL DEFAULT '', status INTEGER NOT NULL DEFAULT 200,
+     latency_ms INTEGER NOT NULL DEFAULT 0, target_label TEXT NOT NULL DEFAULT '', attempts TEXT NOT NULL DEFAULT '',
+     created_at TEXT NOT NULL, settled_at TEXT)`,
+  "CREATE INDEX IF NOT EXISTS idx_pending_charges_user ON pending_charges(user_id, created_at)",
 ];
 
 const SECURITY_DDL = [
@@ -176,6 +190,16 @@ export async function applySchema(env) {
   for (const sql of COSTS_DDL) await safe(sql);
   for (const sql of NOTIF_DDL) await safe(sql);
   for (const sql of SECURITY_DDL) await safe(sql);
+  for (const sql of CHARGE_DDL) await safe(sql);
+
+  // مرة واحدة: عدّادات المصروف التراكمية بتتبني من سجل الطلبات الموجود.
+  const spentMarker = await one(env, "SELECT value FROM settings WHERE key = 'spent_backfill'");
+  if (!spentMarker) {
+    await safe("UPDATE users SET spent_micros = COALESCE((SELECT SUM(r.cost_micros) FROM requests r WHERE r.user_id = users.id), 0)");
+    await safe("UPDATE api_keys SET spent_micros = COALESCE((SELECT SUM(r.cost_micros) FROM requests r WHERE r.key_id = api_keys.id), 0)");
+    await run(env, "INSERT INTO settings (key, value) VALUES ('spent_backfill', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [nowIso()]);
+    done.push("backfill: عدّادات المصروف");
+  }
 
   // مرة واحدة بس: الحسابات اللي كانت موجودة قبل نظام التحقق بتتعامل كأنها متأكدة.
   const marker = await one(env, "SELECT value FROM settings WHERE key = 'email_verify_backfill'");

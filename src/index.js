@@ -62,7 +62,7 @@ function harden(response) {
 /** روابط لوحة التحكم جوه الصفحات بتتحول للمسار السرّي. */
 async function withAdminBase(response, env) {
   const base = adminPath(env);
-  if (base === "/admin") return response;
+  if (!base) return response;
   const ct = response.headers.get("content-type") || "";
   if (!ct.includes("text/html")) return response;
   try {
@@ -75,6 +75,34 @@ async function withAdminBase(response, env) {
   } catch {
     return response;
   }
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * طلب من متصفح على مسار كوكي: لازم يكون جاي من نفس الموقع بالظبط.
+ * (المتصفحات بتبعت Origin على كل POST؛ الطلبات اللي من غير Origin — curl وأدوات — مش متأثرة.)
+ */
+function originBlocked(request, url) {
+  if (SAFE_METHODS.has(request.method.toUpperCase())) return false;
+  const origin = request.headers.get("origin");
+  if (origin === null) return false;
+  const value = String(origin).trim();
+  if (!value || value === "null") return true;
+  let host = "";
+  try {
+    host = new URL(value).host;
+  } catch {
+    return true;
+  }
+  return host !== url.host;
+}
+
+function originRejected() {
+  return new Response("طلب مرفوض: المصدر مش نفس الموقع.", {
+    status: 403,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 export default {
@@ -99,7 +127,10 @@ export default {
       try {
         await refreshEgpRate(env);
       } catch {}
+      // مسارات الـAPI مصادقتها بالمفتاح مش بالكوكي، فحماية CSRF مش بتنطبق عليها.
       if (url.pathname.startsWith("/v1/") || url.pathname.startsWith("/v1beta/")) return harden(await handleApi(request, env, url));
+      // حماية CSRF لكل المسارات اللي بتستخدم الكوكي — قبل الدخول والتسجيل كمان.
+      if (originBlocked(request, url)) return harden(originRejected());
       const authResponse = await handleAuth(request, env, url);
       if (authResponse) return harden(await withAdminBase(authResponse, env));
       if (url.pathname === "/healthz") {

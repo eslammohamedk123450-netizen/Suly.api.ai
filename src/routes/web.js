@@ -67,8 +67,24 @@ async function assistantDayGate(env) {
   }
 }
 
-function notFoundPage(user = null) {
-  return html(pages.errorPage({ title: "مش موجود", message: "الصفحة اللي بتدور عليها مش موجودة.", user }), 404);
+// 404 واحدة لكل المسارات الغلط: نفس البايتات ونفس الكود ومن غير أي صدى للمسار المطلوب،
+// عشان الصفحة ماتبقاش وسيلة لمعرفة إن مسار معيّن موجود ولا لأ.
+const NOT_FOUND_HTML =
+  '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
+  '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+  "<title>الصفحة مش موجودة</title>" +
+  '<style>html,body{margin:0;height:100%;background:#f7f8fc;color:#0f172a;font-family:system-ui,"Segoe UI",Tahoma,sans-serif}' +
+  "body{display:flex;align-items:center;justify-content:center;padding:24px}" +
+  ".b{text-align:center;max-width:420px}h1{font-size:22px;margin:0 0 10px}p{color:#5b6478;margin:0 0 18px;line-height:1.7}" +
+  "a{display:inline-block;background:#2563eb;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:600}</style>" +
+  "</head><body><div class=\"b\"><h1>الصفحة مش موجودة</h1><p>الرابط اللي فتحته مش موجود أو اتحرك.</p>" +
+  '<a href="/">الرئيسية</a></div></body></html>';
+
+function notFoundPage() {
+  return new Response(NOT_FOUND_HTML, {
+    status: 404,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 async function requireAdmin(env, request) {
@@ -77,35 +93,6 @@ async function requireAdmin(env, request) {
   if (!user) return { user: null, response: notFoundPage() };
   if (user.status !== "active" || user.role !== "admin") return { user: null, response: notFoundPage(user) };
   return { user, response: null };
-}
-
-const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-
-/** حماية CSRF: أي POST من متصفح لازم يكون جاي من نفس الموقع. */
-function csrfBlocked(request, url, method) {
-  if (CSRF_SAFE_METHODS.has(method)) return null;
-  const origin = request.headers.get("origin");
-  const referer = request.headers.get("referer");
-  const hostOf = (v) => {
-    try {
-      return new URL(v).host;
-    } catch {
-      return "";
-    }
-  };
-  let sourceHost = "";
-  if (origin !== null) {
-    if (String(origin).trim() === "null") return html(pages.errorPage({ title: "طلب مرفوض", message: "الطلب جاي من مصدر مش معروف." }), 403);
-    sourceHost = hostOf(origin);
-  } else if (referer) {
-    sourceHost = hostOf(referer);
-  } else {
-    // مش متصفح (curl أو أداة) — المتصفحات دايماً بتبعت Origin على POST.
-    return null;
-  }
-  const ok = sourceHost && (sourceHost === url.host || sourceHost === "api.suly.cloud" || sourceHost.endsWith(".workers.dev"));
-  if (!ok) return html(pages.errorPage({ title: "طلب مرفوض", message: "الطلب جاي من مصدر مش معروف." }), 403);
-  return null;
 }
 
 async function userStats(env, userId, day) {
@@ -292,16 +279,15 @@ export async function handleWeb(request, env, url) {
 
   // لوحة التحكم ليها مسار سرّي؛ /admin نفسه مش موجود لأي حد.
   const adminBase = adminPath(env);
-  if (adminBase !== "/admin") {
-    if (path === adminBase || path.startsWith(adminBase + "/")) {
-      path = "/admin" + path.slice(adminBase.length);
-    } else if (path === "/admin" || path.startsWith("/admin/")) {
-      return notFoundPage();
-    }
+  if (!adminBase) {
+    // مفيش مسار سرّي متظبط: اللوحة كلها مقفولة.
+    if (path === "/admin" || path.startsWith("/admin/")) return notFoundPage();
+  } else if (path === adminBase || path.startsWith(adminBase + "/")) {
+    path = "/admin" + path.slice(adminBase.length);
+  } else if (path === "/admin" || path.startsWith("/admin/")) {
+    return notFoundPage();
   }
 
-  const csrf = csrfBlocked(request, url, method);
-  if (csrf) return csrf;
   const day = cairoDay();
 
   // ---------- الدخول والتسجيل (موديول الـ auth) ----------
@@ -1334,6 +1320,15 @@ export async function handleWeb(request, env, url) {
     if (response) return response;
     const form = await readForm(request);
     const op = String(form.get("op") || "");
+    // تأكيد مكتوب بإيد الأدمن: العملية دي بتحذف حسابات نهائي، فمش تتشغّل بضغطة واحدة.
+    const confirm = String(form.get("confirm") || "").trim().toUpperCase();
+    if (op !== "purge" && op !== "clear-locks") return new Response("unknown-op", { status: 400 });
+    if (confirm !== op.toUpperCase().replace("-", "_") && confirm !== op.toUpperCase()) {
+      return new Response("تأكيد ناقص: اكتب " + op.toUpperCase().replace("-", "_") + " في خانة التأكيد.\n", {
+        status: 400,
+        headers: { "content-type": "text/plain; charset=utf-8" },
+      });
+    }
     const emails = String(form.get("emails") || "")
       .split(",")
       .map((x) => x.trim().toLowerCase())
@@ -1341,16 +1336,23 @@ export async function handleWeb(request, env, url) {
     if (op === "clear-locks") {
       const out = [];
       for (const email of emails) {
+        let removed = 0;
         try {
-          const r = await run(env, "DELETE FROM login_fails WHERE key = ?", ["email:" + email]);
-          out.push(email + " lock: " + Number(r?.meta?.changes ?? 0));
+          // المفاتيح بقت على IP+الحساب، فبنمسح كل مفاتيح الحساب ده من أي IP.
+          const r = await run(env, "DELETE FROM login_fails WHERE key LIKE ? OR key = ?", ["%|" + email, "email:" + email]);
+          removed = Number(r?.meta?.changes ?? 0);
         } catch {
-          out.push(email + " lock: skip");
+          removed = -1;
         }
+        out.push(email + " lock: " + removed);
+        try {
+          await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+            newId("log_"), admin.id, "clear-locks", email, "removed=" + removed, nowIso(),
+          ]);
+        } catch {}
       }
       return new Response(out.join("\n") + "\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
     }
-    if (op !== "purge") return new Response("unknown-op", { status: 400 });
     const lines = [];
     for (const email of emails) {
       const u = await one(env, "SELECT id, email FROM users WHERE email = ?", [email]);

@@ -18,27 +18,32 @@ export function secret(env) {
   return v;
 }
 
-// حماية كلمة السر من التخمين: عدّاد فشل لكل بريد ولكل IP مع تأخير مضاعف.
-const LOGIN_MAX_FAILS = 5;
-const LOGIN_BASE_BACKOFF_MS = 15 * 60 * 1000;
+// حماية كلمة السر من التخمين: تأخير مضاعف على (IP + الحساب) بدل قفل مطلق.
+// كده اللي يعرف بريد حد ما يقدرش يقفله من IP تاني، وحساب الأدمن ما يتقفلش خالص (أقصى تأخير دقيقة).
+const LOGIN_SOFT_FAILS = 3;
+const LOGIN_MAX_WAIT_MS = 15 * 60 * 1000;
+const LOGIN_ADMIN_MAX_WAIT_MS = 60 * 1000;
 
-async function loginLockedUntil(env, keys) {
-  let until = 0;
-  for (const k of keys) {
-    let row = null;
-    try {
-      row = await one(env, "SELECT count, last_at FROM login_fails WHERE key = ?", [k]);
-    } catch {
-      continue;
-    }
-    if (!row) continue;
-    const n = Number(row.count) || 0;
-    if (n < LOGIN_MAX_FAILS) continue;
-    const last = Date.parse(row.last_at || "") || 0;
-    const backoff = Math.min(LOGIN_BASE_BACKOFF_MS * Math.pow(2, Math.min(5, n - LOGIN_MAX_FAILS)), 24 * 3600 * 1000);
-    until = Math.max(until, last + backoff);
+function loginBackoffMs(fails, { admin = false } = {}) {
+  const n = Number(fails) || 0;
+  if (n < LOGIN_SOFT_FAILS) return 0;
+  const step = Math.min(6, n - LOGIN_SOFT_FAILS);
+  return Math.min(2000 * Math.pow(2, step), admin ? LOGIN_ADMIN_MAX_WAIT_MS : LOGIN_MAX_WAIT_MS);
+}
+
+/** مدة الانتظار الباقية على المفتاح ده بالمللي ثانية. */
+async function loginWaitMs(env, key, opts = {}) {
+  let row = null;
+  try {
+    row = await one(env, "SELECT count, last_at FROM login_fails WHERE key = ?", [key]);
+  } catch {
+    return 0;
   }
-  return until;
+  if (!row) return 0;
+  const wait = loginBackoffMs(row.count, opts);
+  if (!wait) return 0;
+  const last = Date.parse(row.last_at || "") || 0;
+  return Math.max(0, last + wait - Date.now());
 }
 
 async function loginFailed(env, keys) {
@@ -69,6 +74,18 @@ export async function bumpSessionEpoch(env, userId) {
 
 export function isVerified(user) {
   return Boolean(user && user.email_verified_at);
+}
+
+/**
+ * تطبيع البريد: NFC، حروف صغيرة، ورفض أي حرف مش ASCII أو أي حرف تحكم أو U+FFFD.
+ * (كان بيسمح بحساب عنوانه فيه U+FFFD من UTF-8 مش صالح.)
+ */
+function normalizeEmail(raw) {
+  const s = String(raw || "").trim().normalize("NFC").toLowerCase();
+  if (!s) return "";
+  if (/[\u0000-\u001F\u007F\uFFFD]/.test(s)) return "";
+  if (!/^[\x20-\x7E]+$/.test(s)) return "";
+  return s;
 }
 
 function clientIp(request) {
@@ -299,16 +316,26 @@ export async function handleAuth(request, env, url) {
     const email = String(form.get("email") || "").trim().toLowerCase();
     const password = String(form.get("password") || "");
     const ip = clientIp(request) || "unknown";
-    const failKeys = ["email:" + email, "ip:" + ip];
-    const lockedUntil = await loginLockedUntil(env, failKeys);
-    if (lockedUntil > Date.now()) {
-      const mins = Math.max(1, Math.ceil((lockedUntil - Date.now()) / 60000));
+    // المفتاح الأساسي = IP + الحساب: المحاولات من IP تانية مش بتأثر على صاحب الحساب.
+    const acctKey = "acct:" + ip + "|" + email;
+    const ipKey = "ip:" + ip;
+    const failKeys = [acctKey, ipKey];
+    const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
+    const isAdmin = Boolean(user && user.role === "admin");
+    const wait = Math.max(await loginWaitMs(env, acctKey, { admin: isAdmin }), await loginWaitMs(env, ipKey, { admin: true }));
+    if (wait > 0) {
+      const secs = Math.max(1, Math.ceil(wait / 1000));
       return html(
-        authPage({ mode: "login", google: googleReady, error: `محاولات دخول كتير على الحساب ده. جرّب تاني بعد ${mins} دقيقة.`, values: { email } }),
-        429
+        authPage({
+          mode: "login",
+          google: googleReady,
+          error: `محاولات دخول كتير. استنى ${secs} ثانية وجرّب تاني.`,
+          values: { email },
+        }),
+        429,
+        { "retry-after": String(secs) }
       );
     }
-    const user = await one(env, "SELECT * FROM users WHERE email = ?", [email]);
     if (!user || !(await verifyPassword(password, user.password_hash))) {
       await loginFailed(env, failKeys);
       return html(authPage({ mode: "login", google: googleReady, error: "البريد أو كلمة المرور غلط.", values: { email } }), 401);
@@ -326,16 +353,19 @@ export async function handleAuth(request, env, url) {
     const openSignup = await signupOpen(env);
     const code = (url.searchParams.get("code") || "").trim().toUpperCase();
     if (method === "GET") {
-      return redirect("/login?mode=signup" + (code ? "&code=" + encodeURIComponent(code) : ""));
+      const user = await currentUser(env, request);
+      if (user) return redirect(isVerified(user) ? homeFor(user) : "/verify");
+      return html(authPage({ mode: "signup", google: googleReady, open: openSignup, code }));
     }
     const form = await readForm(request);
-    const email = String(form.get("email") || "").trim().toLowerCase();
+    const email = normalizeEmail(form.get("email"));
     const password = String(form.get("password") || "");
     const name = String(form.get("name") || "").trim();
     const invite = String(form.get("invite") || "").trim().toUpperCase() || code;
     const values = { email, name };
     const fail = (msg) =>
       html(authPage({ mode: "signup", google: googleReady, open: openSignup, code: invite, error: msg, values }), 400);
+    if (!email) return fail("البريد الإلكتروني فيه حروف غير مسموحة. اكتبه بحروف إنجليزية بس.");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail("بريد إلكتروني غير صالح.");
     if (password.length < 8) return fail("كلمة المرور لازم ٨ أحرف على الأقل.");
     const exists = await one(env, "SELECT id FROM users WHERE email = ?", [email]);
