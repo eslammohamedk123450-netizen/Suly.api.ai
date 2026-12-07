@@ -1070,6 +1070,15 @@ export function accountPage({ user, flash = "", notifCount = 0 }) {
       </div>
     </div>
 
+    ${
+      // لينك لوحة التحكم بيتولد على السيرفر للأدمن بس — مفيش أي حاجة في الـHTML لباقي المستخدمين.
+      user.role === "admin"
+        ? `<div class="acard">
+      <div class="sec-title"><h2>لوحة التحكم</h2><a class="btn btn-sm btn-primary" href="/admin">افتح لوحة التحكم</a></div>
+    </div>`
+        : ""
+    }
+
     <div class="acard">
       <div class="sec-title"><h2>الخروج</h2><a class="btn btn-sm" href="/logout">خروج من الحساب</a></div>
     </div>
