@@ -2,7 +2,7 @@
 import { SOLINA_AVATAR } from "./avatar.js";
 // نفس قائمة الأسئلة بتغذّي: صفحة /support، البحث في الفقاعة، وصفحات /help.
 import { escapeHtml } from "../lib/http.js";
-import { mdToHtml, MD_CSS } from "../lib/markdown.js";
+import { MD_JS, MD_CSS } from "../lib/markdown.js";
 
 export const SUPPORT_EMAIL = "support@suly.cloud";
 export const SUPPORT_SUBJECT = "مساعدة في Suly AI";
@@ -221,7 +221,7 @@ export function helpCss() {
 }
 
 const WIDGET_JS = `
-var mdToHtml = ${mdToHtml.toString()};
+${MD_JS}
 (function () {
   var fab = document.getElementById('helpFab');
   var panel = document.getElementById('helpPanel');

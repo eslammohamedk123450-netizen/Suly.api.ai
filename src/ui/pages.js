@@ -4,7 +4,7 @@ import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhe
 import { APP_NAME, BRAND, PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
 import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
-import { mdToHtml, MD_CSS } from "../lib/markdown.js";
+import { MD_JS, MD_CSS } from "../lib/markdown.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -893,7 +893,7 @@ export function playgroundPage({ user, models }) {
   </div>
   <script>
     (function(){
-      var mdToHtml = ${mdToHtml.toString()};
+      ${MD_JS}
       var form=document.getElementById("pg-form"), input=document.getElementById("pg-input"),
           chat=document.getElementById("pg-chat"), empty=document.getElementById("pg-empty"),
           send=document.getElementById("pg-send"), note=document.getElementById("pg-note"),

@@ -2,7 +2,7 @@
 import { shell } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgp, fmtEgpR } from "../lib/money.js";
-import { mdToHtml, MD_CSS } from "../lib/markdown.js";
+import { MD_JS, MD_CSS } from "../lib/markdown.js";
 
 const STYLE = `<style>
 .pg-grid{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:16px;align-items:start}
@@ -126,7 +126,7 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
   <script type="application/json" id="pg-models-data">${modelsData}</script>
   <script>
   (function () {
-    var mdToHtml = ${mdToHtml.toString()};
+    ${MD_JS}
     var chat = document.getElementById("pg-chat");
     var form = document.getElementById("pg-form");
     var input = document.getElementById("pg-input");

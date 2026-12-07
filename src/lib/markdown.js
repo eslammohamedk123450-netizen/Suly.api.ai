@@ -1,9 +1,11 @@
 // عرض ردود الموديلات: ماركداون آمن — كل النص بيتعمله escape الأول، وبعد كده بنبني العناصر بأنفسنا.
-// مفيش HTML خام من الموديل بيدخل الصفحة أبدًا. الدالة مستقلة بذاتها (من غير أي import)
-// عشان تتحقن في المتصفح بـ mdToHtml.toString() وتشتغل بنفس الشكل على السيرفر.
+// مفيش HTML خام من الموديل بيدخل الصفحة أبدًا.
+// الكود ده بيتحقن في المتصفح كنص (MD_JS) عشان يشتغل بنفس الشكل في كل صفحة بتعرض رد موديل.
 
-export function mdToHtml(src) {
-  var s = String(src == null ? "" : src).replace(/\r\n?/g, "\n");
+export const MD_JS = `
+var mdToHtml = (function () {
+function mdToHtml(src) {
+  var s = String(src == null ? "" : src).replace(/\\r\\n?/g, "\\n");
   if (!s.trim()) return "";
 
   function esc(t) {
@@ -17,51 +19,51 @@ export function mdToHtml(src) {
   function inline(t) {
     var out = esc(t);
     var codes = [];
-    out = out.replace(/`([^`]+)`/g, function (m, c) {
+    out = out.replace(/\`([^\`]+)\`/g, function (m, c) {
       codes.push(c);
-      return "\u0001" + (codes.length - 1) + "\u0001";
+      return "\\u0001" + (codes.length - 1) + "\\u0001";
     });
-    out = out.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong><em>$1</em></strong>");
-    out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    out = out.replace(/\\*\\*\\*([^*]+)\\*\\*\\*/g, "<strong><em>$1</em></strong>");
+    out = out.replace(/\\*\\*([^*]+)\\*\\*/g, "<strong>$1</strong>");
     out = out.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-    out = out.replace(/(^|[\s(،؛])\*([^*\n]+)\*/g, "$1<em>$2</em>");
-    out = out.replace(/(^|[\s(،؛])_([^_\n]+)_/g, "$1<em>$2</em>");
+    out = out.replace(/(^|[\\s(،؛])\\*([^*\\n]+)\\*/g, "$1<em>$2</em>");
+    out = out.replace(/(^|[\\s(،؛])_([^_\\n]+)_/g, "$1<em>$2</em>");
     out = out.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-    out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, function (m, label, url) {
-      if (!/^(https?:\/\/|mailto:)/i.test(url)) return m;
+    out = out.replace(/\\[([^\\]]+)\\]\\(([^)\\s]+)\\)/g, function (m, label, url) {
+      if (!/^(https?:\\/\\/|mailto:)/i.test(url)) return m;
       return '<a href="' + url + '" target="_blank" rel="noopener noreferrer nofollow">' + label + "</a>";
     });
-    out = out.replace(/\u0001(\d+)\u0001/g, function (m, i) {
+    out = out.replace(/\\u0001(\\d+)\\u0001/g, function (m, i) {
       return '<code dir="ltr">' + codes[Number(i)] + "</code>";
     });
     return out;
   }
 
   function indentOf(l) {
-    var m = String(l).match(/^[ \t]*/);
-    return m ? m[0].replace(/\t/g, "  ").length : 0;
+    var m = String(l).match(/^[ \\t]*/);
+    return m ? m[0].replace(/\\t/g, "  ").length : 0;
   }
   function isBlank(l) {
     return !String(l).trim();
   }
   function isFence(l) {
-    return /^```/.test(String(l).trim());
+    return /^\`\`\`/.test(String(l).trim());
   }
   function isHeading(l) {
-    return /^#{1,6}\s+/.test(String(l).trim());
+    return /^#{1,6}\\s+/.test(String(l).trim());
   }
   function isQuote(l) {
-    return /^>\s?/.test(String(l).trim());
+    return /^>\\s?/.test(String(l).trim());
   }
   function isItem(l) {
-    return /^([-*+]|\d+[.)])\s+/.test(String(l).trim());
+    return /^([-*+]|\\d+[.)])\\s+/.test(String(l).trim());
   }
 
   function cells(row) {
     return String(row)
       .trim()
-      .replace(/^\|/, "")
-      .replace(/\|$/, "")
+      .replace(/^\\|/, "")
+      .replace(/\\|$/, "")
       .split("|")
       .map(function (c) {
         return c.trim();
@@ -80,7 +82,7 @@ export function mdToHtml(src) {
       var t = String(line).trim();
 
       if (isFence(t)) {
-        var lang = t.slice(3).trim().replace(/[^\w+#.-]/g, "");
+        var lang = t.slice(3).trim().replace(/[^\\w+#.-]/g, "");
         var buf = [];
         k++;
         while (k < ls.length && !isFence(ls[k])) {
@@ -92,13 +94,13 @@ export function mdToHtml(src) {
           '<pre class="md-pre" dir="ltr"><code' +
             (lang ? ' class="lang-' + esc(lang) + '"' : "") +
             ">" +
-            esc(buf.join("\n")) +
+            esc(buf.join("\\n")) +
             "</code></pre>"
         );
         continue;
       }
 
-      var h = t.match(/^(#{1,6})\s+(.*?)\s*#*$/);
+      var h = t.match(/^(#{1,6})\\s+(.*?)\\s*#*$/);
       if (h) {
         var lv = h[1].length;
         out.push("<h" + lv + ">" + inline(h[2]) + "</h" + lv + ">");
@@ -106,7 +108,7 @@ export function mdToHtml(src) {
         continue;
       }
 
-      if (/^([-*_])\s*(\1\s*){2,}$/.test(t)) {
+      if (/^([-*_])\\s*(\\1\\s*){2,}$/.test(t)) {
         out.push("<hr>");
         k++;
         continue;
@@ -115,14 +117,14 @@ export function mdToHtml(src) {
       if (isQuote(t)) {
         var qbuf = [];
         while (k < ls.length && isQuote(ls[k])) {
-          qbuf.push(String(ls[k]).replace(/^\s*>\s?/, ""));
+          qbuf.push(String(ls[k]).replace(/^\\s*>\\s?/, ""));
           k++;
         }
         out.push("<blockquote>" + renderBlocks(qbuf) + "</blockquote>");
         continue;
       }
 
-      if (t.indexOf("|") !== -1 && k + 1 < ls.length && /^[|\s:\-]+$/.test(String(ls[k + 1]).trim()) && /-/.test(String(ls[k + 1]))) {
+      if (t.indexOf("|") !== -1 && k + 1 < ls.length && /^[|\\s:\\-]+$/.test(String(ls[k + 1]).trim()) && /-/.test(String(ls[k + 1]))) {
         var head = cells(t);
         k += 2;
         var rows = [];
@@ -144,7 +146,7 @@ export function mdToHtml(src) {
 
       if (isItem(t)) {
         var baseIndent = indentOf(line);
-        var ordered = /^\d/.test(t);
+        var ordered = /^\\d/.test(t);
         var items = [];
         while (k < ls.length) {
           var l2 = ls[k];
@@ -157,10 +159,10 @@ export function mdToHtml(src) {
             }
             break;
           }
-          var mm = String(l2).match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+          var mm = String(l2).match(/^(\\s*)([-*+]|\\d+[.)])\\s+(.*)$/);
           var ind = indentOf(l2);
           if (mm && ind <= baseIndent) {
-            if (/^\d/.test(mm[2]) !== ordered) break;
+            if (/^\\d/.test(mm[2]) !== ordered) break;
             items.push({ text: mm[3], sub: [] });
             k++;
             continue;
@@ -203,8 +205,12 @@ export function mdToHtml(src) {
     return out.join("");
   }
 
-  return renderBlocks(s.split("\n"));
+  return renderBlocks(s.split("\\n"));
 }
+
+return mdToHtml;
+})();
+`;
 
 // ستايل الماركداون — بيتحط جوّه <style> في الصفحة اللي بتعرض الردود.
 export const MD_CSS = `
