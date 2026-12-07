@@ -731,8 +731,8 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
       const priceBox = free
         ? `<div class="m3-price">
           <div class="m3-freecell">
-            <span class="m3-plabel">دلوقتي</span>
             <span class="m3-pval">مجاني</span>
+            <span class="m3-punit">دلوقتي</span>
           </div>
           <div>
             <span class="m3-plabel">بعدها — إدخال / إخراج</span>
