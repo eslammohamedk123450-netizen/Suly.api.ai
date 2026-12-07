@@ -532,14 +532,14 @@ function geminiToOpenAi(body, modelName) {
       else if (p.functionResponse) responses.push(p.functionResponse);
     }
     for (const r of responses) {
-      messages.push({ role: "tool", tool_call_id: r.name || "", content: JSON.stringify(r.response ?? {}) });
+      messages.push({ role: "tool", tool_call_id: "call_" + (r.name || "tool"), content: JSON.stringify(r.response ?? {}) });
     }
     if (calls.length) {
       messages.push({
         role: "assistant",
         content: texts.join("") || null,
         tool_calls: calls.map((fc) => ({
-          id: "call_" + newId(""),
+          id: "call_" + (fc.name || "tool"),
           type: "function",
           function: { name: fc.name || "tool", arguments: JSON.stringify(fc.args || {}) },
         })),
