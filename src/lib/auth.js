@@ -91,7 +91,7 @@ export function generateApiKey() {
   let body = "";
   for (const b of bytes) body += KEY_ALPHABET[b % KEY_ALPHABET.length];
   const plain = `sk-suly-${body}`;
-  return { plain, prefix: plain.slice(0, 16) };
+  return { plain, prefix: plain.slice(0, 16), last4: plain.slice(-4) };
 }
 
 export function randomCode(len = 8) {

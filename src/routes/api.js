@@ -26,13 +26,21 @@ async function authenticate(env, request, url = null) {
   const hash = await sha256Hex(token);
   const row = await one(
     env,
-    `SELECT k.id AS key_id, k.status AS key_status, u.*
+    `SELECT k.id AS key_id, k.status AS key_status, k.cap_micros AS key_cap, k.expires_at AS key_expires,
+            (SELECT COALESCE(SUM(r.cost_micros),0) FROM requests r WHERE r.key_id = k.id) AS key_spend,
+            u.*
        FROM api_keys k JOIN users u ON u.id = k.user_id
       WHERE k.key_hash = ?`,
     [hash]
   );
   if (!row) return { error: apiError(401, "مفتاح الـ API غير صحيح.", "authentication_error", "invalid_api_key") };
   if (row.key_status !== "active") return { error: apiError(401, "المفتاح ده متوقف. ولّد مفتاح جديد من لوحتك.", "authentication_error", "api_key_disabled") };
+  if (row.key_expires && Date.parse(row.key_expires) <= Date.now()) {
+    return { error: apiError(401, "المفتاح ده انتهت مدته. اعمل مفتاح جديد من صفحة المفاتيح.", "authentication_error", "api_key_expired") };
+  }
+  if (Number(row.key_cap) > 0 && Number(row.key_spend) >= Number(row.key_cap)) {
+    return { error: apiError(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "rate_limit_error", "key_cap_reached") };
+  }
   if (row.status !== "active") return { error: apiError(403, "الحساب موقوف. كلم الإدارة.", "permission_error", "account_disabled") };
   if (!row.email_verified_at) {
     return { error: apiError(403, "الحساب لسه مش متأكد. أكد بريدك من الموقع الأول.", "permission_error", "email_not_verified") };
@@ -252,6 +260,24 @@ export async function runChatCompletion(env, user, keyId, body) {
 
   if (user.balance_micros <= 0) {
     return errorBody(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
+  }
+  // سقف المفتاح ومدته بيتفرضوا هنا كمان مش في الصفحة بس
+  if (keyId) {
+    const keyRow = await one(env, "SELECT status, cap_micros, expires_at FROM api_keys WHERE id = ?", [keyId]);
+    if (keyRow) {
+      if (keyRow.status !== "active") {
+        return errorBody(401, "المفتاح ده متوقف.", "authentication_error", "api_key_disabled");
+      }
+      if (keyRow.expires_at && Date.parse(keyRow.expires_at) <= Date.now()) {
+        return errorBody(401, "المفتاح ده انتهت مدته. اعمل مفتاح جديد من صفحة المفاتيح.", "authentication_error", "api_key_expired");
+      }
+      if (Number(keyRow.cap_micros) > 0) {
+        const ks = await one(env, "SELECT COALESCE(SUM(cost_micros),0) AS spend FROM requests WHERE key_id = ?", [keyId]);
+        if (Number(ks?.spend || 0) >= Number(keyRow.cap_micros)) {
+          return errorBody(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "rate_limit_error", "key_cap_reached");
+        }
+      }
+    }
   }
   const spentToday = await todaySpend(env, user.id);
   if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {

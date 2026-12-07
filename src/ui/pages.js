@@ -1,6 +1,6 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
 import { escapeHtml } from "../lib/http.js";
-import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtWhenSeconds, fmtDay, fmtTokens } from "../lib/money.js";
+import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtWhenSeconds, fmtDay, fmtTokens, egpRate } from "../lib/money.js";
 import { APP_NAME, BRAND, PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
 import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
@@ -75,7 +75,7 @@ export function setupPage({ error = "" } = {}) {
 }
 
 export function dashboardPage({ user, keys = [], todaySpend, totals, recent = [], models = [], daily = [], hourly = [], rate = 60, baseUrl = "", newKey = null, flash = "", monthTokens = 0, weekRequests = 0, lastTopup = null, unread = 0 }) {
-  const activeKeys = keys.filter((k) => k.status === "active");
+  const activeKeys = keys.filter((k) => k.status === "active" && !(k.expires_at && Date.parse(k.expires_at) <= Date.now()));
   const capPct = user.daily_cap_micros > 0 ? Math.min(100, Math.round((todaySpend / user.daily_cap_micros) * 100)) : 0;
   const topupLine = lastTopup
     ? `آخر شحن ${fmtEgpRaw(lastTopup.amount_egp)} ج.م · ${escapeHtml(String(fmtDay(lastTopup.decided_at || lastTopup.created_at)).slice(5))}`
@@ -764,62 +764,248 @@ export function errorPage({ title, message, user = null }) {
 
 export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl = "" }) {
   const activeKeys = keys.filter((k) => k.status === "active");
-  const cards = keys.length
+  const masked = (k) => (k.key_last4 ? `${k.key_prefix}...${k.key_last4}` : `${k.key_prefix}••••`);
+  const egpOf = (micros) => ((Number(micros) || 0) / 1e6 * egpRate()).toFixed(2);
+
+  const KEY_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="M17 6l2.5 2.5"/><path d="M14.5 8.5 17 11"/></svg>`;
+  const PENCIL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
+  const TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
+
+  const rows = keys.length
     ? keys
         .map((k) => {
           const active = k.status === "active";
-          const last = k.last_used_at ? fmtWhen(k.last_used_at) : "—";
-          const spend = k.spend_micros || 0;
-          const requests = k.request_count || 0;
-          const cap = user.daily_cap_micros || 0;
+          const spend = Number(k.spend_micros || 0);
+          const cap = Number(k.cap_micros || 0);
+          const requests = Number(k.request_count || 0);
           const pct = cap > 0 ? Math.min(100, Math.round((spend / cap) * 100)) : 0;
-          return `<div class="keycard">
-            <div class="top">
-              <span class="badge ${active ? "ok" : "bad"}">${active ? "نشط" : "متوقف"}</span>
-              <span class="name">${escapeHtml(k.label || "مفتاح")}</span>
+          const expired = k.expires_at ? Date.parse(k.expires_at) <= Date.now() : false;
+          const badge = !active
+            ? `<span class="badge bad">موقوف</span>`
+            : expired
+              ? `<span class="badge bad">منتهي</span>`
+              : `<span class="badge ok">نشط</span>`;
+          return `<div class="kcard">
+            <div class="kico">${KEY_ICON}</div>
+            <div class="kbody">
+              <div class="khead"><span class="kname">${escapeHtml(k.label || "مفتاح")}</span>${badge}</div>
+              <div class="kmask mono">${escapeHtml(masked(k))}</div>
+              <div class="kstats">
+                <div><span>الانتهاء</span><b>${k.expires_at ? escapeHtml(fmtDay(k.expires_at)) : "—"}</b></div>
+                <div><span>الطلبات</span><b class="mono">${requests}</b></div>
+                <div><span>الاستهلاك / السقف</span><b class="mono">${fmtEgpAuto(spend)}${cap > 0 ? " / " + fmtEgpAuto(cap) : " / بدون سقف"}</b></div>
+              </div>
+              <div class="kbar${cap > 0 ? "" : " none"}"><i style="width:${cap > 0 ? Math.max(pct, 2) : 0}%"></i></div>
             </div>
-            <div class="mono small muted">${escapeHtml(k.key_prefix)}••••</div>
-            <div class="meta">
-              <div><span class="k">الطلبات</span><span class="mono">${requests}</span></div>
-              <div><span class="k">آخر استخدام</span><span class="mono small">${escapeHtml(last)}</span></div>
-              <div><span class="k">اتعمل</span><span class="mono small">${escapeHtml(fmtDay(k.created_at))}</span></div>
-              <div><span class="k">الاستهلاك</span><span class="mono">${fmtEgpAuto(spend)}</span></div>
-            </div>
-            ${cap > 0 ? `<div class="bar"><i style="width:${pct}%"></i></div><div class="small muted" style="margin-top:5px">من سقف يومي ${fmtEgpAuto(cap)} على مستوى الحساب</div>` : `<div class="small muted">مفيش سقف يومي على الحساب</div>`}
-            <div class="foot">
-              <form method="post" action="/keys/rename">
-                <input type="hidden" name="id" value="${escapeHtml(k.id)}">
-                <input name="label" maxlength="40" value="${escapeHtml(k.label || "")}" aria-label="اسم المفتاح">
-                <button class="btn btn-sm" type="submit">حفظ الاسم</button>
-              </form>
-              ${active ? `<form method="post" action="/keys/revoke" onsubmit="return confirm('تأكيد إيقاف المفتاح ده؟')"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="btn btn-sm btn-danger" type="submit">إيقاف</button></form>` : ""}
+            <div class="kacts">
+              ${
+                active
+                  ? `<button class="kbtn" type="button" data-edit="${escapeHtml(k.id)}" data-cap="${cap > 0 ? egpOf(cap) : ""}" data-exp="${k.expires_at ? escapeHtml(String(k.expires_at).slice(0, 10)) : ""}">${PENCIL}<span>تعديل</span></button>
+              <form method="post" action="/keys/delete" onsubmit="return confirm('تأكيد حذف المفتاح ده؟ الطلبات اللي استخدمته هتفضل في السجل.')"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+                  : `<form method="post" action="/keys/delete" onsubmit="return confirm('حذف المفتاح من القائمة؟')"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+              }
             </div>
           </div>`;
         })
         .join("")
-    : `<div class="card"><p class="small muted center" style="margin:14px 0">مفيش مفاتيح لسه. اعمل أول مفتاح.</p></div>`;
+    : `<div class="card center"><p class="small muted" style="margin:12px 0">مفيش مفاتيح لسه. اضغط «إنشاء مفتاح» وتاخد مفتاحك الأول.</p></div>`;
+
+  const validityOptions = (withKeep) => `
+    ${withKeep ? `<option value="keep">إلغاء كما هو</option><option value="clear">إزالة الانتهاء</option>` : `<option value="never">بدون انتهاء</option>`}
+    <option value="7">تخصيص 7 أيام</option>
+    <option value="30">30 يوم</option>
+    <option value="90">90 يوم</option>
+    <option value="180">6 أشهر</option>
+    <option value="365">سنة واحدة</option>
+    <option value="custom">تاريخ مخصص</option>`;
 
   const body = `
   ${COPY_CSS}
   ${flash}
-  <div class="sec-title"><h1 style="margin:0">مفاتيح API</h1><span class="muted small">${activeKeys.length} شغال من ${keys.length}</span></div>
-  <p class="small muted" style="margin-bottom:14px">أنشئ مفاتيحك واطلع على دليل الربط.</p>
-  <div class="card" style="margin-bottom:14px">
-    ${copyField(`${baseUrl}/v1`, "Base URL (OpenAI)")}
-    ${copyField(baseUrl, "Anthropic و Gemini — نفس العنوان بدون /v1")}
-    <p class="small muted" style="margin:2px 0 0"><a href="/docs#formats">صيغة كل مسار وأمثلة curl في التوثيق</a></p>
-  </div>
-  ${newKey ? `<div class="card" style="margin-bottom:14px"><div class="sec-title"><h2>مفتاحك الجديد</h2></div>
-    <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button></div>
-    <p class="small muted" style="margin-top:8px">ظاهر مرة واحدة بس — انسخه دلوقتي.</p></div>` : ""}
-  <div class="card" style="margin-bottom:14px">
-    <form method="post" action="/keys/create" style="display:flex;gap:8px;flex-wrap:wrap">
-      <input name="label" maxlength="40" placeholder="اسم المفتاح — production أو test" style="flex:1;min-width:200px" />
-      <button class="btn btn-primary btn-sm" type="submit">+ إنشاء مفتاح</button>
+  <style>
+  .keys .khead2{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .keys .khead2 h1{margin:0;font-size:26px}
+  .keys .ksub{color:var(--muted);font-size:13px;margin:0 0 16px}
+  .keys .kactsbar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+  .keys .kactsbar .btn{height:42px;padding:0 18px;display:inline-flex;align-items:center;gap:7px;font-weight:700}
+  .keys .kcard{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;padding:15px 16px;margin-bottom:11px;flex-wrap:wrap}
+  .keys .kico{width:40px;height:40px;flex:0 0 40px;border-radius:11px;display:grid;place-items:center;
+    background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+  .keys .kico svg{width:20px;height:20px}
+  .keys .kbody{flex:1 1 320px;min-width:0}
+  .keys .khead{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .keys .kname{font-weight:800;font-size:15.5px}
+  .keys .kmask{font-size:12.5px;color:var(--muted);margin-top:3px;direction:ltr;unicode-bidi:isolate;text-align:right}
+  .keys .kstats{display:flex;gap:22px;flex-wrap:wrap;margin-top:11px}
+  .keys .kstats > div{display:flex;flex-direction:column;gap:2px}
+  .keys .kstats span{font-size:11.5px;color:var(--muted)}
+  .keys .kstats b{font-size:13.5px;font-weight:800}
+  .keys .kbar{height:7px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);margin-top:11px;overflow:hidden}
+  .keys .kbar i{display:block;height:100%;background:var(--accent);border-radius:999px;transition:width .3s}
+  .keys .kbar.none i{background:var(--muted);opacity:.35}
+  .keys .kacts{display:flex;gap:6px;align-items:center;flex:0 0 auto}
+  .keys .kbtn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border-radius:9px;
+    border:1px solid var(--line2);background:var(--bg2);color:var(--text);font:inherit;font-size:12.5px;
+    font-weight:700;cursor:pointer}
+  .keys .kbtn svg{width:15px;height:15px}
+  .keys .kbtn:hover{border-color:var(--accent);color:var(--accent)}
+  .keys .kbtn.danger{color:#ff6b6b;border-color:color-mix(in srgb,#ff6b6b 35%,var(--line2))}
+  .keys .kbtn.danger:hover{background:color-mix(in srgb,#ff6b6b 14%,transparent)}
+  .keys dialog{border:1px solid var(--line2);border-radius:16px;background:var(--panel);color:var(--text);color-scheme:light;
+    padding:0;width:min(480px,calc(100vw - 32px));box-shadow:0 24px 60px rgba(0,0,0,.5)}
+  .keys dialog{max-height:calc(100vh - 40px);overflow:auto}
+  .keys dialog#guideKey{width:min(640px,calc(100vw - 28px))}
+  .keys dialog#guideKey .code pre{white-space:pre-wrap;word-break:break-all}
+  .keys dialog::backdrop{background:rgba(6,8,18,.72);backdrop-filter:blur(3px)}
+  .keys .dlg{padding:20px 22px 18px}
+  .keys .dlg h3{margin:0 0 4px;font-size:18px}
+  .keys .dlg .dsub{color:var(--muted);font-size:12.5px;margin:0 0 16px}
+  .keys .fld{margin-bottom:13px}
+  .keys .fld label{display:block;font-size:12.5px;font-weight:700;margin-bottom:6px}
+  .keys .fld input,.keys .fld select{width:100%;height:42px;border-radius:10px;border:1px solid var(--line2);
+    background:var(--bg2);color:var(--text);padding:0 12px;font:inherit;font-size:14px}
+  .keys .fld .hint{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.6}
+  .keys .dlgfoot{display:flex;gap:8px;justify-content:flex-start;margin-top:16px}
+  .keys .dlgfoot .btn{height:40px;padding:0 20px}
+  .keys .customdate{display:none}
+  .keys .newkey{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line2));background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+  </style>
+  <div class="keys">
+    <div class="khead2">
+      <h1>مفاتيح API</h1>
+      <span class="muted small">${activeKeys.length} شغال من ${keys.length}</span>
+    </div>
+    <p class="ksub">أنشئ مفاتيحك، وحدد لكل مفتاح سقف استهلاك ومدة صلاحية — الاستهلاك بيتوقف تلقائيًا لما يوصل السقف.</p>
+    <div class="kactsbar">
+      <button class="btn btn-primary" type="button" id="openCreate">+ إنشاء مفتاح</button>
+      <button class="btn" type="button" id="openGuide">دليل الربط</button>
+    </div>
+    ${
+      newKey
+        ? `<div class="card newkey" style="margin-bottom:14px">
+      <div class="sec-title"><h2 style="margin:0">مفتاحك الجديد — يظهر مرة واحدة بس</h2></div>
+      <div class="keybox"><code>${escapeHtml(newKey)}</code><button class="btn btn-sm copy" data-copy="${escapeHtml(newKey)}">نسخ</button>
+        <a class="btn btn-sm" href="/playground" data-trykey="${escapeHtml(newKey)}">جرّبه في التجربة</a></div>
+      <p class="small muted" style="margin-top:8px">انسخه دلوقتي. لو ضاع، مش هيظهر تاني — لازم تعمل مفتاح جديد.</p>
+    </div>`
+        : ""
+    }
+    ${rows}
+    <p class="small muted" style="margin-top:12px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>.</p>
+
+  <dialog id="guideKey">
+    <div class="dlg">
+      <h3>دليل الربط</h3>
+      <p class="dsub">كل اللي تحتاجه عشان تربط أدواتك بالبوابة: العنوان، والهيدر، ومثال جاهز للنسخ.</p>
+      <div class="fld">
+        <label>Base URL (OpenAI SDK / أي أداة متوافقة)</label>
+        ${copyField(`${baseUrl}/v1`, "")}
+        <div class="hint">لمساري Anthropic و Gemini نفس العنوان بدون <span class="mono">/v1</span>.</div>
+      </div>
+      <div class="fld">
+        <label>هيدر المصادقة</label>
+        ${copyField("Authorization: Bearer sk-suly-...", "")}
+        <div class="hint">في مسار Anthropic ينفع كمان <span class="mono">x-api-key</span>، وفي Gemini <span class="mono">x-goog-api-key</span>.</div>
+      </div>
+      <div class="fld">
+        <label>مثال جاهز</label>
+        ${codeBlock(`curl ${baseUrl}/v1/chat/completions \
+  -H "Authorization: Bearer sk-suly-..." \
+  -H "Content-Type: application/json" \
+  -d '{"model":"suly-onyx-5","messages":[{"role":"user","content":"مرحبا"}]}'`)}
+      </div>
+      <div class="dlgfoot">
+        <a class="btn" href="/docs">التوثيق الكامل</a>
+        <button class="btn btn-primary" type="button" data-close>تم</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="createKey">
+    <form class="dlg" method="post" action="/keys/create">
+      <h3>إنشاء مفتاح API جديد</h3>
+      <p class="dsub">حدّد اسمًا واضحًا، وسقف استهلاك اختياري، ومدة صلاحية للمفتاح.</p>
+      <div class="fld">
+        <label for="ckName">اسم المفتاح</label>
+        <input id="ckName" name="label" maxlength="40" required placeholder="مثال: production أو test" />
+      </div>
+      <div class="fld">
+        <label for="ckCap">سقف الاستهلاك (ج.م)</label>
+        <input id="ckCap" name="cap_egp" inputmode="decimal" placeholder="اتركه فارغًا = بدون حد" />
+        <div class="hint">عند وصول استهلاك المفتاح لهذا المبلغ، يتوقف تلقائيًا.</div>
+      </div>
+      <div class="fld">
+        <label for="ckVal">مدة الصلاحية</label>
+        <select id="ckVal" name="validity">${validityOptions(false)}</select>
+      </div>
+      <div class="dlgfoot">
+        <button class="btn btn-primary" type="submit">إنشاء</button>
+        <button class="btn" type="button" data-close>إلغاء</button>
+      </div>
     </form>
+  </dialog>
+
+  <dialog id="editKey">
+    <form class="dlg" method="post" action="/keys/update">
+      <input type="hidden" name="id" value="" />
+      <h3>تعديل المفتاح</h3>
+      <p class="dsub">عدّل سقف الاستهلاك أو مدة الصلاحية للمفتاح.</p>
+      <div class="fld">
+        <label for="ekCap">سقف الاستهلاك (ج.م)</label>
+        <input id="ekCap" name="cap_egp" inputmode="decimal" placeholder="اتركه فارغًا = بدون حد" />
+        <div class="hint">عند وصول استهلاك المفتاح لهذا المبلغ، يتوقف تلقائيًا.</div>
+      </div>
+      <div class="fld">
+        <label for="ekVal">مدة الصلاحية</label>
+        <select id="ekVal" name="validity">${validityOptions(true)}</select>
+        <input class="customdate" name="custom_date" type="date" style="margin-top:8px" />
+      </div>
+      <div class="dlgfoot">
+        <button class="btn btn-primary" type="submit">حفظ</button>
+        <button class="btn" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </dialog>
   </div>
-  ${cards}
-  <p class="small muted" style="margin-top:12px">بيتحط في الهيدر كده: <span class="mono">Authorization: Bearer &lt;المفتاح&gt;</span>.</p>`;
+
+  <script>
+  (function () {
+    var create = document.getElementById("createKey");
+    var edit = document.getElementById("editKey");
+    var openBtn = document.getElementById("openCreate");
+    if (openBtn && create) openBtn.addEventListener("click", function () { create.showModal(); });
+    var guide = document.getElementById("guideKey");
+    var guideBtn = document.getElementById("openGuide");
+    if (guideBtn && guide) guideBtn.addEventListener("click", function () { guide.showModal(); });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function (b) {
+      b.addEventListener("click", function () { var d = b.closest("dialog"); if (d) d.close(); });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-edit]"), function (b) {
+      b.addEventListener("click", function () {
+        if (!edit) return;
+        edit.querySelector("[name=id]").value = b.getAttribute("data-edit") || "";
+        edit.querySelector("[name=cap_egp]").value = b.getAttribute("data-cap") || "";
+        edit.querySelector("[name=validity]").value = "keep";
+        var cd = edit.querySelector(".customdate");
+        if (cd) { cd.value = b.getAttribute("data-exp") || ""; cd.style.display = "none"; }
+        edit.showModal();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-trykey]"), function (a) {
+      a.addEventListener("click", function () {
+        try { localStorage.setItem("suly-pg-key", a.getAttribute("data-trykey") || ""); } catch (e) {}
+      });
+    });
+    var sel = edit && edit.querySelector("[name=validity]");
+    var cd2 = edit && edit.querySelector(".customdate");
+    if (sel && cd2) {
+      var sync = function () { cd2.style.display = sel.value === "custom" ? "block" : "none"; };
+      sel.addEventListener("change", sync);
+      sync();
+    }
+  })();
+  </script>`;
   return shell({ title: "المفاتيح", user, active: "keys", body });
 }
 

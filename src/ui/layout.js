@@ -233,7 +233,6 @@ export function shell({ title, user = null, active = "", body, showNav = true, b
 
 const NAV = [
   ["/dashboard", "لوحتي", "dashboard", "dashboard"],
-  ["/playground", "تجربة النماذج", "playground", "playground"],
   ["/keys", "المفاتيح", "keys", "keys"],
   ["/models", "الموديلات", "models", "model"],
   ["/playground", "التجربة", "playground", "bolt"],

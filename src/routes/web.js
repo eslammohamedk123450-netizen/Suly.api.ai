@@ -215,6 +215,20 @@ async function renderDashboard(env, request, url, { newKey = null, flash = "" } 
   );
 }
 
+/** مدة الصلاحية من الاختيار في الفورم → تاريخ ISO أو null (بدون انتهاء). */
+function expiryFromValidity(validity, customDate, current) {
+  const v = String(validity || "").trim();
+  if (v === "keep") return current || null;
+  if (v === "clear" || v === "never" || v === "") return null;
+  const days = Number(v);
+  if (Number.isFinite(days) && days > 0) return new Date(Date.now() + days * 86400000).toISOString();
+  if (v === "custom") {
+    const d = String(customDate || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return new Date(d + "T23:59:59+02:00").toISOString();
+  }
+  return current || null;
+}
+
 async function renderKeys(env, request, url, { newKey = null, flash = "" } = {}) {
   const { user } = await requireUser(env, request);
   const keys = await all(
@@ -222,7 +236,9 @@ async function renderKeys(env, request, url, { newKey = null, flash = "" } = {})
     `SELECT k.*,
             (SELECT COUNT(*) FROM requests r WHERE r.key_id = k.id) AS request_count,
             (SELECT COALESCE(SUM(cost_micros),0) FROM requests r WHERE r.key_id = k.id) AS spend_micros
-       FROM api_keys k WHERE k.user_id = ? ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
+       FROM api_keys k
+      WHERE k.user_id = ? AND COALESCE(k.status,'active') <> 'deleted'
+      ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
     [user.id]
   );
   return html(pages.keysPage({ user, keys, newKey, flash, baseUrl: baseUrl(url) }));
@@ -311,13 +327,47 @@ export async function handleWeb(request, env, url) {
     if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تعمل مفتاح."));
     const form = await readForm(request);
     const label = String(form.get("label") || "").trim().slice(0, 40);
-    const { plain, prefix } = generateApiKey();
+    if (!label) return redirect("/keys?err=" + encodeURIComponent("اكتب اسم للمفتاح الأول."));
+    const capMicros = Math.max(0, egpToMicros(form.get("cap_egp") || ""));
+    const expiresAt = expiryFromValidity(form.get("validity"), form.get("custom_date"), null);
+    const { plain, prefix, last4 } = generateApiKey();
     await run(
       env,
-      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, label, status, created_at) VALUES (?, ?, ?, ?, ?, 'active', ?)`,
-      [newId("key_"), user.id, await sha256Hex(plain), prefix, label || "مفتاح", nowIso()]
+      `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, key_last4, label, status, created_at, cap_micros, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
+      [newId("key_"), user.id, await sha256Hex(plain), prefix, last4, label, nowIso(), capMicros, expiresAt]
     );
     return await renderKeys(env, request, url, { newKey: plain });
+  }
+
+  if (path === "/keys/update" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
+    const capRaw = String(form.get("cap_egp") || "").trim();
+    const capMicros = capRaw === "" ? 0 : Math.max(0, egpToMicros(capRaw));
+    const expiresAt = expiryFromValidity(form.get("validity"), form.get("custom_date"), target.expires_at || null);
+    await run(env, "UPDATE api_keys SET cap_micros = ?, expires_at = ? WHERE id = ? AND user_id = ?", [
+      capMicros,
+      expiresAt,
+      id,
+      user.id,
+    ]);
+    return redirect("/keys?ok=" + encodeURIComponent("المفتاح اتحدّث."));
+  }
+
+  if (path === "/keys/delete" && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
+    await run(env, "UPDATE api_keys SET status = 'deleted' WHERE id = ? AND user_id = ?", [id, user.id]);
+    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتحذف.`));
   }
 
   if (path === "/keys/rename" && method === "POST") {
@@ -341,36 +391,6 @@ export async function handleWeb(request, env, url) {
     if (!target) return redirect("/keys?ok=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
     await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
     return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
-  }
-
-  // ---------- التجربة السريعة ----------
-  if (path === "/playground" && method === "GET") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return response;
-    if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تجرب الموديلات."));
-    const pgModels = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
-    return html(pages.playgroundPage({ user, models: pgModels }));
-  }
-
-  if (path === "/playground" && method === "POST") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return new Response(JSON.stringify({ error: { message: "سجّل دخول الأول." } }), { status: 401, headers: { "content-type": "application/json" } });
-    let body = {};
-    try { body = await request.json(); } catch { body = {}; }
-    const modelName = String(body.model || "");
-    const model = await getModel(env, modelName);
-    if (!model || !model.enabled) return new Response(JSON.stringify({ error: { message: "الموديل غير متاح." } }), { status: 400, headers: { "content-type": "application/json" } });
-    const messages = Array.isArray(body.messages) ? body.messages.slice(-20) : [];
-    if (!messages.length) return new Response(JSON.stringify({ error: { message: "مفيش رسالة." } }), { status: 400, headers: { "content-type": "application/json" } });
-    const out = await completeForUser(env, user, model, messages);
-    if (!out.ok) return new Response(JSON.stringify({ error: { message: out.message } }), { status: out.status, headers: { "content-type": "application/json" } });
-    return new Response(JSON.stringify({
-      text: out.text,
-      usage: { prompt_tokens: out.prompt_tokens, completion_tokens: out.completion_tokens },
-      cost_egp: fmtEgpAuto(out.cost),
-      balance_egp: fmtEgp(out.balance),
-      balance_micros: out.balance,
-    }), { headers: { "content-type": "application/json" } });
   }
 
   // ---------- الحساب ----------
