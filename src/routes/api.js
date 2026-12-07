@@ -449,6 +449,10 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
 
   const opts = buildOpts(body, env);
+  // الموديل المجاني: سقف إخراج أصغر — مجاني للمستخدم مش مجاني علينا.
+  if (freeNow && Number.isFinite(Number(opts.max_tokens))) {
+    opts.max_tokens = Math.min(Number(opts.max_tokens), 2048);
+  }
   const identity = await getIdentity(env);
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const messages = withIdentity(body.messages, { identity, modelName: model.name, hasTools });
@@ -505,6 +509,13 @@ export async function runChatCompletion(env, user, keyId, body) {
     }
     if (Number.isFinite(affordable) && affordable < 1) {
       return errorBody(402, "الرصيد مش كافي لأي رد على الطلب ده. اشحن رصيدك الأول.", "insufficient_quota", "insufficient_balance");
+    }
+    // حجز مسبق: أسوأ حالة = تكلفة الطلب + أقصى إخراج مسموح. لو الرصيد مايغطيهاش، بنرفض قبل ما نكلم المزوّد.
+    if (!freeNow) {
+      const outCost = Math.ceil((Number(opts.max_tokens || 0) * (Number(model.price_out_egp) || 0)) / rate);
+      if (inCost + outCost > budget) {
+        return errorBody(402, "الرصيد مش كافي لتغطية الطلب ده بأقصى رد ممكن. اشحن رصيدك أو قلّل max_tokens.", "insufficient_quota", "insufficient_balance");
+      }
     }
   }
 
@@ -588,6 +599,10 @@ export async function runChatCompletion(env, user, keyId, body) {
     targetLabel: out.target?.label || "",
     attempts: JSON.stringify(out.attempts || []),
   });
+  if (!charged.ok) {
+    // الخصم ماتمّش (الرصيد مبقاش يغطي التكلفة الفعلية): الطلب ده مش بيتقدّم ببلاش.
+    return errorBody(402, "الرصيد مش كافي لتغطية الطلب ده. اشحن رصيدك وجرّب تاني.", "insufficient_quota", "insufficient_balance");
+  }
   const newBalance = charged.balance;
 
   const message = { role: "assistant", content: out.text || (out.tool_calls ? null : "") };
