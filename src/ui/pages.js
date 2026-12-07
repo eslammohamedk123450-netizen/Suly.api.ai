@@ -1046,7 +1046,12 @@ export function billingPage({ user, todaySpend = 0, recent = [], packages = [], 
     .map((egp) => `<button class="amt" type="button" data-amt="${egp}">${egp}</button>`)
     .join("");
 
-  const payOpts = PAY_METHODS.map(
+  const methodReady = (k) =>
+    k === "wallet" ? Boolean(payInfo.pay_wallet_number) : k === "instapay" ? Boolean(payInfo.pay_instapay) : Boolean(payInfo.pay_bank_account);
+  const readyMethods = PAY_METHODS.filter((m) => methodReady(m.key));
+  const shownMethods = readyMethods.length ? readyMethods : PAY_METHODS;
+
+  const payOpts = shownMethods.map(
     (m, i) => `<label class="pay-opt">
       <input type="radio" name="method" value="${escapeHtml(m.key)}" ${i === 0 ? "checked" : ""}>
       <span><b>${escapeHtml(m.label)}</b><small>${escapeHtml(m.hint)}</small></span>

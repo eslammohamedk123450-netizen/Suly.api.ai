@@ -3,6 +3,7 @@
 import { all, one, run, newId, nowIso } from "./db.js";
 import { PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
 import { egpToMicros } from "./money.js";
+import { getPayInfo } from "./payinfo.js";
 
 function changed(res) {
   return Number(res?.meta?.changes ?? res?.meta?.rows_written ?? 0);
@@ -55,6 +56,11 @@ export async function createRequest(env, user, { egp, method, sender } = {}) {
   if (amount > TOPUP_MAX_EGP) return { ok: false, error: `الحد الأقصى للشحن ${TOPUP_MAX_EGP} ج.م.` };
   const methodKey = String(method || "").trim();
   if (!PAY_METHODS.some((m) => m.key === methodKey)) return { ok: false, error: "اختار طريقة الدفع الأول." };
+  const pay = await getPayInfo(env);
+  const ready = { wallet: Boolean(pay.pay_wallet_number), instapay: Boolean(pay.pay_instapay), bank: Boolean(pay.pay_bank_account) };
+  if (Object.values(ready).some(Boolean) && !ready[methodKey]) {
+    return { ok: false, error: "طريقة الدفع دي مش متاحة دلوقتي. اختار طريقة تانية." };
+  }
   const from = String(sender || "").replace(/\D/g, "");
   if (!/^01\d{9}$/.test(from)) return { ok: false, error: "رقم المحفظة اللي هتحوّل منه لازم يكون ١١ رقم ويبدأ بـ 01." };
 
