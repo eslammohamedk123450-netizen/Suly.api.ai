@@ -773,6 +773,26 @@ export async function handleWeb(request, env, url) {
     return redirect(`/admin/models?ok=${encodeURIComponent(`اتضاف ${out.added} نموذج${out.skipped ? ` (${out.skipped} كان موجود)` : ""}.`)}`);
   }
 
+  // سعر البيع بس (من غير ما نلمس باقي بيانات الموديل).
+  const tPrice = path.match(/^\/admin\/models\/([^/]+)\/price$/);
+  if (tPrice && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const name = decodeURIComponent(tPrice[1]);
+    const form = await readForm(request);
+    const priceOf = (v) => {
+      const raw = String(v || "").replace(/,/g, "").trim();
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : null;
+    };
+    const pin = priceOf(form.get("price_in_egp"));
+    const pout = priceOf(form.get("price_out_egp"));
+    await run(env, "UPDATE models SET price_in_egp = ?, price_out_egp = ?, updated_at = ? WHERE name = ?", [pin, pout, nowIso(), name]);
+    const state = pin === null || pout === null ? "السعر اتشال — الموديل رجع من غير سعر" : `سعر البيع: ${pin} / ${pout} ج.م لكل مليون توكن`;
+    return redirect("/admin/models?ok=" + encodeURIComponent(`تم حفظ سعر ${name} — ${state}`));
+  }
+
   const tCost = path.match(/^\/admin\/models\/([^/]+)\/costs$/);
   if (tCost && method === "POST") {
     const { response } = await requireAdmin(env, request);

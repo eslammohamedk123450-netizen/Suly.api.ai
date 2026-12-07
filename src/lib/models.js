@@ -133,7 +133,7 @@ export function isRouted(model) {
 export function costMicros(model, promptTokens, completionTokens) {
   if (!isPriced(model)) return null;
   const egp = ((Number(promptTokens) || 0) / 1e6) * model.price_in_egp + ((Number(completionTokens) || 0) / 1e6) * model.price_out_egp;
-  return Math.max(0, Math.round((egp / EGP_PER_USD) * 1e6));
+  return Math.max(0, Math.round((egp / egpRate()) * 1e6));
 }
 
 // ---------- نماذج الموديل (targets): مفتاح مزوّد + موديل عنده، بترتيب أولوية ----------

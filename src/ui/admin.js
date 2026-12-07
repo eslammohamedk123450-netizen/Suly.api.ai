@@ -247,7 +247,7 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
   const lvlTxt = m.level ? `مستوى ${escapeHtml(String(m.level))}` : "بدون مستوى";
   const priceTxt = priced
     ? `${escapeHtml(String(m.price_in_egp))} / ${escapeHtml(String(m.price_out_egp))} ج.م`
-    : "غير محدد";
+    : '<span class="badge bad">السعر لسه مش متحدد</span>';
   const onTargets = targets.filter((t) => Number(t.enabled) === 1).length;
   const toggleLabel = m.enabled ? "إيقاف" : "تفعيل";
   const tid = "mt-" + String(m.name).replace(/[^a-z0-9]/gi, "");
@@ -784,7 +784,7 @@ export function adminPage({
       </div>`
     : "";
 
-  const identityCard = `<div class="card" style="margin-bottom:14px">
+  const identityCard = !identity ? "" : `<div class="card" style="margin-bottom:14px">
     <div class="sec-title"><h2>هوية الموديل</h2><span class="badge ${identity.on ? "ok" : ""}">${identity.on ? "مفعّلة" : "مقفولة"}</span></div>
     <p class="small muted">سطر بيتحط أول كل طلب فالموديل يعرّف نفسه إنه من سولي تكنولوجي. لو العميل باعت system بتاعه، بتاعنا بييجي قبله ومش بيلغيه. ومع الأدوات بنستخدم سطر قصير جدًا.</p>
     <form method="post" action="/admin/settings/identity">
@@ -833,7 +833,11 @@ export function adminPage({
     overview: `${H("نظرة عامة", escapeHtml(admin.email))}${statsGrid}${chartCard}`,
     users: `${H("المستخدمون", "الرصيد بالجنيه — الحد اليومي ٠ = بدون حد")}${usersCard}`,
     user: `${H("المستخدم", escapeHtml(target ? target.email : ""))}${targetCard}`,
-    models: `${H("الموديلات", "الأسعار بالجنيه المصري لكل مليون توكن")}${modelsCard}`,
+    models: `${H("الموديلات", "الأسعار بالجنيه المصري لكل مليون توكن")}${(() => {
+      const un = models.filter((m) => !isPriced(m));
+      if (!un.length) return "";
+      return `<div class="flash err">${un.length} موديل لسه من غير سعر بيع: ${un.map((m) => escapeHtml(m.name)).join("، ")} — النداء شغال عادي، والخصم بيتحسب بتكلفة المزوّد لحد ما تحدد سعر البيع.</div>`;
+    })()}${modelsCard}`,
     providers: `${H("المزوّدون", "المفاتيح متشفّرة ومش بتظهر تاني بعد الحفظ")}${providersCard}`,
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
