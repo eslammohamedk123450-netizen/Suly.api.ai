@@ -1,4 +1,4 @@
-// هوية الشركة الأم (suly.cloud) — بتتضاف لما الصفحة تطلب brand: true.
+// هوية الشركة الأم (suly.cloud) — بتتطبق على كل الصفحات.
 // الألوان والخط مأخوذين من موقع الشركة نفسه: أزرق #4D6BFE على أبيض، وخط Tajawal.
 
 export const BRAND_NAME = "Suly Technologies";
@@ -13,12 +13,12 @@ export function brandHead() {
   ].join("");
 }
 
-/** شعار الشركة جوه المربع الصغير في السايدبار */
+/** شعار الشركة جوه المربع الصغير في السايدبار والشريط العلوي */
 export function brandMark() {
   return '<img src="' + BRAND_LOGO + '" alt="' + BRAND_NAME + '" />';
 }
 
-/** تجاوزات الهوية: بتتضاف بعد الـ CSS الأساسي وبتشتغل بس على body.brand-suly */
+/** تجاوزات الهوية: بتتضاف بعد الـ CSS الأساسي وبتشتغل على body.brand-suly */
 export function brandCss() {
   return `body.brand-suly{
   --bg:#F6F8FE; --bg2:#FFFFFF; --panel:#FFFFFF; --panel2:#F7F9FF;
@@ -31,13 +31,27 @@ export function brandCss() {
   background:#F6F8FE; color:#1B2334;
   font-family:"Tajawal","Inter",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
 }
-body.brand-suly::before{content:"";position:fixed;inset:0 0 auto 0;height:360px;pointer-events:none;z-index:0;
+body.brand-suly::before{content:"";position:fixed;inset:0 0 auto 0;height:380px;pointer-events:none;z-index:0;
   background:radial-gradient(95% 60% at 50% -10%, rgba(77,107,254,.16) 0%, rgba(77,107,254,0) 72%)}
-body.brand-suly .app-main{position:relative;z-index:1}
+body.brand-suly .app-main,body.brand-suly main,body.brand-suly .topbar{position:relative;z-index:1}
 body.brand-suly h1{font-size:28px;font-weight:900;letter-spacing:-.3px;color:#1B2334}
 body.brand-suly h2,body.brand-suly h3{font-weight:900;letter-spacing:-.2px;color:#1B2334}
 body.brand-suly a{color:#3B56D9}
+body.brand-suly .mono,body.brand-suly code{color:#26304A}
 
+/* ===== الشريط العلوي والفوتر (الصفحات العامة) ===== */
+body.brand-suly .topbar{background:rgba(255,255,255,.82);border-bottom:1px solid var(--line);backdrop-filter:blur(10px)}
+body.brand-suly .nav a{color:#4A5468}
+body.brand-suly .nav a:hover{background:rgba(77,107,254,.07);color:#1B2334}
+body.brand-suly .nav a.on{background:rgba(77,107,254,.10);color:#3B56D9}
+body.brand-suly .footer{border-top:1px solid var(--line);color:var(--muted)}
+body.brand-suly .hero .lead{color:#4A5468}
+body.brand-suly .hero h1{font-size:36px}
+body.brand-suly .pill{background:#FFFFFF;border:1px solid var(--line2);color:#5F6571}
+body.brand-suly .feature .ico{background:rgba(77,107,254,.10);border:1px solid rgba(77,107,254,.18);color:#3B56D9}
+body.brand-suly .feature .mono{color:#3B56D9 !important}
+
+/* ===== السايدبار والموبايل (التطبيق والأدمن) ===== */
 body.brand-suly .sidebar{background:#FFFFFF;border-left:1px solid var(--line)}
 body.brand-suly .brand{color:#1B2334;font-weight:900}
 body.brand-suly .brand small{color:var(--muted);font-weight:500}
@@ -46,16 +60,21 @@ body.brand-suly .brand .mark img{width:100%;height:100%;display:block;border-rad
 body.brand-suly .snav a{color:#4A5468;font-weight:500}
 body.brand-suly .snav a:hover{background:rgba(77,107,254,.06);color:#1B2334}
 body.brand-suly .snav a.on{background:rgba(77,107,254,.10);color:#3B56D9;font-weight:700}
+body.brand-suly .snav .sep{background:var(--line)}
 body.brand-suly .sidebar-foot{color:var(--muted)}
-body.brand-suly .mobilebar{background:rgba(255,255,255,.92);border-bottom:1px solid var(--line)}
-body.brand-suly .mobilebar button{background:#fff;border:1px solid var(--line2);color:#1B2334}
+body.brand-suly .sidebar-foot a{color:var(--muted)}
+body.brand-suly .mobilebar{background:rgba(255,255,255,.94);border-bottom:1px solid var(--line)}
+body.brand-suly .mobilebar button{background:#FFFFFF;border:1px solid var(--line2);color:#1B2334}
+body.brand-suly .scrim{background:rgba(27,35,52,.40)}
 
-body.brand-suly .card{background:#FFFFFF;border:1px solid var(--line);border-radius:16px;
+/* ===== الكروت ===== */
+body.brand-suly .card,body.brand-suly .keycard{background:#FFFFFF;border:1px solid var(--line);border-radius:16px;
   box-shadow:0 1px 2px rgba(27,35,52,.04),0 14px 34px -26px rgba(27,35,52,.45)}
 body.brand-suly .stat .ico{background:rgba(77,107,254,.10);border:1px solid rgba(77,107,254,.18);color:#3B56D9}
 body.brand-suly .stat .value{font-weight:900;color:#1B2334}
 body.brand-suly .stat .label,body.brand-suly .stat .hint{color:var(--muted)}
 
+/* ===== الأزرار ===== */
 body.brand-suly .btn{background:#FFFFFF;border:1px solid var(--line2);color:#1B2334;font-weight:600}
 body.brand-suly .btn:hover{background:#F3F6FE;border-color:#C6D2EE}
 body.brand-suly .btn-primary{background:linear-gradient(90deg,#3B56D9,#4D6BFE);border-color:transparent;color:#fff;font-weight:700;
@@ -63,39 +82,101 @@ body.brand-suly .btn-primary{background:linear-gradient(90deg,#3B56D9,#4D6BFE);b
 body.brand-suly .btn-primary:hover{filter:brightness(1.06)}
 body.brand-suly .btn-danger{background:rgba(214,69,69,.07);border-color:rgba(214,69,69,.28);color:#B43B3B}
 body.brand-suly .btn-ok{background:rgba(16,185,129,.09);border-color:rgba(16,185,129,.28);color:#0B7A57}
+body.brand-suly .inline-form button,body.brand-suly .tabs a,body.brand-suly .tabs button{background:#FFFFFF;border:1px solid var(--line2);color:#5F6571}
+body.brand-suly .tabs .on{background:rgba(77,107,254,.10);border-color:rgba(77,107,254,.28);color:#3B56D9}
 
-body.brand-suly .chart .col{background:#F4F7FE;border:1px solid #EDF1F9}
+/* ===== الشارت والبار ===== */
+body.brand-suly .chart .col{background:#F4F7FE;border:1px solid #EDF1F9;border-radius:12px}
 body.brand-suly .chart .col i,body.brand-suly .chart .col .fill{background:linear-gradient(180deg,#4D6BFE,rgba(77,107,254,.25))}
-@media(max-width:640px){
-  body.brand-suly .chart{gap:6px}
-  body.brand-suly .chart .col{padding:5px 3px}
-  body.brand-suly .chart .col .v{display:none}
-}
+body.brand-suly .chart .col .d,body.brand-suly .chart .col .v{color:#5F6571}
 body.brand-suly .bar{background:rgba(27,35,52,.08)}
 body.brand-suly .bar>i{background:linear-gradient(90deg,#3B56D9,#4D6BFE)}
 
+/* ===== الجداول والفورمز والكود ===== */
 body.brand-suly th{color:#5F6571;border-bottom:1px solid var(--line)}
 body.brand-suly td{border-bottom:1px solid #EEF2FA}
+body.brand-suly .list-reset li,body.brand-suly .art-list a{border-bottom:1px solid #EEF2FA}
 body.brand-suly input,body.brand-suly select,body.brand-suly textarea{background:#FFFFFF;border:1px solid var(--line2);color:#1B2334}
 body.brand-suly input::placeholder,body.brand-suly textarea::placeholder{color:#98A2B8}
 body.brand-suly input:focus,body.brand-suly select:focus,body.brand-suly textarea:focus{border-color:rgba(77,107,254,.65);box-shadow:0 0 0 3px rgba(77,107,254,.14)}
-body.brand-suly .keybox code{background:#F6F8FE;border:1px solid var(--line);color:#26304A}
-body.brand-suly .code{background:#F6F8FE;border-color:var(--line)}
+body.brand-suly .keybox code,body.brand-suly .mail-box code{background:#F6F8FE;border:1px solid var(--line);color:#26304A}
+body.brand-suly .code{background:#F6F8FE;border:1px solid var(--line)}
 body.brand-suly .code pre{color:#26304A}
+body.brand-suly .code .copy{background:#FFFFFF;border:1px solid var(--line2);color:#5F6571}
+body.brand-suly .code .copy:hover{color:#1B2334;background:#F1F5FD}
+body.brand-suly .errtable code{color:#26304A}
+body.brand-suly #support-preview{background:#F6F8FE;border:1px solid var(--line);color:#26304A}
 
-body.brand-suly .badge{background:#F7F9FF;border-color:var(--line2);color:#5F6571}
+/* ===== الشارات والحالات ===== */
+body.brand-suly .badge{background:#F7F9FF;border:1px solid var(--line2);color:#5F6571}
 body.brand-suly .badge.ok{color:#0B7A57;background:rgba(16,185,129,.10);border-color:rgba(16,185,129,.22)}
 body.brand-suly .badge.bad{color:#B43B3B;background:rgba(214,69,69,.08);border-color:rgba(214,69,69,.22)}
 body.brand-suly .badge.warn{color:#96631A;background:rgba(245,185,66,.14);border-color:rgba(245,185,66,.30)}
 body.brand-suly .badge.accent{color:#3B56D9;background:rgba(77,107,254,.10);border-color:rgba(77,107,254,.20)}
 body.brand-suly .flash.ok{background:rgba(16,185,129,.08);border-color:rgba(16,185,129,.24);color:#0B7A57}
 body.brand-suly .flash.err{background:rgba(214,69,69,.07);border-color:rgba(214,69,69,.24);color:#B43B3B}
+body.brand-suly .msg.user{background:rgba(77,107,254,.08);border:1px solid rgba(77,107,254,.20)}
+body.brand-suly .msg.bot{background:#F7F9FF;border:1px solid var(--line)}
 
-body.brand-suly .help-fab{background:linear-gradient(90deg,#3B56D9,#4D6BFE);box-shadow:0 10px 24px -10px rgba(77,107,254,.8)}
+/* ===== كروت الموديلات وصفحة الموديل ===== */
+body.brand-suly .mcard{border:1px solid var(--line);background:#FFFFFF;
+  box-shadow:0 1px 2px rgba(27,35,52,.04),0 18px 40px -30px rgba(27,35,52,.45)}
+body.brand-suly .mcard:hover{border-color:rgba(77,107,254,.45);box-shadow:0 1px 2px rgba(27,35,52,.05),0 22px 46px -26px rgba(77,107,254,.45)}
+body.brand-suly .mfam{background:linear-gradient(145deg,#4D6BFE,#3B56D9)}
+body.brand-suly .mbadge{background:rgba(77,107,254,.10);border-color:rgba(77,107,254,.20);color:#3B56D9}
+body.brand-suly .mpair{border-top:1px solid #EEF2FA}
+body.brand-suly .mtag{background:#F4F7FE;border:1px solid var(--line);color:#5F6571}
+body.brand-suly .mgradient{background:linear-gradient(90deg,#3B56D9,#4D6BFE);box-shadow:0 10px 22px -14px rgba(77,107,254,.8);color:#fff}
+body.brand-suly .scard,body.brand-suly .dhero{border:1px solid var(--line);background:#FFFFFF;
+  box-shadow:0 1px 2px rgba(27,35,52,.04),0 14px 34px -28px rgba(27,35,52,.40)}
+body.brand-suly .scard:hover{border-color:rgba(77,107,254,.40)}
+body.brand-suly .blogstrip{background:rgba(77,107,254,.07);border-color:rgba(77,107,254,.18)}
+
+/* ===== صفحة التجربة ===== */
+body.brand-suly .pg-bubble{background:#F4F7FE;border:1px solid var(--line)}
+body.brand-suly .pg-msg.me .pg-bubble{background:linear-gradient(135deg,#4D6BFE,#3B56D9);border-color:transparent;color:#fff}
+body.brand-suly .pg-meta b{color:#3B56D9}
+body.brand-suly .pg-err{background:rgba(214,69,69,.07);border:1px solid rgba(214,69,69,.25);color:#B43B3B}
+body.brand-suly .pg-err a{color:#B43B3B}
+body.brand-suly .pg-composer{background:#F8FAFF;border-top:1px solid var(--line)}
+body.brand-suly .pg-warn{background:rgba(245,185,66,.12);border:1px solid rgba(245,185,66,.32);color:#96631A}
+body.brand-suly .pg-head{border-bottom:1px solid var(--line)}
+
+/* ===== صفحة الدعم والمساعدة ===== */
+body.brand-suly .lead-sm{color:#4A5468}
+body.brand-suly .faq{background:#FBFCFE;border:1px solid var(--line)}
+body.brand-suly .faq-a{color:var(--muted)}
+body.brand-suly .steps{color:var(--muted)}
+body.brand-suly .note{border-inline-start:3px solid rgba(77,107,254,.35);color:var(--muted)}
+body.brand-suly .art-list a:hover{color:#3B56D9}
+
+/* ===== فقاعة المساعدة ===== */
+body.brand-suly .help-fab{background:linear-gradient(90deg,#3B56D9,#4D6BFE);border-color:transparent;box-shadow:0 12px 26px -10px rgba(77,107,254,.8)}
 body.brand-suly .help-panel{background:#FFFFFF;color:#1B2334;border:1px solid var(--line2);box-shadow:0 24px 60px -20px rgba(27,35,52,.35)}
-body.brand-suly .help-head,body.brand-suly .help-head strong,body.brand-suly .help-q{color:#1B2334}
+body.brand-suly .help-head{border-bottom:1px solid var(--line)}
+body.brand-suly .help-head,body.brand-suly .help-head strong,body.brand-suly .help-q,body.brand-suly .help-empty{color:#1B2334}
 body.brand-suly .help-search input{background:#FFFFFF;border-color:var(--line2);color:#1B2334}
+body.brand-suly .help-search input::placeholder{color:#98A2B8}
+body.brand-suly .help-x{color:#5F6571}
+body.brand-suly .help-x:hover{background:#F1F5FD;color:#1B2334}
 body.brand-suly .help-btn{background:#FFFFFF;border-color:var(--line2);color:#1B2334}
+body.brand-suly .help-btn:hover{background:#F3F6FE}
 body.brand-suly .help-btn-primary{background:linear-gradient(90deg,#3B56D9,#4D6BFE);border-color:transparent;color:#fff}
-`;
+body.brand-suly .help-a{color:#5F6571}
+body.brand-suly .help-empty{color:#5F6571}
+body.brand-suly .help-search input::placeholder{color:#98A2B8}
+body.brand-suly .help-item:hover{background:#F5F8FE}
+body.brand-suly .help-foot{border-top:1px solid var(--line);color:#5F6571}
+
+@media(max-width:640px){
+  body.brand-suly .brand small{display:none}
+  body.brand-suly .brand .mark{width:30px;height:30px;border-radius:9px}
+  body.brand-suly .nav{gap:2px}
+  body.brand-suly .nav a{padding:5px 8px;font-size:12.5px}
+  body.brand-suly .topbar-in{height:auto;min-height:54px;padding:6px 0;gap:8px}
+  body.brand-suly .chart{gap:6px}
+  body.brand-suly .chart .col{padding:5px 3px}
+  body.brand-suly .chart .col .v{display:none}
+  body.brand-suly .hero h1{font-size:27px}
+}`;
 }

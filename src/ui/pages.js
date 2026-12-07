@@ -278,7 +278,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   const body = `
   <h1>التوثيق</h1>
-  <p class="lead" style="font-size:17px;color:#B9C4DA">البوابة بتتكلم نفس صيغة OpenAI، فبتشتغل مع أي مكتبة أو أداة بتدعم <span class="mono">base_url</span> مخصص.</p>
+  <p class="lead" style="font-size:17px;color:#4A5468">البوابة بتتكلم نفس صيغة OpenAI، فبتشتغل مع أي مكتبة أو أداة بتدعم <span class="mono">base_url</span> مخصص.</p>
 
   <div class="grid c2" style="margin-top:18px">
     <div class="card"><h2>العنوان الأساسي</h2>${codeBlock(`${baseUrl}/v1`)}<p class="small muted" style="margin-top:10px">مسار الشات: <span class="mono">/v1/chat/completions</span> — مسار الموديلات: <span class="mono">/v1/models</span></p></div>

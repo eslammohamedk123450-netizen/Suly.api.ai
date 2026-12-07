@@ -199,7 +199,7 @@ const ICONS = {
   gift: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M12 9v11M12 9c-2.2 0-4-1.3-4-3a2 2 0 0 1 4 0c0 1.7-1.8 3-4 3zM12 9c2.2 0 4-1.3 4-3a2 2 0 0 0-4 0c0 1.7 1.8 3 4 3z"/></svg>',
 };
 
-export function shell({ title, user = null, active = "", body, showNav = true, brand = false }) {
+export function shell({ title, user = null, active = "", body, showNav = true, brand = true }) {
   if (user && showNav) return appShell({ title, user, active, body, brand });
   return pageShell({ title, user: null, active, body, showNav });
 }
@@ -233,7 +233,7 @@ export function adminShell({ title, admin, active = "", body }) {
   return appShell({ title, user: admin, active, body, items: ADMIN_NAV, back: true });
 }
 
-function appShell({ title, user, active, body, items: navList = NAV, back = false, brand = false }) {
+function appShell({ title, user, active, body, items: navList = NAV, back = false, brand = true }) {
   const items = navList.map(
     ([href, label, key, icon]) =>
       `<a href="${href}" class="${active === key ? "on" : ""}">${ICONS[icon]}<span>${label}</span></a>`
@@ -284,7 +284,7 @@ ${helpBubble()}
 </body></html>`;
 }
 
-function pageShell({ title, user = null, active = "", body, showNav = true }) {
+function pageShell({ title, user = null, active = "", body, showNav = true, brand = true }) {
   const navItems = user
     ? [
         ["/dashboard", "لوحتي", "dashboard"],
@@ -310,12 +310,13 @@ function pageShell({ title, user = null, active = "", body, showNav = true }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
-<meta name="theme-color" content="#070B16">
-<style>${CSS}${helpCss()}</style>
+<meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
+<style>${CSS}${helpCss()}${brand ? brandCss() : ""}</style>
+${brand ? brandHead() : ""}
 </head>
-<body>
+<body class="${brand ? "brand-suly" : ""}">
 <header class="topbar"><div class="wrap topbar-in">
-  <a class="brand" href="/"><span class="mark">S</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
+  <a class="brand" href="/"><span class="mark">${brand ? brandMark() : "S"}</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
   ${nav}
 </div></header>
 <main><div class="wrap">${body}</div></main>
