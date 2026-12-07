@@ -103,16 +103,10 @@ export function legalPage(key, user = null) {
   .leg-p{line-height:2;margin:0 0 12px;color:var(--text2)}
   .leg-ul{margin:0 0 14px;padding-inline-start:22px;line-height:2;color:var(--text2)}
   .leg-ul li{margin-bottom:4px}
-  .leg-links{display:flex;gap:10px;flex-wrap:wrap;margin:30px 0 0;padding-top:18px;border-top:1px solid var(--line)}
-  .leg-links a{font-size:12.5px;color:var(--muted);text-decoration:none}
-  .leg-links a:hover{color:var(--accent)}
   </style>
   <div class="leg">
     <h1>${escapeHtml(page.title)}</h1>
     ${out.join("\n    ")}
-    <div class="leg-links">
-      ${LEGAL_PAGES.map((p) => `<a href="${p.path}">${escapeHtml(p.title)}</a>`).join("")}
-    </div>
   </div>`;
   return shell({ title: page.title, user, body, showNav: !!user, description: page.description });
 }
