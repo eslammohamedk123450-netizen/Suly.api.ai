@@ -534,6 +534,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \
   -d '{"model":"${models[0]?.name || "suly-onyx-5"}","max_tokens":256,"messages":[{"role":"user","content":"اكتب سطر عن القاهرة"}]}'`)}
+      <p class="small muted">ستريمنج: زوّد <span class="mono">"stream":true</span> في الجسم.</p>
     </div>
 
     <div class="fmtblock">
@@ -544,16 +545,16 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
   -H "x-goog-api-key: sk-suly-YOUR_KEY" \
   -H "Content-Type: application/json" \
   -d '{"contents":[{"parts":[{"text":"اكتب سطر عن القاهرة"}]}]}'`)}
+      <p class="small muted">ستريمنج: <span class="mono">POST /v1beta/models/{model}:streamGenerateContent?alt=sse</span> بنفس الجسم.</p>
     </div>
 
     <div class="fmtblock">
       <h3>اللي مش مدعوم حاليًا</h3>
       <ul class="small muted" style="margin:0;padding-inline-start:18px;line-height:1.9">
-        <li>الستريمنج على مساري Anthropic (<span class="mono">stream:true</span>) وGemini (<span class="mono">streamGenerateContent</span>) — بيرجع 400 برسالة واضحة. الستريمنج شغال على مسار OpenAI.</li>
-        <li>الصور والصوت على المسارين دول: بيتمرّر النص بس، مش بيتبعت للصور.</li>
-        <li>الأدوات (<span class="mono">tools</span> / <span class="mono">tool_use</span>): مش مترجمة على مساري Anthropic وGemini.</li>
-        <li>على مسار OpenAI كل ده شغال زي الأول.</li>
+        <li>الصور والصوت على مساري Anthropic وGemini: بيتمرّر النص بس، مش بيتبعت للصور.</li>
+        <li>على مسار OpenAI كل حاجة شغالة زي الأول (نص، صور، أدوات، ستريمنج).</li>
       </ul>
+      <p class="small muted" style="margin-top:10px"><b>الستريمنج مدعوم على التلات مسارات:</b> OpenAI بـ <span class="mono">stream:true</span>، وAnthropic بـ <span class="mono">stream:true</span> (أحداث <span class="mono">message_start</span> / <span class="mono">content_block_delta</span> / <span class="mono">message_delta</span> / <span class="mono">message_stop</span>)، وGemini بـ <span class="mono">:streamGenerateContent?alt=sse</span>. الأدوات (tools / tool_use / functionCall) مدعومة على التلاتة كمان.</p>
     </div>
   </div>
 
