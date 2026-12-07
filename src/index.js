@@ -63,6 +63,14 @@ function harden(response) {
 async function withAdminBase(response, env) {
   const base = adminPath(env);
   if (!base) return response;
+  // التحويلات (Location) بترجع /admin/... من الكود، فلازم تتحوّل للمسار السرّي كمان،
+  // وإلا المتصفح يمشي على /admin وياخد 404 بعد كل POST.
+  const location = response.headers.get("location");
+  if (location && (location === "/admin" || location.startsWith("/admin/"))) {
+    const headers = new Headers(response.headers);
+    headers.set("location", base + location.slice("/admin".length));
+    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  }
   const ct = response.headers.get("content-type") || "";
   if (!ct.includes("text/html")) return response;
   try {
