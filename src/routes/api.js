@@ -390,7 +390,6 @@ export async function handleApi(request, env, url) {
           output_per_million_egp: m.price_out_egp,
           priced: isPriced(m),
           free_now: isFreeNow(m),
-          free_until: m.free_until || null,
         },
       })),
     });

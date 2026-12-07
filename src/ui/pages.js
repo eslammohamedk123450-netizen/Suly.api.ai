@@ -602,7 +602,7 @@ const MODEL_CSS = `<style>
   .m3-chip svg{width:12px;height:12px;flex:0 0 12px;opacity:.9}
   .m3-price{display:grid;grid-template-columns:1fr 1fr;border-radius:14px;border:1px solid rgba(255,255,255,.09);
     background:rgba(255,255,255,.03);overflow:hidden}
-  .m3-price>div{padding:11px 8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+  .m3-price>div{padding:11px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
   .m3-price>div+div{border-inline-start:1px solid rgba(255,255,255,.09)}
   .m3-plabel{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#98A4BC}
   .m3-pval{font-size:19px;font-weight:800;color:#FFFFFF;letter-spacing:-.3px;direction:ltr;unicode-bidi:isolate}
@@ -733,7 +733,6 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
           <div class="m3-freecell">
             <span class="m3-plabel">دلوقتي</span>
             <span class="m3-pval">مجاني</span>
-            <span class="m3-punit">لحد ${escapeHtml(m.freeLabel || "فترة محددة")}</span>
           </div>
           <div>
             <span class="m3-plabel">بعدها — إدخال / إخراج</span>
@@ -978,14 +977,13 @@ console.log(r.choices[0].message.content);`;
 export function playgroundPage({ user, models }) {
   const options = models
     .map((m) => {
-      const free = m.freeNow && m.freeLabel ? ` — مجاني لحد ${escapeHtml(m.freeLabel)}` : "";
+      const free = m.freeNow ? " — مجاني" : "";
       return `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)} — ${escapeHtml(m.label)}${free}</option>`;
     })
     .join("");
   const meta = models.map((m) => ({
     n: m.name,
     f: Boolean(m.freeNow),
-    l: m.freeNow ? m.freeLabel || "" : "",
     i: Number.isFinite(m.price_in_egp) ? Number(m.price_in_egp).toFixed(2) : "",
     o: Number.isFinite(m.price_out_egp) ? Number(m.price_out_egp).toFixed(2) : "",
   }));
@@ -1025,9 +1023,9 @@ export function playgroundPage({ user, models }) {
         if(!m||!m.f){ freeBox.hidden=true; freeBox.textContent=""; return; }
         freeBox.hidden=false; freeBox.textContent="";
         var b=document.createElement("b");
-        b.textContent="مجاني لحد "+(m.l||"التاريخ المحدد");
+        b.textContent="مجاني دلوقتي";
         freeBox.appendChild(b);
-        freeBox.appendChild(document.createTextNode(" — الطلبات دلوقتي بتتخصم بصفر."));
+        freeBox.appendChild(document.createTextNode(" — الطلبات بتتخصم بصفر."));
         freeBox.appendChild(document.createElement("br"));
         freeBox.appendChild(document.createTextNode("بعد كده: "+(m.i||"-")+" ج.م داخل / "+(m.o||"-")+" ج.م خارج لكل مليون توكن."));
       }

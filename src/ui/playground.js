@@ -211,7 +211,7 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
       if (!m) { warnBox.hidden = true; return; }
       if (m.freeNow) {
         warnBox.hidden = false;
-        warnBox.textContent = "الموديل ده مجاني لحد " + (m.freeLabel || "التاريخ المحدد") + " — الطلبات دلوقتي بتتخصم بصفر.";
+        warnBox.textContent = "الموديل ده مجاني دلوقتي — الطلبات بتتخصم بصفر.";
         var f1 = make("div", null, "بعد كده — داخلة: ");
         f1.appendChild(make("b", null, m.priceIn || "-"));
         f1.appendChild(document.createTextNode(" لكل مليون توكن"));
