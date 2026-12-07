@@ -1384,6 +1384,26 @@ export async function handleWeb(request, env, url) {
         headers: { "content-type": "text/plain; charset=utf-8" },
       });
     }
+    if (op === "set-password") {
+      // إعادة تعيين كلمة سر لحساب اختبار (أدمن بس، وكل عملية بتتسجل).
+      const email = String(form.get("email") || "").trim().toLowerCase();
+      const pw = String(form.get("password") || "");
+      if (!email || pw.length < 12) return new Response("weak\n", { status: 400 });
+      const target = await one(env, "SELECT id FROM users WHERE email = ?", [email]);
+      if (!target) return new Response("not-found\n", { status: 404 });
+      const { hashPassword } = await import("../lib/auth.js");
+      const hash = await hashPassword(pw);
+      await run(env, "UPDATE users SET password_hash = ?, session_epoch = COALESCE(session_epoch, 0) + 1, email_verified_at = COALESCE(email_verified_at, ?), daily_cap_micros = 0, status = 'active', updated_at = ? WHERE id = ?", [
+        hash,
+        nowIso(),
+        nowIso(),
+        target.id,
+      ]);
+      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+        newId("log_"), admin.id, "set-password", target.id, email, nowIso(),
+      ]);
+      return new Response("password-reset " + email + "\n", { headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
     if (op === "delete-topup") {
       const id = String(form.get("id") || "").trim();
       if (!id) return new Response("missing-id\n", { status: 400 });
