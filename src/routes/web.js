@@ -618,8 +618,11 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
-    let assistant = null;
-    if (section === "settings") assistant = await assistantOptions(env);
+    let assistant = null, identity = null;
+    if (section === "settings") {
+      assistant = await assistantOptions(env);
+      identity = await getIdentity(env);
+    }
     let backupList = [], lastBackup = null, providerModelLists = {};
     if (section === "providers" || section === "models") providerModelLists = await getProviderModelLists(env);
     if (section === "backups") {
@@ -683,7 +686,7 @@ export async function handleWeb(request, env, url) {
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant, targets: targetMap, keys: keyChoices, costs: costList,
+        assistant, identity, targets: targetMap, keys: keyChoices, costs: costList,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
       })
     );
