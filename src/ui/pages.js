@@ -648,14 +648,16 @@ function familyMark(m, families) {
 }
 
 function badgesFor(models) {
-  const priced = models.filter((m) => Number.isFinite(m.price_in_egp));
+  const pool = models.filter((m) => !m.freeNow);
+  const priced = pool.filter((m) => Number.isFinite(m.price_in_egp));
   let cheapest = null;
   if (priced.length) cheapest = priced.reduce((a, b) => (b.price_in_egp < a.price_in_egp ? b : a)).name;
-  const maxLevel = Math.max(...models.map((m) => parseFloat(m.level) || 0));
-  const newest = models.find((m) => (parseFloat(m.level) || 0) === maxLevel);
-  const fastest = models.find((m) => (m.capabilities || []).includes("speed"));
+  const maxLevel = Math.max(...pool.map((m) => parseFloat(m.level) || 0));
+  const newest = pool.find((m) => (parseFloat(m.level) || 0) === maxLevel);
+  const fastest = pool.find((m) => (m.capabilities || []).includes("speed"));
   const out = {};
   for (const m of models) {
+    if (m.freeNow) continue;
     if (cheapest && m.name === cheapest) out[m.name] = "الأرخص";
     else if (newest && m.name === newest.name) out[m.name] = "جديد";
     else if (fastest && m.name === fastest.name) out[m.name] = "الأسرع";
@@ -709,7 +711,8 @@ function priceCell(label, value) {
 
 export function modelsPage({ user, families = [], models = [], uses = {} }) {
   // ترتيب مقروء: عائلة أونيكس الأول، وبعدها أبيكس، وكل عائلة من الأعلى مستوى للأقل
-  const famRank = (m) => (String(m.name || "").startsWith("suly-onyx") ? 0 : String(m.name || "").startsWith("suly-apex") ? 1 : 2);
+  const famRank = (m) =>
+    String(m.name || "").startsWith("suly-nova") ? -1 : String(m.name || "").startsWith("suly-onyx") ? 0 : String(m.name || "").startsWith("suly-apex") ? 1 : 2;
   const ver = (m) => {
     const hit = String(m.label || m.name || "").match(/(\d+(?:\.\d+)?)/);
     return hit ? parseFloat(hit[1]) : 0;
