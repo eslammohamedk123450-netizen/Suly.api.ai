@@ -36,8 +36,8 @@ export async function takeRateToken(env, bucket, limit, windowSec = 60) {
        RETURNING count`
     )
       .bind(key, String(w))
-      .first();
-    const used = Number(res?.count || 1);
+      .all();
+    const used = Number((res?.results && res.results[0] && res.results[0].count) || 1);
     // تنظيف النوافذ القديمة من وقت للتاني (1 من كل 50 طلب) عشان الجدول مايكبرش.
     if (Math.random() < 0.02) {
       try {

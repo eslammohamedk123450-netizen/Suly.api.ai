@@ -84,14 +84,14 @@ async function bumpCounter(env, key, windowSec, limit) {
   const k = key + ":" + w;
   const retryAfter = Math.max(1, Math.ceil(((w + 1) * windowMs - now) / 1000));
   try {
-    const row = await one(
-      env,
+    const res = await env.DB.prepare(
       `INSERT INTO rate_limits (key, count, window_start) VALUES (?, 1, ?)
        ON CONFLICT(key) DO UPDATE SET count = rate_limits.count + 1
-       RETURNING count`,
-      [k, String(w)]
-    );
-    const used = Number(row?.count || 1);
+       RETURNING count`
+    )
+      .bind(k, String(w))
+      .all();
+    const used = Number((res?.results && res.results[0] && res.results[0].count) || 1);
     return { ok: used <= limit, used, limit, retryAfter };
   } catch {
     return { ok: true, used: 0, limit, retryAfter };
