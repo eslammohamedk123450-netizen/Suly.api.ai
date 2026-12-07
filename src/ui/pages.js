@@ -624,7 +624,6 @@ const MODEL_CSS = `<style>
   .mctl-row{display:flex;gap:8px;flex-wrap:wrap}
   .mctl-row input{flex:1 1 220px;min-width:0;width:auto}
   .mctl-row select{flex:0 0 210px;width:210px;min-width:0}
-  .m3-freecell .m3-pval{color:#63E3B4}
   .mempty{display:none}
   .mempty.on{display:block}
   @media(max-width:820px){
@@ -728,19 +727,7 @@ export function modelsPage({ user, families = [], models = [], uses = {} }) {
         : badges[m.name]
           ? `<span class="m3-flag">${badges[m.name]}</span>`
           : "";
-      const priceBox = free
-        ? `<div class="m3-price">
-          <div class="m3-freecell">
-            <span class="m3-pval">مجاني</span>
-            <span class="m3-punit">دلوقتي</span>
-          </div>
-          <div>
-            <span class="m3-plabel">بعدها — إدخال / إخراج</span>
-            <span class="m3-pval">${Number.isFinite(m.price_in_egp) ? m.price_in_egp.toFixed(0) : "-"} / ${Number.isFinite(m.price_out_egp) ? m.price_out_egp.toFixed(0) : "-"}</span>
-            <span class="m3-punit">ج.م / 1M توكن</span>
-          </div>
-        </div>`
-        : `<div class="m3-price">
+      const priceBox = `<div class="m3-price">
           ${priceCell("إدخال", m.price_in_egp)}
           ${priceCell("إخراج", m.price_out_egp)}
         </div>`;
