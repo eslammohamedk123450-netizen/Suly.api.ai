@@ -19,7 +19,7 @@ export function mailerStatus(env) {
   };
 }
 
-async function sendViaResend(env, st, { to, subject, html, text }) {
+async function resendAttempt(env, st, { to, subject, html, text }) {
   const res = await fetch(RESEND_URL, {
     method: "POST",
     headers: {
@@ -38,9 +38,25 @@ async function sendViaResend(env, st, { to, subject, html, text }) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
     console.error("resend failed", res.status, JSON.stringify(body).slice(0, 300));
-    return { ok: false, mode: "live", provider: "resend", status: res.status, error: body?.message || body?.name || "mailer_send_failed", detail: body };
+    const retryable = res.status >= 500 || res.status === 429;
+    return { ok: false, mode: "live", provider: "resend", status: res.status, error: body?.message || body?.name || "mailer_send_failed", detail: body, retryable };
   }
   return { ok: true, mode: "live", provider: "resend", status: res.status, id: body?.id || "" };
+}
+
+async function sendViaResend(env, st, msg) {
+  try {
+    let out = await resendAttempt(env, st, msg);
+    // إعادة محاولة واحدة على العطل المؤقت (5xx/429). الأخطاء الدائمة (401/422) مش بتتكرر.
+    if (!out.ok && out.retryable) {
+      await new Promise((r) => setTimeout(r, 600));
+      out = await resendAttempt(env, st, msg);
+    }
+    return out;
+  } catch (err) {
+    console.error("resend network error", err && err.message);
+    return { ok: false, mode: "live", provider: "resend", error: "mailer_network" };
+  }
 }
 
 async function sendViaBrevo(env, st, { to, subject, html, text }) {

@@ -367,9 +367,14 @@ export function codePage({
   const action = isReset ? "/reset" : "/verify";
   const resend = isReset ? "/forgot" : "/verify/resend";
   const title = isReset ? "كود استعادة كلمة السر" : "أكد بريدك الإلكتروني";
+  // مانوعدش بإرسال مش حاصل: «بعتنا» بتتقال بس لما الإرسال نجح فعلًا، وغير كده كلام محايد.
   const sub = isReset
-    ? `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت وجرّب كلمة سر جديدة.`
-    : `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت عشان نفعّل حسابك.`;
+    ? sent
+      ? `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت وجرّب كلمة سر جديدة.`
+      : `الكود بيوصل على <b dir="ltr">${escapeHtml(email)}</b>. لو مش وصلك، اضغط «ابعت الكود» تاني.`
+    : sent
+      ? `بعتنا كود ٦ أرقام على <b dir="ltr">${escapeHtml(email)}</b>. اكتبه تحت عشان نفعّل حسابك.`
+      : `الكود بيوصل على <b dir="ltr">${escapeHtml(email)}</b>. لو مش وصلك، اضغط «ابعت كود جديد» تحت.`;
   const err = error ? `<div class="auth-err">${escapeHtml(error)}</div>` : "";
   const okMsg = sent && !error ? `<div class="flash-ok-inline">تم إرسال كود جديد.</div>` : "";
   const warn = mailerDown
