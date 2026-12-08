@@ -5,7 +5,7 @@ import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
-import { getIdentity, withIdentity } from "../lib/identity.js";
+import { getIdentity, withIdentity, modelDisplayName } from "../lib/identity.js";
 import { detectIdentityClaim, identityAnswer, langOf, lastUserText, withStricterIdentity, logIdentityBlock } from "../lib/guard.js";
 import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens, freeDailyCap } from "../lib/ratelimit.js";
 
@@ -256,6 +256,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   // حارس الهوية في الستريم: بنمسك النص لحد ما تبان جملة كاملة، نفحصها، وبعدين نبعت.
   const enc = new TextEncoder();
   const question = lastUserText(messages);
+  const displayName = modelDisplayName(model);
   let held = "";
   let blocked = false;
   let fixSent = false;
@@ -274,7 +275,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   const emitFix = (controller) => {
     if (fixSent) return;
     fixSent = true;
-    emitText(controller, identityAnswer(model.name, langOf(question)));
+    emitText(controller, identityAnswer(displayName, langOf(question)));
   };
 
   // الخصم بيحصل مرة واحدة بس: سواء الستريم خلص (flush) أو العميل قطع الاتصال (cancel).
@@ -568,7 +569,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
   const identity = await getIdentity(env);
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
-  const messages = withIdentity(body.messages, { identity, modelName: model.name, hasTools });
+  const displayName = modelDisplayName(model);
+  const messages = withIdentity(body.messages, { identity, modelName: displayName, hasTools });
 
   // طول الطلب: بنرفض قبل ما نكلم المزوّد، مش بعده.
   const promptTokens = estimatePromptTokens(messages);
@@ -754,7 +756,7 @@ export async function runChatCompletion(env, user, keyId, body) {
       let action = "replaced";
       let second = null;
       try {
-        second = await callModel(env, model, withStricterIdentity(messages, model.name), opts);
+        second = await callModel(env, model, withStricterIdentity(messages, displayName), opts);
       } catch (e) {
         console.log("identity-retry-failed", String((e && e.message) || e).slice(0, 160));
       }
@@ -769,7 +771,7 @@ export async function runChatCompletion(env, user, keyId, body) {
       } else {
         out = {
           ...out,
-          text: identityAnswer(model.name, langOf(question)),
+          text: identityAnswer(displayName, langOf(question)),
           tool_calls: null,
           finish_reason: "stop",
           prompt_tokens: firstP + (Number(second?.prompt_tokens) || 0),

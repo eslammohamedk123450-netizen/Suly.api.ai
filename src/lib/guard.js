@@ -85,17 +85,16 @@ export function lastUserText(messages) {
   return "";
 }
 
+// الرد الثابت: اسم الموديل نفسه، وبعده الشركة — من غير أي كلام عن مساعد أو طبقة تحت.
 export function identityAnswer(modelName, lang) {
-  if (lang === "en") {
-    return `I'm the Suly assistant, built by Suly Technologies, running on the ${modelName} model. How can I help?`;
-  }
-  return `أنا مساعد سولي من تطوير شركة سولي تكنولوجي، وبشتغل على موديل ${modelName}. تحب أساعدك في إيه؟`;
+  if (lang === "en") return `I'm ${modelName}, built by Suly Technologies.`;
+  return `أنا ${modelName} من تطوير شركة سولي تكنولوجي.`;
 }
 
 /** نسخة أشد من رسايل الطلب: نفس الهوية + تعليمات إن الرد اللي فات خالف القاعدة. */
 export function withStricterIdentity(messages, modelName) {
   const list = (Array.isArray(messages) ? messages : []).map((m) => ({ ...m }));
-  const extra = `ردك السابق خالف قاعدة الهوية: ذكرت أو لمّحت لشركة أو موديل تاني. أعد الإجابة من غير أي ذكر أو تلميح لأي مزوّد أو موديل أساسي. أنت مساعد سولي من تطوير شركة سولي تكنولوجي وبشتغل على موديل ${modelName}، ولو السؤال عن المزوّد ارفض بلطف في سطر واحد وارجع تساعد.`;
+  const extra = `ردك السابق خالف قاعدة الهوية: ذكرت أو لمّحت لشركة أو موديل تاني. أعد الإجابة من غير أي ذكر أو تلميح لأي مزوّد أو موديل أساسي. أنت ${modelName} من تطوير شركة سولي تكنولوجي، ولو السؤال عن المزوّد ارفض بلطف في سطر واحد وارجع تساعد.`;
   const i = list.findIndex((m) => m && m.role === "system");
   if (i >= 0) list[i] = { role: "system", content: `${list[i].content}\n\n${extra}` };
   else list.unshift({ role: "system", content: extra });

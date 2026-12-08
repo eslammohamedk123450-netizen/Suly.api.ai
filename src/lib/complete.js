@@ -2,7 +2,7 @@
 import { one, run, newId, nowIso } from "./db.js";
 import { cairoDay } from "./money.js";
 import { costMicros, isPriced, getCost, chargeMicros } from "./models.js";
-import { getIdentity, withIdentity } from "./identity.js";
+import { getIdentity, withIdentity, modelDisplayName } from "./identity.js";
 import { callModel, ProviderError } from "../providers/index.js";
 
 export async function userTodaySpend(env, userId) {
@@ -33,7 +33,7 @@ export async function completeForUser(env, user, model, messages, { keyId = null
   let out;
   try {
     const identity = await getIdentity(env);
-    const withId = withIdentity(messages, { identity, modelName: model.name, hasTools: false });
+    const withId = withIdentity(messages, { identity, modelName: modelDisplayName(model), hasTools: false });
     out = await callModel(env, model, withId);
   } catch (e) {
     const status = e instanceof ProviderError ? e.status : 502;
