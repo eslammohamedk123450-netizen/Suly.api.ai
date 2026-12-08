@@ -277,6 +277,15 @@ function expiryFromValidity(validity, customDate, current) {
   return current || null;
 }
 
+// إظهار المفتاح: أول ٣ حروف وآخر ٣ بس. المفتاح الكامل بيظهر مرة واحدة وقت الإنشاء.
+export function maskKey(row) {
+  const p = String((row && row.key_prefix) || "");
+  const l4 = String((row && row.key_last4) || "");
+  const head = p.length >= 3 ? p.slice(0, 3) : "sk-";
+  const tail = l4.length >= 3 ? l4.slice(-3) : "•••";
+  return `${head}•••${tail}`;
+}
+
 async function renderKeys(env, request, url, { newKey = null, flash = "" } = {}) {
   const { user } = await requireUser(env, request);
   const keys = await all(
@@ -465,7 +474,7 @@ export async function handleWeb(request, env, url) {
     const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
     if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
     await run(env, "UPDATE api_keys SET status = 'deleted' WHERE id = ? AND user_id = ?", [id, user.id]);
-    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتحذف.`));
+    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || maskKey(target)}" اتحذف.`));
   }
 
   if (path === "/keys/rename" && method === "POST") {
@@ -488,7 +497,24 @@ export async function handleWeb(request, env, url) {
     const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
     if (!target) return redirect("/keys?ok=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
     await run(env, "UPDATE api_keys SET status = 'disabled' WHERE id = ? AND user_id = ?", [id, user.id]);
-    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || target.key_prefix}" اتوقف.`));
+    return redirect("/keys?ok=" + encodeURIComponent(`المفتاح "${target.label || maskKey(target)}" اتوقف نهائيًا.`));
+  }
+
+  // إيقاف مؤقت / رجوع: المفتاح وسجله بيفضلوا زي ما هما، والباسورد السري مش بيتغير.
+  if ((path === "/keys/pause" || path === "/keys/resume") && method === "POST") {
+    const { user, response } = await requireUser(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
+    if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
+    const pausing = path === "/keys/pause";
+    if (pausing && target.status !== "active") return redirect("/keys?err=" + encodeURIComponent("المفتاح ده مش شغال أصلاً."));
+    if (!pausing && target.status !== "paused") return redirect("/keys?err=" + encodeURIComponent("المفتاح ده مش موقوف مؤقتًا."));
+    await run(env, "UPDATE api_keys SET status = ? WHERE id = ? AND user_id = ?", [pausing ? "paused" : "active", id, user.id]);
+    return redirect("/keys?ok=" + encodeURIComponent(pausing
+      ? `المفتاح "${target.label || maskKey(target)}" اتوقف مؤقتًا. تقدر ترجّعه في أي وقت.`
+      : `المفتاح "${target.label || maskKey(target)}" رجع شغال.`));
   }
 
   // ---------- الحساب ----------
@@ -869,7 +895,7 @@ export async function handleWeb(request, env, url) {
     };
 
     let familyList = [], modelList = [], providerList = [], providerKeys = {}, invites = [], topups = [], log = [];
-    let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0;
+    let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0, targetKeyList = [];
     const filterUser = url.searchParams.get("user") || "";
     const filterModel = url.searchParams.get("model") || "";
 
@@ -976,6 +1002,13 @@ export async function handleWeb(request, env, url) {
       moneyToken = await issueMoneyToken(env, admin.id, "balance");
       const k = await one(env, "SELECT COUNT(*) AS c FROM api_keys WHERE user_id = ?", [id]);
       targetKeys = k ? k.c : 0;
+      targetKeyList = await all(
+        env,
+        `SELECT k.*, (SELECT COUNT(*) FROM requests r WHERE r.key_id = k.id) AS request_count
+           FROM api_keys k WHERE k.user_id = ? AND COALESCE(k.status,'active') <> 'deleted'
+          ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
+        [id]
+      );
     }
 
     return html(
@@ -983,7 +1016,7 @@ export async function handleWeb(request, env, url) {
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
-        series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
+        series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, identity, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
         moneyToken,
@@ -991,6 +1024,20 @@ export async function handleWeb(request, env, url) {
         notifList,
       })
     );
+  }
+
+  if ((path === "/admin/keys/pause" || path === "/admin/keys/resume") && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const id = String(form.get("id") || "");
+    const row = await one(env, "SELECT * FROM api_keys WHERE id = ?", [id]);
+    if (!row) return redirect("/admin/users?err=" + encodeURIComponent("المفتاح مش موجود."));
+    const pausing = path === "/admin/keys/pause";
+    await run(env, "UPDATE api_keys SET status = ? WHERE id = ?", [pausing ? "paused" : "active", id]);
+    return redirect(`/admin/users/${row.user_id}?ok=` + encodeURIComponent(pausing
+      ? `المفتاح "${row.label || maskKey(row)}" اتوقف مؤقتًا.`
+      : `المفتاح "${row.label || maskKey(row)}" رجع شغال.`));
   }
 
   if (path === "/admin/backups/create" && method === "POST") {

@@ -380,6 +380,7 @@ export function adminPage({
   moneyToken = "",
   targetRequests = [],
   targetKeys = 0,
+  targetKeyList = [],
   filterUser = "",
   filterModel = "",
   providerModels = {},
@@ -753,6 +754,36 @@ export function adminPage({
     ${filterUser || filterModel ? '<a class="btn btn-sm" href="/admin/usage">مسح</a>' : ""}
   </form>`;
 
+  // مفاتيح المستخدم في لوحة الإدارة: إيقاف مؤقت/تشغيل بدون حذف وبدون تغيير المفتاح نفسه.
+  const maskK = (k) => {
+    const p = String(k.key_prefix || "");
+    const l4 = String(k.key_last4 || "");
+    return `${p.length >= 3 ? p.slice(0, 3) : "sk-"}•••${l4.length >= 3 ? l4.slice(-3) : "•••"}`;
+  };
+  const keyState = (k) => {
+    if (k.status === "paused") return '<span class="badge warn">موقوف مؤقتًا</span>';
+    if (k.status === "active") return (k.expires_at && Date.parse(k.expires_at) <= Date.now()) ? '<span class="badge bad">منتهي</span>' : '<span class="badge ok">نشط</span>';
+    return '<span class="badge bad">متوقف</span>';
+  };
+  const keyRows = targetKeyList.length
+    ? targetKeyList.map((k) => `<tr>
+        <td>${escapeHtml(k.label || "مفتاح")}</td>
+        <td class="mono" dir="ltr">${escapeHtml(maskK(k))}</td>
+        <td>${keyState(k)}</td>
+        <td class="num">${Number(k.request_count || 0)}</td>
+        <td class="num">${fmtEgpAuto(k.spent_micros || 0)}</td>
+        <td class="small muted">${escapeHtml(fmtDay(k.created_at))}</td>
+        <td>${k.status === "paused"
+          ? `<form class="inline-form" method="post" action="/admin/keys/resume"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="btn-ok" type="submit">تشغيل</button></form>`
+          : k.status === "active"
+            ? `<form class="inline-form" method="post" action="/admin/keys/pause"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button type="submit">إيقاف مؤقت</button></form>`
+            : ""}</td>
+      </tr>`).join("")
+    : '<tr><td colspan="7" class="muted center">مفيش مفاتيح.</td></tr>';
+  const keysCard = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>مفاتيح الـ API</h2><span class="small muted">${targetKeyList.length} مفتاح · الإيقاف المؤقت بيسيب المفتاح وسجله زي ما هما</span></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>الاسم</th><th>المفتاح</th><th>الحالة</th><th class="num">الطلبات</th><th class="num">الاستهلاك</th><th>اتعمل</th><th></th></tr></thead><tbody>${keyRows}</tbody></table></div>
+  </div>`;
   const targetCard = target
     ? `<div class="card" style="margin-bottom:14px">
         <div class="sec-title"><h2>${escapeHtml(target.email)}</h2><span class="badge ${target.status === "active" ? "ok" : "bad"}">${target.status === "active" ? "شغال" : "موقوف"}</span></div>
@@ -777,6 +808,7 @@ export function adminPage({
           </form>`}
         </div>
       </div>
+      ${keysCard}
       <div class="card">
         <div class="sec-title"><h2>آخر طلباته</h2></div>
         <div style="overflow-x:auto"><table><thead><tr><th>الوقت</th><th>الموديل</th><th class="num">داخلة</th><th class="num">خارجة</th><th class="num">التكلفة</th><th>الحالة</th></tr></thead>

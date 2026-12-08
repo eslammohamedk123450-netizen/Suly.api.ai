@@ -1,0 +1,21 @@
+name = "suly-preview"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[vars]
+APP_NAME = "Suly AI"
+BRAND = "Suly Technology"
+CODES_ENABLED = "0"
+ROUTING_WEIGHTS = "{\"gemini\":15,\"packet\":65,\"default\":20}"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "suly-api"
+database_id = "f41ef8a8-030c-4e46-a4d3-0bae256b332a"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.md"]
+fallthrough = true
