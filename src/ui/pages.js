@@ -1684,7 +1684,15 @@ console.log(r.choices[0].message.content);`;
     return `السعر بالجنيه المصري لكل مليون توكن: ${f(i)} إدخال و${f(o)} إخراج.`;
   })();
   const metaDescription = `${model.label} (${model.name}) على بوابة Suly AI: ${String(model.description || "").trim()} ${priceLine} متوافق مع OpenAI.`;
-  const body = `${MODEL_CSS}${extra}
+  // الصفحة العامة خلفيتها فاتحة، وكارت الموديل وأزراره متعملين للوحة الداكنة — بنظبطهم للزائر بس.
+  const lightFix = anon
+    ? `<style>
+    .mgradient{background:linear-gradient(90deg,#3B56D9,#4D6BFE);color:#fff;border-radius:10px;padding:10px 16px;font-weight:800;text-decoration:none;display:inline-block}
+    .scard{border-color:#E3E7F2;background:#fff;color:#1B2334}
+    .scard .muted{color:#5F6571}
+  </style>`
+    : "";
+  const body = `${MODEL_CSS}${extra}${lightFix}
   <a class="small muted" href="${allModelsHref}">${allModelsLabel}</a>
   <div class="sec-title" style="margin-top:10px"><h1 style="margin:0">${escapeHtml(model.label)}</h1></div>
   <p class="small muted">${escapeHtml(model.description || "")}</p>
