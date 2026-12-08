@@ -958,6 +958,10 @@ export async function handleWeb(request, env, url) {
       balances: users.reduce((a, u) => a + (u.balance_micros || 0), 0),
     };
 
+    // حساب المالك = أول أدمن اتفتح على المنصة (حساب سولي نفسه) — بيتعلّم ببادج «مالك».
+    const ownerRow = await one(env, "SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1");
+    const ownerId = ownerRow ? ownerRow.id : "";
+
     // بحث في قائمة المستخدمين بالاسم أو البريد.
     const userQuery = String(url.searchParams.get("q") || "").trim();
     const usersFiltered = userQuery
@@ -1118,7 +1122,7 @@ export async function handleWeb(request, env, url) {
 
     return html(
       adminUi.adminPage({
-        admin, section, users: usersFiltered, userQuery, invites, totals, flash, newInvite, open: openSignup,
+        admin, section, users: usersFiltered, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,

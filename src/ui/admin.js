@@ -116,7 +116,9 @@ a.urow:hover{border-color:var(--accent-line);box-shadow:0 10px 24px -18px rgba(1
 .uinfo{min-width:0;display:flex;flex-direction:column;gap:2px}
 .uname{font-weight:700;font-size:14px;overflow-wrap:anywhere}
 .uinfo .small{font-size:11px}
-.utype,.ust{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:11px}
+.utype,.ust{display:flex;flex-direction:row;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px}
+.badge.owner{background:linear-gradient(180deg,#fff4d6,#ffe9b3);color:#8a6100;border-color:#f0cf7a;font-weight:800}
+.badge.vok{background:#e9f7ef;color:#17663a;border-color:#bfe3cd;font-weight:700}
 .utype .badge,.ust .badge{font-size:10.5px;padding:1px 7px}
 .ust .small{font-size:10.5px}
 .unum{display:flex;flex-direction:column;gap:2px;text-align:right}
@@ -453,6 +455,7 @@ export function adminPage({
   target = null,
   moneyToken = "",
   userQuery = "",
+  ownerId = "",
   targetRequests = [],
   targetTopModels = [],
   targetSpend = [],
@@ -556,8 +559,13 @@ export function adminPage({
         .join("")
     : `<p class="small muted">مفيش مزوّدين مضافين. زوّد المزوّد من الفورم اللي تحت: الاسم، الرابط، والمفتاح — وبعدها اربط الموديلات بيه من صفحة الموديلات.</p>`;
 
+  // المالك بيتعلّم ببادج لوحده جنب نوع الحساب + علامة توثيق، عشان يبان إنه مش أدمن عادي.
+  const ownerBadges = (u) =>
+    u.id === ownerId
+      ? '<span class="badge owner">مالك</span>' + (u.email_verified_at ? '<span class="badge vok" title="البريد موثّق">✓ موثّق</span>' : "")
+      : "";
   const typeBadge = (u) =>
-    u.role === "admin" ? '<span class="badge warn">أدمن</span>' : '<span class="badge">مستخدم</span>';
+    (u.role === "admin" ? '<span class="badge warn">أدمن</span>' : '<span class="badge">مستخدم</span>') + ownerBadges(u);
   const statusPill = (u) =>
     u.status === "deleted"
       ? `<span class="badge bad">محذوف</span>${u.purge_after ? `<span class="small muted">مسح نهائي ${escapeHtml(String(u.purge_after).slice(0, 10))}</span>` : ""}`
@@ -960,7 +968,12 @@ export function adminPage({
     : "";
   const targetCard = target
     ? `<div class="card" style="margin-bottom:14px">
-        <div class="sec-title"><h2>${escapeHtml(target.email)}</h2><span class="badge ${target.status === "active" ? "ok" : "bad"}">${target.status === "active" ? "شغال" : target.status === "deleted" ? "محذوف — في فترة السماح" : "موقوف"}</span></div>
+        <div class="sec-title"><h2>${escapeHtml(target.email)}</h2>
+          <span style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span class="badge ${target.role === "admin" ? "warn" : ""}">${target.role === "admin" ? "أدمن" : "مستخدم"}</span>
+            ${ownerBadges(target)}
+            <span class="badge ${target.status === "active" ? "ok" : "bad"}">${target.status === "active" ? "شغال" : target.status === "deleted" ? "محذوف — في فترة السماح" : "موقوف"}</span>
+          </span></div>
         <div class="grid c4">
           <div class="card stat"><div class="label">الرصيد</div><div class="value">${fmtEgpAuto(target.balance_micros)}</div></div>
           <div class="card stat"><div class="label">استهلاك النهارده</div><div class="value">${fmtEgpAuto(target.today_spend || 0)}</div></div>

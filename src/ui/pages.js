@@ -2020,7 +2020,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .bill .hlist .hrow{display:flex;gap:13px;align-items:flex-start;padding:13px 0;border-top:1px solid var(--line)}
   .bill .hlist .hrow:first-child{border-top:0;padding-top:2px}
   .bill .sec-title h2{margin:0}
-  .tmodal{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:16px;
+  .tmodal{position:fixed;inset:0;z-index:2000;display:none;align-items:center;justify-content:center;padding:16px;
     background:rgba(12,18,32,.55);backdrop-filter:blur(3px)}
   .tmodal.on{display:flex}
   .tbox{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--panel);border-radius:20px;
@@ -2092,7 +2092,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
     .bill .hlist .hrow{padding:9px 0;gap:9px}
     .bill .sec-title h2{font-size:15px}
     .tmodal{padding:8px}
-    .tbox{padding:12px;border-radius:14px;max-height:94vh}
+    .tbox{padding:12px 12px 72px;border-radius:14px;max-height:94vh}
     .tbox .thead{margin-bottom:4px}
     .tbox .thead h2{font-size:16px}
     .tbox .thead button{width:28px;height:28px;border-radius:8px;font-size:13px}
