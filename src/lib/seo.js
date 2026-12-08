@@ -44,6 +44,39 @@ export function pageSeo(path) {
   return hit || null;
 }
 
+/* ===== أسعار وأرقام حقيقية للدفع بالجنيه (بتتحسب من بيانات الموديلات الحية) ===== */
+
+function egpNum(v) {
+  return Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** أرخص موديل متسعّر فعلاً (المجاني مش داخل الحساب). */
+export function cheapestModel(models = []) {
+  const priced = models.filter((m) => m && m.name && Number(m.price_in_egp) > 0);
+  if (!priced.length) return null;
+  return priced.reduce((a, b) => (Number(b.price_in_egp) < Number(a.price_in_egp) ? b : a));
+}
+
+/** سطر الموديلات المجانية دلوقتي — بيتحسب من قاعدة البيانات مش مكتوب بخط اليد. */
+export function freeNowLine(models = []) {
+  const free = models.filter((m) => m && m.name && m.freeNow);
+  if (!free.length) return "";
+  return free
+    .map((m) => `${m.label || m.name} is free for now${m.freeLabel ? ` (until ${m.freeLabel})` : ""}`)
+    .join(", ");
+}
+
+/** سؤال «أرخص موديل» بأرقام حية، بيتحط في الأسئلة الشائعة وفي FAQPage. */
+export function cheapestFaq(models = []) {
+  const c = cheapestModel(models);
+  if (!c) return null;
+  return {
+    q: "إيه أرخص موديل؟",
+    a: `أرخص موديل عندنا ${c.label || c.name}: ${egpNum(c.price_in_egp)} ج.م لكل مليون توكن إدخال و${egpNum(c.price_out_egp)} ج.م إخراج. وبعده باقي الموديلات بأسعارها في جدول الأسعار في الصفحة الرئيسية.`,
+    href: "/#prices",
+  };
+}
+
 /* ===== robots.txt ===== */
 
 const AI_BOTS = [
@@ -144,11 +177,13 @@ export function websiteLd() {
   };
 }
 
-export function faqLd() {
+export function faqLd(models = []) {
+  const cheap = cheapestFaq(models);
+  const list = cheap ? [...FAQ, cheap] : FAQ;
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: FAQ.slice(0, 12).map((f) => ({
+    mainEntity: list.slice(0, 14).map((f) => ({
       "@type": "Question",
       name: f.q,
       acceptedAnswer: { "@type": "Answer", text: String(f.a || "").replace(/\s+/g, " ").trim() },
@@ -264,6 +299,13 @@ export function llmsTxt(models = []) {
 - Top-ups: electronic wallet transfer, reviewed and credited to the account balance.
 - Languages: Arabic and English.
 
+## Paying in Egyptian pounds (الدفع بالجنيه المصري)
+- Pay as you go: no monthly subscription, no auto-renewal and no card on file. You top up a balance whenever you want; each successful request is deducted from it.
+- Top-up: transfer from an electronic wallet (Vodafone Cash or any mobile wallet), InstaPay, or a bank transfer, whichever your billing page shows, then upload the receipt; the balance is credited after review.
+- Minimum top-up 5 EGP, maximum 30,000 EGP per request, and the balance does not expire.
+${cheapestModel(models) ? `- Cheapest model: ${cheapestModel(models).label || cheapestModel(models).name}, ${egpNum(cheapestModel(models).price_in_egp)} EGP per 1M input tokens and ${egpNum(cheapestModel(models).price_out_egp)} EGP per 1M output tokens.` : ""}${freeNowLine(models) ? `\n- ${freeNowLine(models)}.` : ""}
+- الشحن بالجنيه المصري: مفيش اشتراك شهري ومفيش تجديد تلقائي ومفيش كارت أجنبي. بتحوّل من محفظة إلكترونية (فودافون كاش أو أي محفظة موبايل) أو انستاباي أو تحويل بنكي، وترفع صورة التحويل، والرصيد بيتضاف بعد المراجعة. أقل شحن 5 جنيه، والرصيد مش بينتهي.
+
 ## Models
 ${priceRows(models) || "- See " + SITE + "/models"}
 
@@ -343,6 +385,14 @@ ${modelDetail || "- See " + SITE + "/models"}
 - Balance is in EGP; every successful request deducts its cost immediately.
 - Top-up: choose an amount (5 to 30,000 EGP), transfer from an electronic wallet, upload the transfer receipt, and the balance is credited after review.
 - No card payments on the site. Details: ${SITE}/billing and ${SITE}/refunds.
+
+## Paying in Egyptian pounds
+Suly AI bills only in Egyptian pounds and only pay-as-you-go: there is no monthly subscription, no auto-renewal, no automatic deduction and no card on file. You transfer a top-up amount, upload the transfer receipt, and the balance is credited after review; every successful request then deducts its own price from the balance.
+- Top-up methods: electronic wallet (Vodafone Cash or any mobile wallet), InstaPay, or bank transfer, whichever the billing page shows.
+- Minimum top-up 5 EGP, maximum 30,000 EGP per request. The balance does not expire.
+- Prices are per 1 million tokens in EGP, published before you top up: see the model list above and ${SITE}/#prices.
+- If you are looking for an AI gateway you can pay for in Egyptian pounds instead of a foreign card, or for the cheapest model priced in EGP per 1M tokens, every price is public before you spend anything.
+- الشحن بالجنيه المصري: مفيش اشتراك شهري ومفيش تجديد تلقائي ومفيش كارت أجنبي. بتحوّل من محفظة إلكترونية (فودافون كاش أو أي محفظة موبايل) أو انستاباي أو تحويل بنكي، وترفع صورة التحويل، والرصيد بيتضاف بعد المراجعة. أقل شحن 5 جنيه، والرصيد مش بيتنهي.
 
 ## Limits and errors
 - Per-key requests-per-minute limit, an optional daily cap per account, and an optional spend cap per key.

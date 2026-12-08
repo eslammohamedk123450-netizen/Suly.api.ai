@@ -7,7 +7,7 @@ import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 import { MD_JS, MD_CSS } from "../lib/markdown.js";
 import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
-import { modelsLd, faqLd } from "../lib/seo.js";
+import { modelsLd, faqLd, cheapestFaq } from "../lib/seo.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -50,7 +50,9 @@ export function landing({ models }) {
     const cell = priced ? `${num(inP)} / ${num(outP)}` : "قريبًا";
     return `<tr><td>${escapeHtml(m.label)}<br><span class="mono small" dir="ltr" style="color:#5F6571">${escapeHtml(m.name)}</span></td><td class="mono" dir="ltr">${cell}</td></tr>`;
   };
-  const faqItems = FAQ.slice(0, 6)
+  const faqById = Object.fromEntries(FAQ.map((f) => [f.id, f]));
+  const landingFaq = [faqById["pay-egp"], faqById["no-sub"], cheapestFaq(models), faqById["key"], faqById["topup"], faqById["errors"]].filter(Boolean);
+  const faqItems = landingFaq
     .map(
       (f) => `<details class="card" style="margin:0 0 10px">
       <summary style="cursor:pointer;font-weight:700">${escapeHtml(f.q)}</summary>
@@ -79,7 +81,12 @@ export function landing({ models }) {
     <div class="sec-title"><h2>الموديلات المتاحة</h2><a href="/docs" class="small">التوثيق الكامل</a></div>
     <div class="grid c2">${cards}</div>
   </section>
-  <section style="margin-top:26px">
+  <section class="card" style="margin-top:14px">
+    <h2>الدفع بالجنيه المصري</h2>
+    <p>مفيش اشتراك شهري ومفيش تجديد تلقائي ومفيش كارت أجنبي: بتحوّل رصيد بالجنيه من محفظة إلكترونية (فودافون كاش أو أي محفظة موبايل) أو انستاباي أو تحويل بنكي، وترفع صورة التحويل، والرصيد بيتضاف بعد المراجعة. أقل شحن 5 جنيه، وأقصى مبلغ 30,000 جنيه، والرصيد مش بينتهي.</p>
+    <p class="small muted" style="margin:10px 0 0">لو بتدوّر على بوابة ذكاء اصطناعي بتتقبل الدفع بالجنيه المصري، أو على أرخص موديل بالجنيه لكل مليون توكن — الأسعار كلها معلنة في الجدول اللي تحت قبل ما تشحن أي مبلغ.</p>
+  </section>
+  <section style="margin-top:26px" id="prices">
     <div class="sec-title"><h2>الأسعار لكل مليون توكن</h2><a href="/billing" class="small">الشحن والرصيد</a></div>
     <div class="card">
       <table style="min-width:0">
@@ -109,7 +116,7 @@ export function landing({ models }) {
     body,
     path: "/",
     description: "Suly AI بوابة موديلات ذكاء اصطناعي مصرية من سولي تكنولوجي: موديلات Onyx وApex وNova عبر واجهة متوافقة مع OpenAI، بأسعار وشحن بالجنيه المصري.",
-    seo: { jsonLd: [faqLd(), ...modelsLd(models)] },
+    seo: { jsonLd: [faqLd(models), ...modelsLd(models)] },
   });
 }
 
