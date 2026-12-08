@@ -258,7 +258,7 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
       }
       if (!m.priced) {
         warnBox.hidden = false;
-        warnBox.textContent = "الموديل ده لسه مفيش له سعر متحدد، فالتكلفة هتتسجل صفر لحد ما الإدارة تحدد السعر.";
+        warnBox.textContent = "الموديل ده لسه مفيش له سعر متحدد، فالتكلفة هتتسجل صفر لحد ما يتحدد السعر.";
         return;
       }
       warnBox.hidden = true;

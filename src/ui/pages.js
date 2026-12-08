@@ -61,8 +61,8 @@ export function landing({ models }) {
 export function setupPage({ error = "" } = {}) {
   const body = `
   <div style="max-width:520px;margin:20px auto">
-    <h1>إعداد أول حساب إدارة</h1>
-    <p class="muted">الصفحة دي بتظهر مرة واحدة بس، ولحد ما يبقى فيه حساب واحد في النظام. اللي هيتعمل هنا هو مدير البوابة.</p>
+    <h1>إعداد أول حساب</h1>
+    <p class="muted">الصفحة دي بتظهر مرة واحدة بس، ولحد ما يبقى فيه حساب واحد في النظام.</p>
     ${error ? `<div class="flash err">${escapeHtml(error)}</div>` : ""}
     <div class="card">
       <form method="post" action="/setup">
@@ -74,7 +74,7 @@ export function setupPage({ error = "" } = {}) {
         <input id="password" name="password" type="password" placeholder="١٠ أحرف على الأقل" autocomplete="new-password" required>
         <label for="setup_token">رمز الإعداد (لو مُفعّل على السيرفر)</label>
         <input id="setup_token" name="setup_token" placeholder="اختياري" dir="ltr" style="text-align:left">
-        <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">إنشاء حساب الإدارة</button></div>
+        <div style="margin-top:20px"><button class="btn btn-primary" type="submit" style="width:100%">إنشاء الحساب</button></div>
       </form>
     </div>
   </div>`;
@@ -1766,9 +1766,9 @@ export function playgroundPage({ user, models }) {
 
 const TOPUP_STATUS = {
   pending: ['<span class="badge warn">بانتظار التحويل</span>', "سجّلنا طلبك، محتاج تحوّل المبلغ وترفع الإيصال"],
-  review: ['<span class="badge warn">بانتظار المراجعة</span>', "الإيصال وصل — الإدارة بتراجعه"],
+  review: ['<span class="badge warn">بانتظار المراجعة</span>', "الإيصال وصل — الطلب بانتظار المراجعة"],
   approved: ['<span class="badge ok">اتوافق</span>', "الرصيد اتضاف"],
-  rejected: ['<span class="badge bad">مرفوض</span>', "الإدارة رفضت الطلب"],
+  rejected: ['<span class="badge bad">مرفوض</span>', "الطلب اترفض"],
   canceled: ['<span class="badge">ملغي</span>', "إنت لغيت الطلب"],
 };
 
@@ -2032,7 +2032,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         <img id="tprev" class="tprev" alt="صورة التحويل" hidden>
 
         <button class="btn btn-primary btn-send" type="submit" id="tsubmit">إرسال الطلب</button>
-        <p class="small muted" style="margin:10px 0 0">الرصيد بيزيد بعد ما الإدارة تراجع الإيصال.</p>
+        <p class="small muted" style="margin:10px 0 0">الرصيد بيزيد بعد مراجعة الإيصال.</p>
       </form>
     </div>
   </div>
@@ -2165,7 +2165,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
         )}</b> — أول ما البيانات تتحدد هتظهر في الصفحة دي، وهنبلّغك.</div>`;
 
   const proofBlock = hasProof
-    ? `<div class="proofdone">✓ الإيصال وصل ${whenText(req.proof_at)} — الطلب بانتظار مراجعة الإدارة.</div>
+    ? `<div class="proofdone">✓ الإيصال وصل ${whenText(req.proof_at)} — الطلب بانتظار المراجعة.</div>
        <form method="post" action="/billing/topup/${encodeURIComponent(req.id)}/proof" id="proofForm" style="margin-top:10px">
          <input type="hidden" name="proof" id="proofData">
          <label class="btn btn-sm" style="cursor:pointer">ارفع صورة تانية بدل دي<input type="file" id="proofFile" accept="image/*" style="display:none"></label>
@@ -2226,7 +2226,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
       <div><span class="small muted">طريقة الدفع</span><b class="small">${escapeHtml(methodName)}</b></div>
       <div><span class="small muted">الحالة</span>${topupBadge(req.status)}</div>
     </div>
-    <p class="small muted" style="margin:12px 0 0">اكتب الكود <b class="mono" dir="ltr">${escapeHtml(code)}</b> في ملاحظات التحويل عشان الإدارة تلاقي طلبك بسرعة.</p>
+    <p class="small muted" style="margin:12px 0 0">اكتب الكود <b class="mono" dir="ltr">${escapeHtml(code)}</b> في ملاحظات التحويل عشان نلاقي طلبك بسرعة.</p>
   </div>
 
   <div class="card">
@@ -2248,7 +2248,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
       <li>حوّل ${amount} على ${escapeHtml(methodName)} بالبيانات اللي فوق.</li>
       <li>اكتب كود الطلب <b class="mono" dir="ltr">${escapeHtml(code)}</b> في الملاحظات أو في وصف التحويل.</li>
       <li>صوّر الإيصال وارفعه من الصفحة دي.</li>
-      <li>الإدارة بتراجع وتضيف الرصيد — الحالة هتتغير هنا وفي صفحة الشحن.</li>
+      <li>الطلب بيتراجع، والرصيد بيتضاف — الحالة هتتغير هنا وفي صفحة الشحن.</li>
     </ol>
     <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
       <a class="btn btn-sm" href="/billing">رجوع للرصيد</a>
@@ -2656,8 +2656,8 @@ function balanceArticle() {
 
   <div class="card">
     <h2>تزويد الرصيد</h2>
-    <p>من صفحة <a href="/billing">الرصيد والشحن</a>: تختار باكدج وتضغط «اطلب شحن»، والطلب بيتسجل معلق من غير أي خصم. الإدارة بتراجع الطلب، وأول ما توافق المبلغ بيضاف لرصيدك.</p>
-    <p>عندك طلب معلق واحد في المرة، وتقدر تلغيه قبل ما الإدارة تقرر. لو محتاج مبلغ مش موجود في الباكدجات، كلّم الدعم على <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span>.</p>
+    <p>من صفحة <a href="/billing">الرصيد والشحن</a>: تختار باكدج وتضغط «اطلب شحن»، والطلب بيتسجل معلق من غير أي خصم. الطلب بيتراجع، وأول ما يتوافق المبلغ بيضاف لرصيدك.</p>
+    <p>عندك طلب معلق واحد في المرة، وتقدر تلغيه قبل ما الطلب يتراجع. لو محتاج مبلغ مش موجود في الباكدجات، كلّم الدعم على <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span>.</p>
     <p class="small muted">مفيش دفع بالكارت على الموقع ومفيش خطط اشتراك — رصيد بس، والاستهلاك بيتخصم منه طلب بطلب.</p>
   </div>
 
