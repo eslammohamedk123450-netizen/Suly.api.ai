@@ -117,7 +117,7 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
 .code .copy{position:absolute;top:7px;left:7px;background:rgba(255,255,255,.06);border:1px solid var(--line2);color:var(--muted);border-radius:7px;padding:3px 9px;font:inherit;font-size:11.5px;cursor:pointer}
 .code .copy:hover{color:var(--text)}
 /* زرار النسخ ٤٤px على الموبايل لازم يقعد فوق سطر الكود من غير ما يغطيه */
-@media(max-width:768px){.code{padding-top:58px}}
+@media(max-width:768px){.code{padding-top:64px}}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;direction:ltr;display:inline-block}
 .flash{padding:10px 14px;border-radius:11px;margin-bottom:12px;font-size:13.5px;border:1px solid}
 .flash.ok{background:rgba(52,211,153,.09);border-color:rgba(52,211,153,.28);color:#B8F5DC}
