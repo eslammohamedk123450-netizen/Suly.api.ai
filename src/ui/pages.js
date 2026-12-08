@@ -627,6 +627,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
 
   <div class="card">
     <h2>الرد</h2>
+    <p class="small muted" style="margin:0 0 10px">المخرجات دي ناتجة عن نماذج لغوية، وقابلة للخطأ. راجعها بنفسك قبل ما تعتمد عليها.</p>
     ${codeBlock(`{
   "id": "chatcmpl-...",
   "object": "chat.completion",

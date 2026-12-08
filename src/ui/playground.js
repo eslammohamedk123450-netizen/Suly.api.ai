@@ -31,6 +31,7 @@ const STYLE = `<style>
 .pg-composer{display:flex;gap:10px;align-items:flex-end;padding:14px 20px;border-top:1px solid var(--line);background:rgba(7,11,22,.45)}
 .pg-composer textarea{min-height:54px;max-height:160px;resize:vertical;line-height:1.6}
 .pg-composer .btn{flex:0 0 auto;height:44px}
+.pg-disclaim{margin:10px 20px 0;padding:9px 12px;border-radius:10px;font-size:12.5px;line-height:1.6;color:var(--muted);border:1px solid rgba(148,163,184,.35);background:rgba(148,163,184,.10)}
 .pg-note{padding:0 20px 14px;font-size:12.5px;color:var(--muted)}
 .pg-note b{color:var(--text);font-variant-numeric:tabular-nums}
 .pg-chips{display:flex;gap:8px;overflow-x:auto;padding:12px 20px 4px;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
@@ -42,7 +43,7 @@ const STYLE = `<style>
 .pg-priceline{padding:2px 20px 0;font-size:12.5px;color:var(--muted);line-height:1.8}
 .pg-priceline b{color:var(--text);font-variant-numeric:tabular-nums}
 .pg-warn{margin:8px 20px 0;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid rgba(251,191,36,.3);background:rgba(251,191,36,.10);color:#FDE68A}
-@media(max-width:640px){.pg-chips{padding:12px 14px 4px}.pg-priceline{padding:2px 14px 0}.pg-warn{margin:8px 14px 0}}
+@media(max-width:640px){.pg-chips{padding:12px 14px 4px}.pg-priceline{padding:2px 14px 0}.pg-warn{margin:8px 14px 0}.pg-disclaim{margin:10px 14px 0}}
 .pg-side h2{font-size:15px;margin:0 0 10px}
 .pg-price{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.9}
 .pg-price b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
@@ -114,6 +115,7 @@ export function playgroundPage({ user, models = [], rate, hasKey = false, todayS
       <div class="pg-chips" id="pg-chips"></div>
       <div class="pg-priceline" id="pg-price"></div>
       <div class="pg-warn" id="pg-warn" hidden></div>
+      <div class="pg-disclaim">المخرجات دي ناتجة عن نماذج لغوية، وقابلة للخطأ. راجعها بنفسك قبل ما تعتمد عليها.</div>
       <div class="pg-thread" id="pg-thread">
         <div class="pg-empty" id="pg-empty">اكتب أول رسالة تحت عشان تبدأ التجربة.</div>
       </div>
