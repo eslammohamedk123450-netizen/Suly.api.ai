@@ -347,9 +347,16 @@ const CONFIRM_JS = `
 
 // كل جدول بيتلف في حاوية سكرول أفقي خاصة بيه (overflow-x)، والصفحة نفسها ما بتسكرولش أفقي.
 function wrapTables(html) {
-  return String(html)
-    .replace(/<table\b/g, '<div class="tblwrap"><table')
-    .replace(/<\/table>/g, "</table></div>");
+  // بنلف الجداول اللي في الـ HTML بس. أي <table> جوه سكريبت أو ستايل أو <pre> ده كود،
+  // ولو لفيناه بنكسر الجافاسكريبت اللي في الصفحة (ده اللي كان بيوقف صفحة التجربة).
+  const parts = String(html).split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<pre\b[\s\S]*?<\/pre>|<textarea\b[\s\S]*?<\/textarea>)/i);
+  for (let i = 0; i < parts.length; i++) {
+    if (/^<(script|style|pre|textarea)\b/i.test(parts[i])) continue;
+    parts[i] = parts[i]
+      .replace(/<table\b/g, '<div class="tblwrap"><table')
+      .replace(/<\/table>/g, "</table></div>");
+  }
+  return parts.join("");
 }
 
 export function shell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
