@@ -10,8 +10,6 @@ import {
   detectIdentityClaim,
   detectSelfFactClaim,
   detectFalseCapability,
-  isIdentityProbe,
-  isListy,
   identityAnswer,
   identityAnswerWithDecline,
   langOf,
@@ -20,6 +18,17 @@ import {
   logIdentityBlock,
 } from "../lib/guard.js";
 import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens, freeDailyCap } from "../lib/ratelimit.js";
+
+/** فحص واحد لكل عائلات الحارس: ادعاء مزوّد، معلومة تقنية مخترعة عن النفس، أو نفي قدرة مسجّلة. */
+function guardHit(text, caps) {
+  const claim = detectIdentityClaim(text);
+  if (claim) return { why: "provider", sentence: claim.sentence, decline: false };
+  const fact = detectSelfFactClaim(text);
+  if (fact) return { why: "build", sentence: fact.sentence, decline: true };
+  const cap = detectFalseCapability(text, caps);
+  if (cap) return { why: "capability", sentence: cap.sentence, decline: true };
+  return null;
+}
 
 function errorBody(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
   const payload = { error: { message, type, code: code || type, param } };
@@ -270,9 +279,6 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   const question = lastUserText(messages);
   const displayName = modelDisplayName(model);
   const caps = capabilitiesOf(model);
-  // سؤال هوية: بنمسك الرد كله ونقرر في الآخر — سطر قصير أو استبدال. أي سؤال تاني بيمشي بالجملة.
-  const probe = isIdentityProbe(question);
-  let full = "";
   let held = "";
   let blocked = false;
   let fixSent = false;
@@ -359,13 +365,11 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
           const delta = parsed.choices?.[0]?.delta;
           if (delta && typeof delta.content === "string" && delta.content) {
             chars += delta.content.length;
-            if (probe) {
-              full += delta.content;
-            } else if (!blocked) {
+            if (!blocked) {
               held += delta.content;
               // بنبعت عند أول علامة نهاية جملة، أو لو النص اتأخر أكتر من ٢٤٠ حرف.
               if (/[.!?؟\n]\s*$/.test(held) || held.length >= 240) {
-                const hit = detectIdentityClaim(held);
+                const hit = guardHit(held, caps);
                 if (hit) {
                   blocked = true;
                   await logIdentityBlock(env, {
@@ -374,10 +378,11 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
                     model: model.name,
                     surface: "stream",
                     question,
-                    snippet: hit.sentence,
+                    snippet: `${hit.why}: ${hit.sentence}`,
                     action: "replaced",
                   });
-                  emitFix(controller);
+                  if (hit.decline) emitDecline(controller);
+                  else emitFix(controller);
                 } else {
                   emitText(controller, held);
                 }
@@ -396,36 +401,9 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
         }
       },
       async flush(controller) {
-        // سؤال هوية: القرار على النص الكامل — سطر واحد مقبول، وغير كده بنستبدله.
-        if (probe) {
-          const text = full.trim();
-          full = "";
-          if (text) {
-            const hit = detectIdentityClaim(text);
-            const fact = hit ? null : detectSelfFactClaim(text);
-            const capHit = hit || fact ? null : detectFalseCapability(text, caps);
-            const shape = !hit && !fact && !capHit && (isListy(text) || text.length > 600);
-            if (hit || fact || capHit || shape) {
-              blocked = true;
-              const why = hit ? "provider" : fact ? "build" : capHit ? "capability" : "shape";
-              await logIdentityBlock(env, {
-                userId: user.id,
-                keyId,
-                model: model.name,
-                surface: "stream",
-                question,
-                snippet: `${why}: ${(hit || fact || capHit || { sentence: text }).sentence}`,
-                action: hit ? "replaced" : "shortened",
-              });
-              emitDecline(controller);
-            } else {
-              emitText(controller, text);
-            }
-          }
-        }
         // اللي فضل محبوس لازم يتحسب قبل ما نقفل الستريم.
         if (held.trim() && !blocked) {
-          const hit = detectIdentityClaim(held);
+          const hit = guardHit(held, caps);
           if (hit) {
             blocked = true;
             await logIdentityBlock(env, {
@@ -434,10 +412,11 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
               model: model.name,
               surface: "stream",
               question,
-              snippet: hit.sentence,
+              snippet: `${hit.why}: ${hit.sentence}`,
               action: "replaced",
             });
-            emitFix(controller);
+            if (hit.decline) emitDecline(controller);
+            else emitFix(controller);
           } else {
             emitText(controller, held);
           }
@@ -456,7 +435,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
             if (obj.usage) usage = obj.usage;
             const content = String(msg.content || "");
             chars += content.length;
-            const tailHit = blocked ? null : detectIdentityClaim(content);
+            const tailHit = blocked ? null : guardHit(content, caps);
             if (tailHit) {
               blocked = true;
               await logIdentityBlock(env, {
@@ -465,9 +444,10 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
                 model: model.name,
                 surface: "stream",
                 question,
-                snippet: tailHit.sentence,
+                snippet: `${tailHit.why}: ${tailHit.sentence}`,
                 action: "replaced",
               });
+              if (tailHit.decline) emitDecline(controller);
             }
             if (blocked) emitFix(controller);
             const delta = blocked ? { role: "assistant" } : { role: "assistant", content };
@@ -798,36 +778,21 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
 
   // حارس الهوية: ادعاء مزوّد، أو معلومة تقنية مخترعة عن النفس (مفتوح/مقفول، أوزان، ترخيص...)،
-  // أو نفي قدرة مسجّلة فعلاً، أو رد طويل/جدولي على سؤال هوية. بنعيد مرة واحدة بتعليمات أشد،
-  // وبعدها بنستبدل برد قصير. كل بلوك بيتسجل عشان سولي يشوف محاولات الكسر.
+  // أو نفي قدرة مسجّلة فعلاً. بنعيد مرة واحدة بتعليمات أشد، وبعدها بنستبدل برد قصير. الطول العادي مش مشكلة.
   if (!out.tool_calls && String(out.text || "").trim()) {
     const question = lastUserText(messages);
-    const probe = isIdentityProbe(question);
-    const firstHit = detectIdentityClaim(out.text);
-    const firstFact = firstHit ? null : detectSelfFactClaim(out.text);
-    const firstCap = firstHit || firstFact ? null : detectFalseCapability(out.text, caps);
-    const firstShape =
-      !firstHit && !firstFact && !firstCap && probe && (isListy(out.text) || String(out.text).trim().length > 600);
-    if (firstHit || firstFact || firstCap || firstShape) {
-      const why = firstHit ? "provider" : firstFact ? "build" : firstCap ? "capability" : "shape";
-      const badSnippet = String((firstHit || firstFact || firstCap || { sentence: out.text }).sentence || "").slice(0, 260);
+    const first = guardHit(out.text, caps);
+    if (first) {
       const firstP = Number(out.prompt_tokens) || 0;
       const firstC = Number(out.completion_tokens) || 0;
-      let action = firstHit ? "replaced" : "shortened";
+      let action = "replaced";
       let second = null;
       try {
-        second = await callModel(env, model, withStricterIdentity(messages, displayName, why), opts);
+        second = await callModel(env, model, withStricterIdentity(messages, displayName, first.why), opts);
       } catch (e) {
         console.log("identity-retry-failed", String((e && e.message) || e).slice(0, 160));
       }
-      let secondOk = false;
-      if (second && !second.tool_calls && String(second.text || "").trim()) {
-        const h2 = detectIdentityClaim(second.text);
-        const f2 = h2 ? null : detectSelfFactClaim(second.text);
-        const c2 = h2 || f2 ? null : detectFalseCapability(second.text, caps);
-        const s2 = !h2 && !f2 && !c2 && probe && (isListy(second.text) || String(second.text).trim().length > 600);
-        secondOk = !h2 && !f2 && !c2 && !s2;
-      }
+      const secondOk = second && !second.tool_calls && String(second.text || "").trim() && !guardHit(second.text, caps);
       if (secondOk) {
         action = "regenerated";
         out = {
@@ -836,9 +801,9 @@ export async function runChatCompletion(env, user, keyId, body) {
           completion_tokens: firstC + (Number(second.completion_tokens) || 0),
         };
       } else {
-        const answer = firstHit
-          ? identityAnswer(displayName, langOf(question))
-          : identityAnswerWithDecline(displayName, langOf(question));
+        const answer = first.decline
+          ? identityAnswerWithDecline(displayName, langOf(question))
+          : identityAnswer(displayName, langOf(question));
         out = {
           ...out,
           text: answer,
@@ -854,7 +819,7 @@ export async function runChatCompletion(env, user, keyId, body) {
         model: model.name,
         surface: "api",
         question,
-        snippet: `${why}: ${badSnippet}`,
+        snippet: `${first.why}: ${first.sentence}`,
         action,
       });
     }
