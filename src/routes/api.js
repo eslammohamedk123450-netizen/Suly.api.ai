@@ -2,7 +2,7 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
 import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
-import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros } from "../lib/models.js";
+import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros, providerCostMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity, modelDisplayName, capabilitiesOf } from "../lib/identity.js";
@@ -103,9 +103,9 @@ async function settleCharge(env, row) {
       "UPDATE users SET balance_micros = balance_micros - ?, spent_micros = COALESCE(spent_micros,0) + ?, updated_at = ? WHERE id = ? AND balance_micros >= ?"
     ).bind(cost, cost, now, row.user_id, cost),
     env.DB.prepare(
-      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", row.attempts || ""),
+      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", Number(row.target_cost_micros) || 0, row.attempts || ""),
   ];
   if (row.key_id) {
     stmts.push(
@@ -119,7 +119,7 @@ async function settleCharge(env, row) {
   return { ok: debited, ledger };
 }
 
-async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
+async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetCost = 0, attempts = "" }) {
   const row = {
     id: newId("req_"),
     user_id: user.id,
@@ -132,15 +132,16 @@ async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, c
     status,
     latency_ms: Number(latency) || 0,
     target_label: targetLabel || "",
+    target_cost_micros: Number(targetCost) || 0,
     attempts: attempts || "",
     created_at: nowIso(),
   };
   try {
     await env.DB.prepare(
-      `INSERT INTO pending_charges (id, user_id, key_id, model, prompt_tokens, completion_tokens, cost_micros, day, status, latency_ms, target_label, attempts, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO pending_charges (id, user_id, key_id, model, prompt_tokens, completion_tokens, cost_micros, day, status, latency_ms, target_label, target_cost_micros, attempts, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-      .bind(row.id, row.user_id, row.key_id, row.model, row.prompt_tokens, row.completion_tokens, row.cost_micros, row.day, row.status, row.latency_ms, row.target_label, row.attempts, row.created_at)
+      .bind(row.id, row.user_id, row.key_id, row.model, row.prompt_tokens, row.completion_tokens, row.cost_micros, row.day, row.status, row.latency_ms, row.target_label, row.target_cost_micros, row.attempts, row.created_at)
       .run();
   } catch (err) {
     console.log("charge-intent-failed", String((err && err.message) || err).slice(0, 160));
@@ -203,12 +204,12 @@ async function todaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", attempts = "" }) {
+async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetCost = 0, attempts = "" }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, attempts]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, Number(targetCost) || 0, attempts]
   );
 }
 
@@ -315,6 +316,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
     const promptTokens = usage?.prompt_tokens ?? estimatePromptTokens(messages);
     const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
     const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
+    const targetCost = providerCostMicros(costRow, promptTokens, completionTokens);
     try {
       if (onSettled) {
         try {
@@ -331,6 +333,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
         status: 200,
         latency: Date.now() - started,
         targetLabel,
+        targetCost,
       });
       return { promptTokens, completionTokens, cost, balance: out.balance };
     } catch (err) {
@@ -843,6 +846,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     status: 200,
     latency,
     targetLabel: out.target?.label || "",
+    targetCost: providerCostMicros(costRow, out.prompt_tokens, out.completion_tokens),
     attempts: JSON.stringify(out.attempts || []),
   });
   if (!charged.ok) {

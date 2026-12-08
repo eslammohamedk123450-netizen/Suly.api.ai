@@ -140,6 +140,8 @@ const ALTERS = [
   "ALTER TABLE models ADD COLUMN free_until TEXT",
   "ALTER TABLE requests ADD COLUMN target_label TEXT",
   "ALTER TABLE requests ADD COLUMN attempts TEXT",
+  "ALTER TABLE requests ADD COLUMN target_cost_micros INTEGER NOT NULL DEFAULT 0",
+  "ALTER TABLE pending_charges ADD COLUMN target_cost_micros INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE topup_requests ADD COLUMN method TEXT",
   "ALTER TABLE topup_requests ADD COLUMN sender TEXT",
   "ALTER TABLE topup_requests ADD COLUMN code TEXT",

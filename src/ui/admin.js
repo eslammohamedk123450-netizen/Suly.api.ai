@@ -6,7 +6,7 @@ import { FAMILY_ICON } from "./pages.js";
 import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgpAuto, fmtTokens, fmtWhen, fmtWhenSeconds, fmtDay } from "../lib/money.js";
-import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel } from "../lib/models.js";
+import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel, targetAboveSalePrice } from "../lib/models.js";
 import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
 
@@ -183,6 +183,7 @@ function costCell(m, t, c) {
       <select name="currency" style="width:66px"><option value="EGP"${cur === "EGP" ? " selected" : ""}>EGP</option><option value="USD"${cur === "USD" ? " selected" : ""}>USD</option></select>
       <button class="btn btn-sm" type="submit">حفظ</button>
       ${c ? "" : '<span class="small" style="color:#b42318">غير مسجّلة — بتتحسب صفر</span>'}
+      ${targetAboveSalePrice(m, c) ? '<span class="badge bad" title="تكلفة المزوّد أعلى من سعر البيع — الطلبات دي بتخرج بخسارة، والراوتر بيتخطاها لو فيه بديل">أغلى من سعر البيع</span>' : ""}
     </form>`;
 }
 
@@ -536,7 +537,12 @@ export function adminPage({
     try { failed = JSON.parse(r.attempts || "[]"); } catch { failed = []; }
     const answered = r.target_label ? `<span class="mono" dir="ltr">${escapeHtml(r.target_label)}</span>` : '<span class="muted">—</span>';
     const fb = failed.length ? `<br><span class="badge warn">جرّب ${failed.length} قبله: ${escapeHtml(failed.map((f) => f.label).join("، "))}</span>` : "";
-    return answered + fb;
+    const provCost = Number(r.target_cost_micros) || 0;
+    const profit = (Number(r.cost_micros) || 0) - provCost;
+    const money = r.target_cost_micros
+      ? `<br><span class="small muted">تكلفة المزوّد ${fmtEgpAuto(provCost)} · ربح ${fmtEgpAuto(profit)}</span>`
+      : "";
+    return answered + fb + money;
   };
 
   const logRows = log.length
@@ -678,8 +684,21 @@ export function adminPage({
     </table></div>
   </div>`;
 
+  // ملخّص الربح من السطور اللي فيها محوّل معروف — السطور القديمة اللي مالهاش محوّل مسجّل مش بتتحسب.
+  const logTotals = (() => {
+    let revenue = 0, cost = 0, known = 0;
+    for (const r of log || []) {
+      if (!r.target_label) continue;
+      revenue += Number(r.cost_micros) || 0;
+      cost += Number(r.target_cost_micros) || 0;
+      known += 1;
+    }
+    if (!known) return "";
+    return ` · <span class="small muted">${known} طلب بمحوّل معروف: محصّل ${fmtEgpAuto(revenue)} · تكلفة ${fmtEgpAuto(cost)} · ربح ${fmtEgpAuto(revenue - cost)}</span>`;
+  })();
+
   const logCard = `<div class="card">
-    <div class="sec-title"><h2>سجل الطلبات</h2><span class="small muted">آخر ٦٠ طلب على البوابة</span></div>
+    <div class="sec-title"><h2>سجل الطلبات</h2><span class="small muted">آخر ٦٠ طلب على البوابة${logTotals}</span></div>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>الوقت</th><th>المستخدم</th><th>الموديل</th><th>المحوّل اللي رد</th><th class="num hide-sm">داخلة</th><th class="num hide-sm">خارجة</th><th class="num">التكلفة</th><th class="hide-sm">الحالة</th></tr></thead>
       <tbody>${logRows}</tbody>

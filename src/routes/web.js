@@ -974,7 +974,8 @@ export async function handleWeb(request, env, url) {
       if (filterModel) { clauses.push("r.model LIKE ?"); params.push(`%${filterModel}%`); }
       log = await all(
         env,
-        `SELECT r.created_at, r.model, r.prompt_tokens, r.completion_tokens, r.cost_micros, r.status, r.user_id, u.email
+        `SELECT r.created_at, r.model, r.prompt_tokens, r.completion_tokens, r.cost_micros, r.status, r.user_id, u.email,
+                r.target_label, r.target_cost_micros, r.attempts
            FROM requests r LEFT JOIN users u ON u.id = r.user_id ${clauses.length ? "WHERE " + clauses.join(" AND ") : ""} ORDER BY r.created_at DESC LIMIT 60`,
         params
       );

@@ -232,15 +232,34 @@ export async function saveCost(env, { providerId, upstream, inPrice, outPrice, c
  * لو الأدمن حط سعر بيع للموديل، بنستخدمه. لو لأ، بنستخدم تكلفة المزوّد المسجّلة.
  * ولو مفيش تكلفة مسجّلة خالص، التكلفة صفر (والأدمن بيشوف تنبيه في صفحة الموديل).
  */
-export function chargeMicros(model, costRow, promptTokens, completionTokens) {
-  if (isFreeNow(model)) return 0;
-  if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
+/** تكلفة المزوّد الفعلية للطلب (بالميكرو-دولار) — داخلية، مش اللي بيتخصم من العميل. */
+export function providerCostMicros(costRow, promptTokens, completionTokens) {
   if (!costRow) return 0;
   const pt = Number(promptTokens) || 0;
   const ct = Number(completionTokens) || 0;
   const amount = (pt * Number(costRow.in_price || 0) + ct * Number(costRow.out_price || 0)) / 1e6;
   const usd = String(costRow.currency || "EGP").toUpperCase() === "USD" ? amount : amount / egpRate();
   return Math.max(0, Math.round(usd * 1e6));
+}
+
+/** تكلفة المزوّد بالجنيه لكل مليون توكن (الدولار بيتحوّل بسعر الصرف الداخلي). */
+export function costEgpPerMillion(costRow) {
+  if (!costRow) return null;
+  const k = String(costRow.currency || "EGP").toUpperCase() === "USD" ? egpRate() : 1;
+  return { in: Number(costRow.in_price || 0) * k, out: Number(costRow.out_price || 0) * k };
+}
+
+/** الهدف أغلى من سعر بيع الموديل؟ (مقارنة لكل مليون توكن) — علامة خطر خسارة. */
+export function targetAboveSalePrice(model, costRow) {
+  const c = costEgpPerMillion(costRow);
+  if (!c || !isPriced(model)) return false;
+  return c.in > Number(model.price_in_egp) + 1e-9 || c.out > Number(model.price_out_egp) + 1e-9;
+}
+
+export function chargeMicros(model, costRow, promptTokens, completionTokens) {
+  if (isFreeNow(model)) return 0;
+  if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
+  return providerCostMicros(costRow, promptTokens, completionTokens);
 }
 
 export async function targetsByModel(env) {

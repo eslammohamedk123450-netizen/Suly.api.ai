@@ -411,12 +411,25 @@ export async function callTargets(env, targets, messages, opts = {}) {
   return runChain(env, targets, (t, timing) => callTarget(env, t, messages, { ...opts, ...timing }));
 }
 
+/**
+ * بيشيل أي هدف تكلفته أعلى من سعر بيع الموديل — عشان ما نخدمش طلب بتكلفة أكبر من اللي
+ * بنبيعه بيه. لو كل الأهداف أغلى (الموديل متسعّر أقل من سلسلته) بنسيب السلسلة زي ما هي
+ * عشان الخدمة ما تقفش، والأدمن بيشوف تحذير في صفحة الموديل.
+ */
+async function withinSalePrice(env, model, targets) {
+  if (!targets.length) return targets;
+  const { costMap, targetAboveSalePrice } = await import("../lib/models.js");
+  const costs = await costMap(env);
+  const safe = targets.filter((t) => !targetAboveSalePrice(model, costs[`${t.provider_id}|${t.upstream}`]));
+  return safe.length ? safe : targets;
+}
+
 export async function callModel(env, model, messages, opts = {}) {
   if (env.MOCK_UPSTREAM === "1") return callMock(env, model, messages, opts);
   // لو الموديل ليه نماذج مربوطة: بنجرّبهم بالترتيب، وأول واحد ينجح هو اللي بيرد.
   const { enabledTargets } = await import("../lib/models.js");
   const targets = await enabledTargets(env, model.name);
-  if (targets.length) return callTargets(env, targets, messages, opts);
+  if (targets.length) return callTargets(env, await withinSalePrice(env, model, targets), messages, opts);
   // لو الموديل مربوط بمزوّد من لوحة التحكم، الطلب بيروح له هو (أي مزوّد متوافق مع OpenAI).
   if (model.provider_id) {
     const { providerById, activeProviderKey } = await import("../lib/routing.js");
@@ -457,5 +470,5 @@ export async function callModelStream(env, model, messages, opts = {}) {
       "stream_not_supported"
     );
   }
-  return runChain(env, targets, (t, timing) => streamTarget(env, t, messages, { ...opts, ...timing }));
+  return runChain(env, await withinSalePrice(env, model, targets), (t, timing) => streamTarget(env, t, messages, { ...opts, ...timing }));
 }
