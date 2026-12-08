@@ -9,6 +9,8 @@ pkill -f "fake-upstream.mjs" 2>/dev/null || true
 sleep 1
 
 rm -rf .wrangler
+printf 'SESSION_SECRET=local-test-secret-not-for-production-0123456789\nSECRETS_KEY=local-dev-secrets-key-0123456789abcdef\nADMIN_PATH=ctrl-test-local-2026\n' > .dev.vars
+printf 'local-test-secret-not-for-production-0123456789' > .session_secret
 for f in migrations/0001_init.sql migrations/0002_google.sql migrations/0003_api_keys_label.sql migrations/0004_invites.sql migrations/0005_billing_referrals.sql migrations/0005_request_key.sql migrations/0006_email_codes.sql; do
   npx wrangler d1 execute DB --local --file="$f" > /tmp/d1-base.log 2>&1 || { echo "BASE MIGRATION FAILED: $f"; tail -3 /tmp/d1-base.log; }
 done

@@ -98,22 +98,38 @@ async function authenticate(env, request, url = null) {
 async function settleCharge(env, row) {
   const now = nowIso();
   const cost = Number(row.cost_micros) || 0;
-  const stmts = [
-    env.DB.prepare(
-      "UPDATE users SET balance_micros = balance_micros - ?, spent_micros = COALESCE(spent_micros,0) + ?, updated_at = ? WHERE id = ? AND balance_micros >= ?"
-    ).bind(cost, cost, now, row.user_id, cost),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", row.target_id || null, Number(row.target_cost_micros) || 0, row.attempts || ""),
-  ];
-  if (row.key_id) {
-    stmts.push(
-      env.DB.prepare("UPDATE api_keys SET spent_micros = COALESCE(spent_micros,0) + ?, last_used_at = ? WHERE id = ?").bind(cost, now, row.key_id)
-    );
+  // لو عمود target_id لسه ما اتضافش على القاعدة، بنسجّل الطلب من غيره بدل ما الخصم كله يفشل.
+  const build = (withTarget) => {
+    const stmts = [
+      env.DB.prepare(
+        "UPDATE users SET balance_micros = balance_micros - ?, spent_micros = COALESCE(spent_micros,0) + ?, updated_at = ? WHERE id = ? AND balance_micros >= ?"
+      ).bind(cost, cost, now, row.user_id, cost),
+      withTarget
+        ? env.DB.prepare(
+            `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", row.target_id || null, Number(row.target_cost_micros) || 0, row.attempts || "")
+        : env.DB.prepare(
+            `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", Number(row.target_cost_micros) || 0, row.attempts || ""),
+    ];
+    if (row.key_id) {
+      stmts.push(
+        env.DB.prepare("UPDATE api_keys SET spent_micros = COALESCE(spent_micros,0) + ?, last_used_at = ? WHERE id = ?").bind(cost, now, row.key_id)
+      );
+    }
+    stmts.push(env.DB.prepare("DELETE FROM pending_charges WHERE id = ?").bind(row.id));
+    return stmts;
+  };
+  let res;
+  try {
+    res = await env.DB.batch(build(true));
+  } catch (err) {
+    if (!/target_id/i.test(String((err && err.message) || err))) throw err;
+    console.log("charge-retry-without-target-id", row.id);
+    res = await env.DB.batch(build(false));
   }
-  stmts.push(env.DB.prepare("DELETE FROM pending_charges WHERE id = ?").bind(row.id));
-  const res = await env.DB.batch(stmts);
   const debited = Number(res?.[0]?.meta?.changes ?? 0) > 0;
   const ledger = Number(res?.[1]?.meta?.changes ?? 0) > 0;
   return { ok: debited, ledger };
@@ -206,12 +222,23 @@ async function todaySpend(env, userId) {
 }
 
 async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetId = null, targetCost = 0, attempts = "" }) {
-  await run(
-    env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, targetId || null, Number(targetCost) || 0, attempts]
-  );
+  const base = [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel];
+  try {
+    await run(
+      env,
+      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...base, targetId || null, Number(targetCost) || 0, attempts]
+    );
+  } catch (err) {
+    if (!/target_id/i.test(String((err && err.message) || err))) throw err;
+    await run(
+      env,
+      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...base, Number(targetCost) || 0, attempts]
+    );
+  }
 }
 
 /** الباراميترز اللي بنمررها زي ما العميل بعتها (متوافقة مع OpenAI). */

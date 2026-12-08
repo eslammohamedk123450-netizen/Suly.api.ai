@@ -15,12 +15,23 @@ export async function userTodaySpend(env, userId) {
 }
 
 export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetId = null, targetCost = 0, attempts = "" }) {
-  await run(
-    env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, targetId || null, Number(targetCost) || 0, attempts]
-  );
+  const base = [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel];
+  try {
+    await run(
+      env,
+      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...base, targetId || null, Number(targetCost) || 0, attempts]
+    );
+  } catch (err) {
+    if (!/target_id/i.test(String((err && err.message) || err))) throw err;
+    await run(
+      env,
+      `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...base, Number(targetCost) || 0, attempts]
+    );
+  }
 }
 
 /** يرجع { ok:true, text, prompt_tokens, completion_tokens, cost, balance } أو { ok:false, status, message }. */
