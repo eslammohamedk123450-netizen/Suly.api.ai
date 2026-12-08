@@ -379,7 +379,7 @@ export async function handleWeb(request, env, url) {
       [id, email, name, await hashPassword(password), now, now]
     );
     const cookie = await sessionCookie(env, id);
-    return redirect("/admin/users?ok=" + encodeURIComponent("تم إنشاء حساب الإدارة. اعمل كود دعوة عشان تسجّل مستخدمين."), { "set-cookie": cookie });
+    return redirect("/admin/users?ok=" + encodeURIComponent("تم إنشاء الحساب. اعمل كود دعوة عشان تسجّل مستخدمين."), { "set-cookie": cookie });
   }
 
   const modelPage = path.match(/^\/models\/([^/]+)$/);
@@ -693,7 +693,7 @@ export async function handleWeb(request, env, url) {
   if (path === "/dashboard") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }), 403);
+    if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الدعم.", user }), 403);
     const okMsg = url.searchParams.get("ok");
     const errMsg = url.searchParams.get("err");
     const flash = okMsg
@@ -726,7 +726,7 @@ export async function handleWeb(request, env, url) {
   if (path === "/playground" && method === "GET") {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
-    if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }), 403);
+    if (user.status !== "active") return html(pages.errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الدعم.", user }), 403);
     const rate = egpRate(env);
     const { todaySpend } = await userStats(env, user.id, day);
     const activeKey = await one(
@@ -757,7 +757,7 @@ export async function handleWeb(request, env, url) {
   if (path === "/playground/chat" && method === "POST") {
     const { user, response } = await requireUser(env, request);
     if (response) return json({ error: { message: "لازم تسجل دخول الأول.", type: "authentication_error", code: "not_logged_in", param: null } }, 401);
-    if (user.status !== "active") return json({ error: { message: "الحساب موقوف. كلم الإدارة.", type: "permission_error", code: "account_disabled", param: null } }, 403);
+    if (user.status !== "active") return json({ error: { message: "الحساب موقوف. كلم الدعم.", type: "permission_error", code: "account_disabled", param: null } }, 403);
     const key = await one(
       env,
       "SELECT id FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at ASC LIMIT 1",

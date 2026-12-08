@@ -202,7 +202,7 @@ export async function handleGoogle(request, env, url) {
     } catch {}
   }
 
-  if (user.status !== "active") return fail("الحساب ده متوقف. كلم الإدارة.");
+  if (user.status !== "active") return fail("الحساب ده متوقف. كلم الدعم.");
 
   const res = redirect("/dashboard");
   res.headers.append("set-cookie", setCookie(SESSION_COOKIE, await signSession(secret(env), user.id, Number(user.session_epoch) || 0)));

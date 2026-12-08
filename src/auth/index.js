@@ -158,7 +158,7 @@ export async function requireUser(env, request) {
     return {
       user: null,
       response: html(
-        errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الإدارة.", user }),
+        errorPage({ title: "الحساب موقوف", message: "حسابك موقوف حاليًا. كلم الدعم.", user }),
         403,
         { "set-cookie": clearCookie(COOKIE) }
       ),
@@ -477,7 +477,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     }
     await loginCleared(env, failKeys);
     if (user.status !== "active") {
-      return html(authPage({ mode: "login", google: googleReady, error: "الحساب موقوف. كلم الإدارة.", values: { email } }), 403);
+      return html(authPage({ mode: "login", google: googleReady, error: "الحساب موقوف. كلم الدعم.", values: { email } }), 403);
     }
     const cookie = setCookie(COOKIE, await signSession(secret(env), user.id, Number(user.session_epoch) || 0));
     if (!isVerified(user)) return redirect("/verify", { "set-cookie": cookie });
