@@ -486,3 +486,41 @@ export async function markTarget(env, id, { ok, error = "" }) {
     // الجدول لسه ما اتعملش
   }
 }
+
+/**
+ * تحديث هيكل التسعير من داخل الـ Worker نفسه — مرة واحدة لكل نسخة، من غير أي صلاحيات
+ * D1 من برّه. لو الأعمدة موجودة أصلاً، مفيش أي شغل بيتعمل.
+ */
+let PRICING_READY = false;
+export async function ensureTargetPricing(env) {
+  if (PRICING_READY) return true;
+  try {
+    const row = await one(env, "SELECT value FROM settings WHERE key = 'target_pricing_v1'");
+    if (row) {
+      PRICING_READY = true;
+      return true;
+    }
+  } catch {
+    // جدول الإعدادات لسه ما اتعملش
+  }
+  for (const sql of [
+    "ALTER TABLE model_targets ADD COLUMN sell_in_egp REAL",
+    "ALTER TABLE model_targets ADD COLUMN sell_out_egp REAL",
+    "ALTER TABLE requests ADD COLUMN target_id TEXT",
+    "ALTER TABLE pending_charges ADD COLUMN target_id TEXT",
+  ]) {
+    try {
+      await run(env, sql);
+    } catch {
+      // العمود موجود بالفعل
+    }
+  }
+  await seedTargetPrices(env);
+  try {
+    await run(env, "INSERT INTO settings (key, value) VALUES ('target_pricing_v1', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [nowIso()]);
+  } catch {
+    // لو الإعدادات مش متاحة، بنجرّب تاني في الطلب اللي بعده
+  }
+  PRICING_READY = true;
+  return true;
+}

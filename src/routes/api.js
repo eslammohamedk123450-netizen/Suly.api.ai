@@ -2,7 +2,7 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
 import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
-import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros, chargeForTarget, modelChargePrices, providerCostMicros } from "../lib/models.js";
+import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros, chargeForTarget, modelChargePrices, providerCostMicros, ensureTargetPricing } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity, modelDisplayName, capabilitiesOf } from "../lib/identity.js";
@@ -537,6 +537,10 @@ export function streamThrough(env, { user, keyId, model, upstream, target = null
  * بيرجع { status, payload, meta } أو { status, stream, headers } في حالة الستريمنج.
  */
 export async function runChatCompletion(env, user, keyId, body) {
+  // هيكل أسعار البيع لكل نموذج بيتظبط من هنا أول مرة (من غير أي صلاحيات D1 من برّه).
+  try {
+    await ensureTargetPricing(env);
+  } catch {}
   // أي خصم معلّق من ستريم اتقطع بيتخلّص هنا الأول، عشان الحساب يبقى مطابق للسجل.
   try {
     await settlePendingCharges(env, user.id);

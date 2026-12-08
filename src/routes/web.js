@@ -5,7 +5,7 @@ import { currentUser, requireUser, handleAuth, sessionCookie, isVerified, bumpSe
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, fmtEgpR, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
-import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost, saveTargetPrices } from "../lib/models.js";
+import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost, saveTargetPrices, ensureTargetPricing } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
@@ -972,6 +972,10 @@ export async function handleWeb(request, env, url) {
       }
     }
     if (section === "models") {
+      // أسعار البيع لكل نموذج: الهيكل والبذر بيحصلوا هنا أول مرة، من غير أي صلاحيات D1 من برّه.
+      try {
+        await ensureTargetPricing(env);
+      } catch {}
       modelList = await listModels(env, { includeDisabled: true });
       familyList = await listFamilies(env);
       targetMap = await targetsByModel(env);

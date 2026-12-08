@@ -126,6 +126,11 @@ function originRejected() {
 export default {
   // كرون يومي: نسخة احتياطية من كل الجداول، وآخر ٣٠ نسخة بس بتتحفظ.
   async scheduled(event, env, ctx) {
+    // هيكل أسعار البيع لكل نموذج بيتظبط من الكورن كمان، فمش محتاجين أي صلاحيات D1 من برّه.
+    try {
+      const { ensureTargetPricing } = await import("./lib/models.js");
+      ctx.waitUntil(ensureTargetPricing(env));
+    } catch {}
     // كورن التسخين: بينشّط Apps Script كل ٤ دقايق عشان المستخدم ما يستناش cold start.
     if (event && event.cron === "*/4 * * * *") {
       ctx.waitUntil(warmCodes());

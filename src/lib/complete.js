@@ -2,7 +2,7 @@
 import { one, run, newId, nowIso } from "./db.js";
 import { cairoDay, egpRate } from "./money.js";
 import { apiLimits, estimateTokens } from "./ratelimit.js";
-import { costMicros, isPriced, getCost, chargeForTarget, modelChargePrices, providerCostMicros } from "./models.js";
+import { costMicros, isPriced, getCost, chargeForTarget, modelChargePrices, providerCostMicros, ensureTargetPricing } from "./models.js";
 import { getIdentity, withIdentity, modelDisplayName } from "./identity.js";
 import { callModel, ProviderError } from "../providers/index.js";
 
@@ -25,6 +25,9 @@ export async function recordRequest(env, { userId, keyId = null, model, promptTo
 
 /** يرجع { ok:true, text, prompt_tokens, completion_tokens, cost, balance } أو { ok:false, status, message }. */
 export async function completeForUser(env, user, model, messages, { keyId = null } = {}) {
+  try {
+    await ensureTargetPricing(env);
+  } catch {}
   if (user.balance_micros <= 0) return { ok: false, status: 402, message: "الرصيد خلص. اشحن رصيدك من صفحة الرصيد والشحن." };
   const spentToday = await userTodaySpend(env, user.id);
   if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
