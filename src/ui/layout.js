@@ -108,6 +108,11 @@ td.num,th.num{font-variant-numeric:tabular-nums;direction:ltr;text-align:left}
   .snav a{min-height:44px}
   .mobilebar button,.menubtn{min-height:44px;min-width:44px}
   .tblwrap>table{min-width:520px}
+  /* زرار النسخ ٤٤px لازم يقعد فوق سطر الكود من غير ما يغطيه */
+  .code{padding-top:58px}
+  .cfrow{flex-wrap:wrap}
+  .cfinput{flex:1 1 100%}
+  .cfbtn{flex:1 1 100%;justify-content:center}
 }
 .code{position:relative;background:#06080C;border:1px solid var(--line);border-radius:12px;padding:38px 14px 12px;overflow-x:auto;direction:ltr;text-align:left}
 .code pre{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.65;color:#C7D2E0;white-space:pre}
