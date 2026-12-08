@@ -939,6 +939,7 @@ export function adminPage({
       <textarea name="body" rows="4" placeholder="نص الإشعار اللي هيوصله">${escapeHtml(nf.body || "")}</textarea>
       <label>رابط (اختياري)</label>
       <input name="link" value="${escapeHtml(nf.link || "")}" placeholder="/billing" dir="ltr" style="text-align:left">
+      <p class="small muted" style="margin:6px 0 0">لو سيبته فاضي: «شحن رصيد» و«رفض» بيروحوا على <code dir="ltr">/billing</code>، و«موافقة»/«إشعار» بيفتحوا اللوحة بس من غير تنقّل.</p>
       <div style="margin-top:14px"><button class="btn btn-primary" type="submit">معاينة</button></div>
     </form>
     <script>
@@ -946,12 +947,14 @@ export function adminPage({
       var t={topup:{title:"تم شحن رصيدك",body:"رصيدك اتزود في محفظة سولي. تقدر تشوف الرصيد والاستخدام من لوحتك."},
              approval:{title:"طلبك اتوافق عليه",body:"الطلب اللي بعتّه اتوافق عليه والرصيد بقى في محفظتك."},
              free:{title:"",body:""}};
-      var k=document.getElementById("nkind"),ti=document.querySelector("#nform input[name=title]"),bo=document.querySelector("#nform textarea[name=body]");
+      var k=document.getElementById("nkind"),ti=document.querySelector("#nform input[name=title]"),bo=document.querySelector("#nform textarea[name=body]"),ln=document.querySelector("#nform input[name=link]");
+      var lk={topup:"/billing",reject:"/billing",approval:"",free:""};
       if(!k)return;
       k.addEventListener("change",function(){
         var v=t[k.value]||{title:"",body:""};
         if(!ti.value.trim())ti.value=v.title;
         if(!bo.value.trim())bo.value=v.body;
+        if(ln && !ln.value.trim())ln.value=lk[k.value]||"";
       });
     })();
     </script>

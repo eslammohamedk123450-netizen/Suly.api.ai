@@ -14,6 +14,7 @@ import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
 import { freeDailyCap } from "../lib/ratelimit.js";
 import { adminPath } from "../lib/adminpath.js";
+import { NOTIF_TARGETS, safePath } from "../lib/notif.js";
 import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion, streamThrough } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
@@ -580,6 +581,8 @@ export async function handleWeb(request, env, url) {
     if (response) return response;
     const form = await readForm(request);
     const id = String(form.get("id") || "").trim();
+    // الجرس بيبعت الطلب بـfetch عشان يعلّم مقروء من غير ما يسيب الصفحة.
+    const fromPanel = String(request.headers.get("x-requested-with") || "").toLowerCase() === "fetch";
     try {
       if (form.get("all")) {
         await run(env, "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", [nowIso(), user.id]);
@@ -589,6 +592,7 @@ export async function handleWeb(request, env, url) {
     } catch (e) {
       console.log("notif read", e && e.message);
     }
+    if (fromPanel) return json({ ok: true });
     return redirect("/notifications");
   }
 
@@ -1126,7 +1130,8 @@ export async function handleWeb(request, env, url) {
     const kind = ["topup", "approval", "free"].includes(kindRaw) ? kindRaw : "free";
     const title = String(form.get("title") || "").trim().slice(0, 120);
     const notifBody = String(form.get("body") || "").trim().slice(0, 600);
-    const link = String(form.get("link") || "").trim().slice(0, 200);
+    // لينك الأدمن لو موجود، وإلا وجهة النوع الافتراضية (شحن/رفض → الرصيد والشحن).
+    const link = safePath(form.get("link")) || NOTIF_TARGETS[kind] || "";
     if (!title) return redirect("/admin/notifications?err=" + encodeURIComponent("العنوان مطلوب."));
 
     const allUsers = await all(env, "SELECT id, email, name, role, status, balance_micros FROM users ORDER BY created_at ASC");

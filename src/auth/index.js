@@ -130,11 +130,22 @@ export async function currentUser(env, request) {
     );
     if (!row) return null;
     if ((Number(row.session_epoch) || 0) !== sess.epoch) return null;
+    // آخر الإشعارات للوحة اللي بتفتح من الجرس — استعلام واحد صغير على فهرس المستخدم.
+    try {
+      row.recent_notifs = await all(
+        env,
+        "SELECT id, kind, title, body, link, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 12",
+        [uid]
+      );
+    } catch (e) {
+      row.recent_notifs = [];
+    }
     return row;
   } catch (e) {
     const row = await one(env, "SELECT * FROM users WHERE id = ?", [uid]);
     if (!row) return null;
     if ((Number(row.session_epoch) || 0) !== sess.epoch) return null;
+    row.recent_notifs = [];
     return row;
   }
 }

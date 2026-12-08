@@ -2,6 +2,8 @@ import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { helpCss, helpBubble } from "./help.js";
 import { brandCss, brandHead, brandIcons, brandMark } from "./brand.js";
+import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
+import { fmtWhenSeconds } from "../lib/money.js";
 
 // روابط الصفحات القانونية في الفوتر (نفس ترتيب الصفحات المعتمد).
 const LEGAL_FOOTER_LINKS = [
@@ -221,6 +223,34 @@ svg{max-width:100%;height:auto}
 .mobilebar .tbell i{position:absolute;top:-4px;inset-inline-end:-4px;min-width:17px;height:17px;border-radius:999px;
   background:#E5484D;color:#fff;font-style:normal;font-size:10px;font-weight:800;display:grid;place-items:center;
   padding:0 4px;border:2px solid var(--panel)}
+.mobilebar .nwrap{position:relative;display:flex}
+.mobilebar .tbell{cursor:pointer;font-family:inherit}
+.npanel{position:absolute;top:calc(100% + 10px);inset-inline-end:0;width:364px;max-width:calc(100vw - 24px);
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;z-index:60;display:flex;flex-direction:column;
+  max-height:min(70vh,540px);overflow:hidden;
+  box-shadow:0 24px 60px -20px rgba(8,12,30,.42),0 2px 10px rgba(8,12,30,.08)}
+.npanel[hidden]{display:none}
+.npanel .nphead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;
+  border-bottom:1px solid var(--line);font-size:14px}
+.npanel .nphead b{font-weight:800}
+.npanel .npcnt{font-size:12px;color:var(--muted)}
+.npanel .npbody{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:6px;min-height:0}
+.npanel .npitem{display:flex;gap:9px;width:100%;text-align:start;padding:10px;border:0;border-radius:10px;
+  background:none;font-family:inherit;font-size:13px;color:var(--text);cursor:pointer;text-decoration:none}
+.npanel .npitem:hover{background:var(--bg2)}
+.npanel .npitem:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--accent-line);background:var(--bg2)}
+.npanel .npitem.new{background:var(--accent-soft)}
+.npanel .npdot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:0 0 7px;margin-top:6px}
+.npanel .npitem:not(.new) .npdot{background:transparent}
+.npanel .npmain{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1 1 auto}
+.npanel .nptop{display:flex;align-items:center;gap:8px}
+.npanel .npwhen{font-size:11.5px;color:var(--muted);margin-inline-start:auto;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.npanel .nptitle{font-weight:700;font-size:13.5px;line-height:1.45}
+.npanel .npdesc{font-size:12.5px;color:var(--muted);line-height:1.6;overflow:hidden;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical}
+.npanel .npempty{margin:0;padding:26px 12px;text-align:center;font-size:13px;color:var(--muted)}
+.npanel .npfoot{border-top:1px solid var(--line);padding:10px 14px;text-align:center}
+.npanel .npfoot a{font-size:13px;font-weight:700;color:var(--accent);text-decoration:none}
 @media(max-width:900px){.mobilebar .menubtn{display:inline-flex;align-items:center;justify-content:center;
   background:var(--bg2);border:1px solid var(--line2);color:var(--text);border-radius:9px;padding:4px 10px;font-size:16px;cursor:pointer;line-height:1}}
 @media(max-width:640px){.hide-sm{display:none}
@@ -242,6 +272,7 @@ svg{max-width:100%;height:auto}
   .mobilebar .tbell svg{width:16px;height:16px}
   .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:35;display:none}
   .scrim.on{display:block}
+  .npanel{position:fixed;inset-inline:10px;top:58px;width:auto;max-width:none;max-height:calc(100vh - 78px)}
 }
 `;
 const SCRIPT = `
@@ -403,6 +434,100 @@ export function adminShell({ title, admin, active = "", body }) {
   return appShell({ title, user: admin, active, body, items: ADMIN_NAV, back: true });
 }
 
+// جرس الإشعارات + اللوحة المنسدلة اللي بتفتح تحته (وصفحة كاملة لوحدها على /notifications).
+function notifBell(user) {
+  const list = Array.isArray(user.recent_notifs) ? user.recent_notifs : [];
+  const unread = Number(user.unread_count) || 0;
+  const rows = list.length
+    ? list
+        .map((n) => {
+          const kind = NOTIF_KINDS[n.kind] || NOTIF_KINDS.free;
+          const target = notifTarget(n.kind, n.link);
+          const isNew = !n.read_at;
+          const inner = `<span class="npdot" aria-hidden="true"></span><span class="npmain">
+              <span class="nptop"><span class="badge ${kind.cls}">${escapeHtml(kind.label)}</span><span class="npwhen">${escapeHtml(fmtWhenSeconds(n.created_at))}</span></span>
+              <span class="nptitle">${escapeHtml(n.title)}</span>
+              ${n.body ? `<span class="npdesc">${escapeHtml(n.body)}</span>` : ""}
+            </span>`;
+          const cls = `npitem${isNew ? " new" : ""}`;
+          const nid = escapeHtml(n.id);
+          return target
+            ? `<a class="${cls}" href="${escapeHtml(target)}" data-nid="${nid}">${inner}</a>`
+            : `<button type="button" class="${cls}" data-nid="${nid}">${inner}</button>`;
+        })
+        .join("")
+    : `<p class="npempty">مفيش إشعارات لسه.</p>`;
+  return `<div class="nwrap">
+        <button type="button" class="tbell${unread > 0 ? " has" : ""}" id="nbell" aria-haspopup="dialog" aria-expanded="false" aria-controls="npanel" title="الإشعارات" aria-label="الإشعارات${unread > 0 ? ` (${unread} غير مقروء)` : ""}">${ICONS.bell}${unread > 0 ? `<i>${unread > 9 ? "9+" : unread}</i>` : ""}</button>
+        <div class="npanel" id="npanel" role="dialog" aria-label="الإشعارات" hidden>
+          <div class="nphead"><b>الإشعارات</b><span class="npcnt">${unread > 0 ? `${unread} غير مقروء` : "كله مقروء"}</span></div>
+          <div class="npbody" id="npbody">${rows}</div>
+          <div class="npfoot"><a href="/notifications">كل الإشعارات</a></div>
+        </div>
+      </div>
+      <script>${NOTIF_JS}</script>`;
+}
+
+// لازم بعد brandCss: في الثيم الفاتح الهيدر والـmain الاتنين z-index:1، فالـmain بيكسب بالترتيب ويغطي اللوحة.
+const NOTIF_CSS = `
+body.brand-suly .mobilebar.topbar{position:relative;z-index:3}
+`;
+
+const NOTIF_JS = `
+(function(){
+  var wrap=document.querySelector('.nwrap'),btn=document.getElementById('nbell'),panel=document.getElementById('npanel');
+  if(!wrap||!btn||!panel) return;
+  function items(){return Array.prototype.slice.call(panel.querySelectorAll('.npitem'));}
+  function open(){
+    panel.hidden=false; btn.setAttribute('aria-expanded','true');
+    document.addEventListener('keydown',onKey,true);
+    document.addEventListener('mousedown',onDoc,true);
+    var f=items()[0]; if(f){ try{f.focus();}catch(e){} }
+  }
+  function close(back){
+    if(panel.hidden) return;
+    panel.hidden=true; btn.setAttribute('aria-expanded','false');
+    document.removeEventListener('keydown',onKey,true);
+    document.removeEventListener('mousedown',onDoc,true);
+    if(back){ try{btn.focus();}catch(e){} }
+  }
+  function onDoc(e){ if(!wrap.contains(e.target)) close(false); }
+  function onKey(e){
+    if(panel.hidden) return;
+    if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(true); return; }
+    var list=items(); if(!list.length) return;
+    var i=list.indexOf(document.activeElement);
+    if(e.key==='ArrowDown'){ e.preventDefault(); (list[i+1]||list[0]).focus(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); (list[i-1]||list[list.length-1]).focus(); }
+    else if(e.key==='Home'){ e.preventDefault(); list[0].focus(); }
+    else if(e.key==='End'){ e.preventDefault(); list[list.length-1].focus(); }
+    else if(e.key==='Tab'){
+      if(!e.shiftKey && document.activeElement===list[list.length-1]) close(false);
+      else if(e.shiftKey && document.activeElement===list[0]) close(false);
+    }
+  }
+  btn.addEventListener('click',function(e){ e.preventDefault(); if(panel.hidden) open(); else close(true); });
+  btn.addEventListener('keydown',function(e){ if(e.key==='ArrowDown'&&panel.hidden){ e.preventDefault(); open(); } });
+  function bump(d){
+    var b=btn.querySelector('i'), n=parseInt((b&&b.textContent)||'0',10)||0; n=Math.max(0,n+d);
+    if(n<=0){ if(b) b.parentNode.removeChild(b); btn.classList.remove('has'); }
+    else if(b){ b.textContent=n>9?'9+':String(n); }
+    var c=panel.querySelector('.npcnt'); if(c) c.textContent=n>0?(n+' غير مقروء'):'كله مقروء';
+  }
+  panel.addEventListener('click',function(e){
+    var it=e.target.closest?e.target.closest('.npitem'):null; if(!it) return;
+    var id=it.getAttribute('data-nid')||'';
+    if(id && it.classList.contains('new')){
+      it.classList.remove('new'); bump(-1);
+      try{ var fd=new URLSearchParams(); fd.append('id',id);
+        fetch('/notifications/read',{method:'POST',body:fd,headers:{'x-requested-with':'fetch'},keepalive:true,credentials:'same-origin'});
+      }catch(err){}
+    }
+    if(!it.getAttribute('href')) e.preventDefault();
+  });
+})();
+`;
+
 function appShell({ title, user, active, body, items: navList = null, sections = null, back = false, brand = true }) {
   const link = ([href, label, key, icon]) =>
     `<a href="${href}" class="${active === key ? "on" : ""}">${ICONS[icon]}<span>${label}</span></a>`;
@@ -429,7 +554,7 @@ function appShell({ title, user, active, body, items: navList = null, sections =
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
 ${brandIcons()}
-<style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
+<style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}${NOTIF_CSS}</style>
 ${brand ? brandHead() : ""}
 </head>
 <body class="app-body${brand ? " brand-suly" : ""}">
@@ -451,7 +576,7 @@ ${brand ? brandHead() : ""}
     <span class="t">${escapeHtml(APP_NAME)}</span>
     <div class="tbbar">
       <a class="tchip" href="/billing" title="المحفظة والشحن">${ICONS.wallet}<span>${fmtEgpAuto(user.balance_micros)}</span></a>
-      <a class="tbell${Number(user.unread_count) > 0 ? " has" : ""}" href="/notifications" title="الإشعارات" aria-label="الإشعارات">${ICONS.bell}${Number(user.unread_count) > 0 ? `<i>${Number(user.unread_count) > 9 ? "9+" : Number(user.unread_count)}</i>` : ""}</a>
+      ${notifBell(user)}
     </div>
   </header>
   <main><div class="wrap">${wrapTables(body)}</div></main>

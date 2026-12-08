@@ -5,6 +5,7 @@ import { APP_NAME, BRAND, PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../c
 import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 import { MD_JS, MD_CSS } from "../lib/markdown.js";
+import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -1213,12 +1214,7 @@ export function accountPage({ user, flash = "", notifCount = 0 }) {
   return shell({ title: "الحساب", user, active: "account", body });
 }
 
-export const NOTIF_KINDS = {
-  topup: { label: "شحن رصيد", cls: "ok" },
-  reject: { label: "رفض", cls: "bad" },
-  approval: { label: "موافقة", cls: "" },
-  free: { label: "إشعار", cls: "" },
-};
+export { NOTIF_KINDS };
 
 export function notificationsPage({ user, items = [], unread = 0, flash = "" }) {
   const rows = items.length
@@ -1235,7 +1231,7 @@ export function notificationsPage({ user, items = [], unread = 0, flash = "" }) 
                 <span class="nwhen">${escapeHtml(fmtWhenSeconds(n.created_at))}</span>
               </div>
               ${n.body ? `<div class="nbody">${escapeHtml(n.body)}</div>` : ""}
-              ${n.link ? `<a class="nlink" href="${escapeHtml(n.link)}">افتح</a>` : ""}
+              ${notifTarget(n.kind, n.link) ? `<a class="nlink" href="${escapeHtml(notifTarget(n.kind, n.link))}">افتح</a>` : ""}
             </div>
             ${isNew ? `<form method="post" action="/notifications/read"><input type="hidden" name="id" value="${escapeHtml(n.id)}"><button class="btn btn-sm" type="submit">مقروء</button></form>` : ""}
           </div>`;
