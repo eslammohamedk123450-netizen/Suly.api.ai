@@ -48,7 +48,7 @@ export function landing({ models }) {
     const priced = Number.isFinite(inP) && inP > 0;
     const num = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const cell = priced ? `${num(inP)} / ${num(outP)}` : "قريبًا";
-    return `<tr><td>${escapeHtml(m.label)}<div class="mono small" dir="ltr" style="color:#5F6571">${escapeHtml(m.name)}</div></td><td class="mono" dir="ltr">${cell}</td></tr>`;
+    return `<tr><td>${escapeHtml(m.label)}<br><span class="mono small" dir="ltr" style="color:#5F6571">${escapeHtml(m.name)}</span></td><td class="mono" dir="ltr">${cell}</td></tr>`;
   };
   const faqItems = FAQ.slice(0, 6)
     .map(
