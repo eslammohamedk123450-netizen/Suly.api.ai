@@ -117,6 +117,50 @@ const ADMIN_CSS = `<style>
   table.utable td.uacts .actions button,
   table.utable td.uacts .actions .btn{height:32px;min-height:0;padding:0 10px;font-size:12px;border-radius:8px;line-height:1}
 }
+/* قائمة المستخدمين: عمود مرتب على الديسكتوب، وكارت مقروء لكل حساب على الموبايل. */
+.uhead{display:grid;grid-template-columns:minmax(190px,1.5fr) 96px repeat(4,minmax(80px,1fr)) minmax(250px,auto);
+  gap:10px;padding:0 12px 8px;font-size:11.5px;color:var(--muted);font-weight:700;align-items:end}
+.uhead .num{text-align:right}
+.urow{display:grid;grid-template-columns:minmax(190px,1.5fr) 96px repeat(4,minmax(80px,1fr)) minmax(250px,auto);
+  gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;background:var(--panel);
+  padding:12px;margin-bottom:10px}
+.urow:hover{border-color:var(--line2)}
+.uid{display:flex;gap:10px;align-items:center;min-width:0}
+.uav{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;
+  background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:14px}
+.uinfo{min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.uinfo a{color:inherit;font-weight:700;font-size:14px;text-decoration:none;overflow-wrap:anywhere}
+.uinfo .badge{font-size:10.5px;padding:1px 7px}
+.ust{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.ust .small{font-size:10.5px}
+.unum{display:flex;flex-direction:column;gap:2px;text-align:right}
+.unum .ul{display:none;font-size:10.5px;color:var(--muted)}
+.unum .uv{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.uact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
+.uact form{display:flex;gap:4px;align-items:center;margin:0}
+.uact input{height:32px;width:62px;min-width:0;font-size:12px;padding:0 6px;border-radius:8px}
+.uact button,.uact .btn{height:32px;min-height:0;padding:0 10px;font-size:12px;border-radius:8px;line-height:1;white-space:nowrap}
+.udel{margin-inline-start:6px;padding-inline-start:10px;border-inline-start:1px solid var(--line);
+  color:#b42318;font-size:12px;font-weight:700;text-decoration:none;align-self:center}
+.udel:hover{text-decoration:underline}
+@media(max-width:900px){
+  .uhead{display:none}
+  .urow{grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+  .uid{grid-column:1/-1}
+  .ust{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px}
+  .unum{align-items:flex-start;background:var(--bg2);border-radius:10px;padding:6px 9px}
+  .unum .ul{display:block}
+  .uact{grid-column:1/-1;justify-content:flex-start;border-top:1px solid var(--line);padding-top:9px;margin-top:3px}
+  .udel{margin-inline-start:auto}
+}
+/* صفحة سجل المستخدم على الموبايل: الأرقام في شبكة ٢×٢ بمقاس متوسط. */
+@media(max-width:640px){
+  .grid.c4{grid-template-columns:1fr 1fr;gap:8px}
+  .grid.c4 .stat{padding:10px}
+  .grid.c4 .stat .label{font-size:10.5px}
+  .grid.c4 .stat .value{font-size:15px}
+  .grid.c4 .stat .hint{font-size:10.5px}
+}
 </style>`;
 
 const IC = {
@@ -531,46 +575,60 @@ export function adminPage({
         .join("")
     : `<p class="small muted">مفيش مزوّدين مضافين. زوّد المزوّد من الفورم اللي تحت: الاسم، الرابط، والمفتاح — وبعدها اربط الموديلات بيه من صفحة الموديلات.</p>`;
 
+  const typeBadge = (u) =>
+    u.role === "admin" ? '<span class="badge warn">أدمن</span>' : '<span class="badge">مستخدم</span>';
+  const statusPill = (u) =>
+    u.status === "deleted"
+      ? `<span class="badge bad">محذوف</span>${u.purge_after ? `<span class="small muted">مسح نهائي ${escapeHtml(String(u.purge_after).slice(0, 10))}</span>` : ""}`
+      : u.status === "active"
+        ? '<span class="badge ok">شغال</span>'
+        : '<span class="badge bad">موقوف</span>';
+  const numCell = (label, value) => `<div class="unum"><span class="ul">${label}</span><span class="uv">${value}</span></div>`;
+
   const userRows = users.length
     ? users
-        .map(
-          (u) => `<tr>
-          <td data-label="الحساب"><a href="/admin/users/${escapeHtml(u.id)}" style="color:inherit"><div>${escapeHtml(u.name || "—")} ${u.role === "admin" ? '<span class="badge warn">أدمن</span>' : ""}</div><div class="small muted mono">${escapeHtml(u.email)}</div></a></td>
-          <td data-label="الحالة">${u.status === "deleted"
-            ? `<span class="badge bad">محذوف</span><div class="small muted">${u.purge_after ? "مسح نهائي " + escapeHtml(String(u.purge_after).slice(0, 10)) : ""}</div>`
-            : u.status === "active" ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">موقوف</span>'}</td>
-          <td class="num" data-label="الرصيد">${fmtEgpAuto(u.balance_micros)}</td>
-          <td class="num" data-label="النهارده">${fmtEgpAuto(u.today_spend || 0)}</td>
-          <td class="num" data-label="الحد اليومي">${u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—"}</td>
-          <td class="num" data-label="طلبات · إجمالي">${u.request_count || 0} · ${fmtEgpAuto(u.total_spend || 0)}</td>
-          <td class="uacts">
-            <div class="actions">
-              <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/balance">
-                <input name="amount" placeholder="١٠٠" dir="ltr" required>
-                <button class="btn-ok" type="submit">إضافة</button>
-              </form>
-              <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/cap">
-                <input name="cap" placeholder="0" dir="ltr">
-                <button type="submit">حد</button>
-              </form>
-              ${u.role === "admin" ? "" : u.status === "deleted"
-                ? `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/restore">
-                <button class="btn-ok" type="submit">استرجاع</button>
-              </form>`
-                : `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/restrict">
-                <input name="reason" placeholder="سبب التقييد" style="width:110px">
-                <button class="btn-danger" type="submit">تقييد</button>
-              </form>
-              <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/unrestrict">
-                <button class="btn-ok" type="submit">فك التقييد</button>
-              </form>
-              <a class="btn btn-sm" href="/admin/users/${escapeHtml(u.id)}/delete" style="background:#b42318;color:#fff">حذف</a>`}
-            </div>
-          </td>
-        </tr>`
-        )
+        .map((u) => {
+          const initial = escapeHtml(String(u.name || u.email || "?").trim().charAt(0).toUpperCase() || "?");
+          return `<div class="urow">
+          <div class="uid">
+            <span class="uav">${initial}</span>
+            <span class="uinfo">
+              <a href="/admin/users/${escapeHtml(u.id)}">${escapeHtml(u.name || "—")}</a>
+              <span class="small muted mono" dir="ltr">${escapeHtml(u.email)}</span>
+              ${typeBadge(u)}
+            </span>
+          </div>
+          <div class="ust">${statusPill(u)}</div>
+          ${numCell("الرصيد", fmtEgpAuto(u.balance_micros))}
+          ${numCell("النهارده", fmtEgpAuto(u.today_spend || 0))}
+          ${numCell("الحد اليومي", u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—")}
+          ${numCell("طلبات · إجمالي", `${u.request_count || 0} · ${fmtEgpAuto(u.total_spend || 0)}`)}
+          <div class="uact">
+            <form method="post" action="/admin/users/${escapeHtml(u.id)}/balance">
+              <input name="amount" placeholder="١٠٠" dir="ltr" required>
+              <button class="btn-ok" type="submit">إضافة</button>
+            </form>
+            <form method="post" action="/admin/users/${escapeHtml(u.id)}/cap">
+              <input name="cap" placeholder="0" dir="ltr">
+              <button type="submit">حد</button>
+            </form>
+            ${u.role === "admin" ? "" : u.status === "deleted"
+              ? `<form method="post" action="/admin/users/${escapeHtml(u.id)}/restore">
+              <button class="btn-ok" type="submit">استرجاع</button>
+            </form>`
+              : `<form method="post" action="/admin/users/${escapeHtml(u.id)}/restrict">
+              <input name="reason" placeholder="سبب التقييد" style="width:96px">
+              <button type="submit">تقييد</button>
+            </form>
+            <form method="post" action="/admin/users/${escapeHtml(u.id)}/unrestrict">
+              <button class="btn-ok" type="submit">فك التقييد</button>
+            </form>
+            <a class="udel" href="/admin/users/${escapeHtml(u.id)}/delete">حذف</a>`}
+          </div>
+        </div>`;
+        })
         .join("")
-    : `<tr><td colspan="7" class="muted center">مفيش مستخدمين.</td></tr>`;
+    : '<p class="small muted center" style="margin:18px 0">مفيش مستخدمين.</p>';
 
   const pending = topups.filter((t) => t.status === "pending" || t.status === "review");
   const topupRows = topups.length
@@ -765,11 +823,11 @@ export function adminPage({
   </div>`;
 
   const usersCard = `<div class="card">
-    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">الرصيد بالجنيه المصري — الحد اليومي ٠ = بدون حد</span></div>
-    <div style="overflow-x:auto"><table class="utable">
-      <thead><tr><th>المستخدم</th><th>الحالة</th><th class="num">الرصيد</th><th class="num">النهارده</th><th class="num">الحد اليومي</th><th class="num">طلبات · إجمالي</th><th></th></tr></thead>
-      <tbody>${userRows}</tbody>
-    </table></div>
+    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${users.length} حساب · الرصيد بالجنيه المصري · الحد اليومي ٠ = بدون حد</span></div>
+    <div class="uhead">
+      <span>الحساب</span><span>الحالة</span><span class="num">الرصيد</span><span class="num">النهارده</span><span class="num">الحد اليومي</span><span class="num">طلبات · إجمالي</span><span class="num">الإجراءات</span>
+    </div>
+    ${userRows}
   </div>`;
 
   // ملخّص الربح من السطور اللي فيها محوّل معروف — السطور القديمة اللي مالهاش محوّل مسجّل مش بتتحسب.
