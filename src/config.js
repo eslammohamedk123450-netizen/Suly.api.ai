@@ -33,12 +33,13 @@ export const DAY_TIMEZONE = "Africa/Cairo";
 export const EGP_PER_USD = 58;
 
 // باكدجات شحن الرصيد بالجنيه المصري. مفيش بوابة دفع: الطلب بيروح للأدمن يوافق عليه.
+// أزرار سريعة بس — المبلغ حر: أي مبلغ بين TOPUP_MIN_EGP و TOPUP_MAX_EGP مقبول.
 export const TOPUP_PACKAGES = [
+  { id: "egp-50", egp: 50 },
   { id: "egp-100", egp: 100 },
   { id: "egp-200", egp: 200 },
   { id: "egp-500", egp: 500 },
   { id: "egp-1000", egp: 1000 },
-  { id: "egp-2000", egp: 2000 },
 ];
 
 // حدود مبلغ الشحن بالجنيه المصري.

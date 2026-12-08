@@ -1854,8 +1854,10 @@ function plainDigits(v) {
 }
 
 export function billingPage({ user, todaySpend = 0, packages = [], pending = null, history = [], payInfo = {}, flash = "" }) {
-  const wanted = [50, 100, 200, 500, 1000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
-  const presets = wanted.length ? wanted : packages.map((p) => p.egp);
+  const wanted = (packages.length ? packages.map((p) => p.egp) : [50, 100, 200, 500, 1000]).filter(
+    (v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP
+  );
+  const presets = wanted.length ? wanted : [50, 100, 200, 500, 1000];
   const walletReady = Boolean(payInfo.pay_wallet_number);
   const walletDigits = plainDigits(payInfo.pay_wallet_number);
   // الشروط اللي بتخص الفلوس — لينك مباشر جنب الشحن.
