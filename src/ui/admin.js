@@ -97,61 +97,41 @@ const ADMIN_CSS = `<style>
   .mtabbar{gap:4px}
   .msticky{padding:8px 0 0}
 }
-/* الموبايل: كل مستخدم بيبقى كارت مقروء لوحده، والأزرار تحت بعضها بترتيب واضح، ومفيش حاجة تحت أيقونة سولينا. */
-@media(max-width:640px){
-  body{padding-bottom:92px}
-  table.utable{display:block;width:100%;border-collapse:separate}
-  table.utable thead{display:none}
-  table.utable tbody{display:block}
-  table.utable tr{display:block;border:1px solid var(--line);border-radius:12px;background:var(--panel);
-    padding:10px 12px;margin:0 0 10px}
-  table.utable td{display:block;width:auto;border:0;padding:1px 0;font-size:12.5px;text-align:right}
-  table.utable td.num{text-align:right}
-  table.utable td[data-label]::before{content:attr(data-label) " · ";color:var(--muted);font-size:11px;font-weight:400}
-  table.utable td[data-label="الحساب"]{font-size:13.5px;font-weight:700;padding-bottom:5px}
-  table.utable td[data-label="الحساب"]::before{content:""}
-  table.utable td.uacts{padding-top:8px;margin-top:6px;border-top:1px solid var(--line)}
-  table.utable td.uacts .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-start}
-  table.utable td.uacts .actions form{display:flex;gap:4px;align-items:center;margin:0}
-  table.utable td.uacts .actions input{height:32px;width:62px;min-width:0;font-size:12px;padding:0 6px;border-radius:8px}
-  table.utable td.uacts .actions button,
-  table.utable td.uacts .actions .btn{height:32px;min-height:0;padding:0 10px;font-size:12px;border-radius:8px;line-height:1}
-}
-/* قائمة المستخدمين: عمود مرتب على الديسكتوب، وكارت مقروء لكل حساب على الموبايل. */
-.uhead{display:grid;grid-template-columns:minmax(190px,1.5fr) 96px repeat(4,minmax(80px,1fr)) minmax(250px,auto);
-  gap:10px;padding:0 12px 8px;font-size:11.5px;color:var(--muted);font-weight:700;align-items:end}
+/* الموبايل: مساحة تحت عشان أيقونة سولينا ما تغطيش آخر زرار. */
+@media(max-width:640px){ body{padding-bottom:92px} }
+/* قائمة المستخدمين: عرض مرتب على الديسكتوب، وكارت مقروء لكل حساب على الموبايل. القراءة بس — التعديل من صفحة الحساب. */
+.usearch{display:flex;gap:8px;align-items:center;margin:0 0 14px}
+.usearch input{flex:1 1 auto;min-width:0;height:38px;font-size:13.5px;border-radius:10px}
+.usearch .btn{height:38px;min-height:0;padding:0 14px;font-size:13px;border-radius:10px;line-height:1}
+.uhead{display:grid;grid-template-columns:minmax(180px,1.6fr) 84px 110px 110px 140px 18px;gap:10px;
+  padding:0 14px 8px;font-size:11.5px;color:var(--muted);font-weight:700;align-items:end}
 .uhead .num{text-align:right}
-.urow{display:grid;grid-template-columns:minmax(190px,1.5fr) 96px repeat(4,minmax(80px,1fr)) minmax(250px,auto);
-  gap:10px;align-items:center;border:1px solid var(--line);border-radius:14px;background:var(--panel);
-  padding:12px;margin-bottom:10px}
-.urow:hover{border-color:var(--line2)}
+a.urow{display:grid;grid-template-columns:minmax(180px,1.6fr) 84px 110px 110px 140px 18px;gap:10px;align-items:center;
+  border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px 14px;margin-bottom:9px;
+  color:inherit;text-decoration:none;transition:border-color .12s ease,box-shadow .12s ease}
+a.urow:hover{border-color:var(--accent-line);box-shadow:0 10px 24px -18px rgba(12,18,32,.55)}
 .uid{display:flex;gap:10px;align-items:center;min-width:0}
 .uav{width:34px;height:34px;flex:0 0 34px;border-radius:50%;display:grid;place-items:center;
   background:var(--accent-soft);color:var(--accent);font-weight:800;font-size:14px}
-.uinfo{min-width:0;display:flex;flex-direction:column;gap:3px;align-items:flex-start}
-.uinfo a{color:inherit;font-weight:700;font-size:14px;text-decoration:none;overflow-wrap:anywhere}
-.uinfo .badge{font-size:10.5px;padding:1px 7px}
-.ust{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.uinfo{min-width:0;display:flex;flex-direction:column;gap:2px}
+.uname{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.uinfo .small{font-size:11px}
+.utype,.ust{display:flex;flex-direction:column;gap:2px;align-items:flex-start;font-size:11px}
+.utype .badge,.ust .badge{font-size:10.5px;padding:1px 7px}
 .ust .small{font-size:10.5px}
 .unum{display:flex;flex-direction:column;gap:2px;text-align:right}
 .unum .ul{display:none;font-size:10.5px;color:var(--muted)}
 .unum .uv{font-size:13px;font-weight:700;overflow-wrap:anywhere}
-.uact{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end}
-.uact form{display:flex;gap:4px;align-items:center;margin:0}
-.uact input{height:32px;width:62px;min-width:0;font-size:12px;padding:0 6px;border-radius:8px}
-.uact button,.uact .btn{height:32px;min-height:0;padding:0 10px;font-size:12px;border-radius:8px;line-height:1;white-space:nowrap}
-.udel{margin-inline-start:6px;padding-inline-start:10px;border-inline-start:1px solid var(--line);
-  color:#b42318;font-size:12px;font-weight:700;text-decoration:none;align-self:center}
-.udel:hover{text-decoration:underline}
-@media(max-width:900px){
+.uchev{color:var(--muted);font-size:18px;text-align:center;transform:scaleX(-1)}
+@media(max-width:820px){
   .uhead{display:none}
-  .urow{grid-template-columns:1fr 1fr;gap:8px;padding:12px}
+  a.urow{grid-template-columns:1fr 1fr;gap:8px;padding:12px}
   .uid{grid-column:1/-1}
-  .ust{grid-column:1/-1;flex-direction:row;align-items:center;gap:8px}
-  .unum{align-items:flex-start;background:var(--bg2);border-radius:10px;padding:6px 9px}
+  .utype{grid-column:1;align-items:flex-start}
+  .ust{grid-column:2;align-items:flex-start}
+  .unum{align-items:flex-start;background:var(--bg2);border-radius:10px;padding:7px 9px}
   .unum .ul{display:block}
-  .uact{grid-column:1/-1;justify-content:flex-start;border-top:1px solid var(--line);padding-top:9px;margin-top:3px}
-  .udel{margin-inline-start:auto}
+  .uchev{display:none}
 }
 /* صفحة سجل المستخدم على الموبايل: الأرقام في شبكة ٢×٢ بمقاس متوسط. */
 @media(max-width:640px){
@@ -472,6 +452,7 @@ export function adminPage({
   notifForm = {},
   target = null,
   moneyToken = "",
+  userQuery = "",
   targetRequests = [],
   targetTopModels = [],
   targetSpend = [],
@@ -583,52 +564,29 @@ export function adminPage({
       : u.status === "active"
         ? '<span class="badge ok">شغال</span>'
         : '<span class="badge bad">موقوف</span>';
-  const numCell = (label, value) => `<div class="unum"><span class="ul">${label}</span><span class="uv">${value}</span></div>`;
 
+  // القايمة للعرض بس: أي تعديل على الحساب بيتم من جوه صفحته.
   const userRows = users.length
     ? users
         .map((u) => {
           const initial = escapeHtml(String(u.name || u.email || "?").trim().charAt(0).toUpperCase() || "?");
-          return `<div class="urow">
-          <div class="uid">
+          return `<a class="urow" href="/admin/users/${escapeHtml(u.id)}">
+          <span class="uid">
             <span class="uav">${initial}</span>
             <span class="uinfo">
-              <a href="/admin/users/${escapeHtml(u.id)}">${escapeHtml(u.name || "—")}</a>
+              <span class="uname">${escapeHtml(u.name || "—")}</span>
               <span class="small muted mono" dir="ltr">${escapeHtml(u.email)}</span>
-              ${typeBadge(u)}
             </span>
-          </div>
-          <div class="ust">${statusPill(u)}</div>
-          ${numCell("الرصيد", fmtEgpAuto(u.balance_micros))}
-          ${numCell("النهارده", fmtEgpAuto(u.today_spend || 0))}
-          ${numCell("الحد اليومي", u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—")}
-          ${numCell("طلبات · إجمالي", `${u.request_count || 0} · ${fmtEgpAuto(u.total_spend || 0)}`)}
-          <div class="uact">
-            <form method="post" action="/admin/users/${escapeHtml(u.id)}/balance">
-              <input name="amount" placeholder="١٠٠" dir="ltr" required>
-              <button class="btn-ok" type="submit">إضافة</button>
-            </form>
-            <form method="post" action="/admin/users/${escapeHtml(u.id)}/cap">
-              <input name="cap" placeholder="0" dir="ltr">
-              <button type="submit">حد</button>
-            </form>
-            ${u.role === "admin" ? "" : u.status === "deleted"
-              ? `<form method="post" action="/admin/users/${escapeHtml(u.id)}/restore">
-              <button class="btn-ok" type="submit">استرجاع</button>
-            </form>`
-              : `<form method="post" action="/admin/users/${escapeHtml(u.id)}/restrict">
-              <input name="reason" placeholder="سبب التقييد" style="width:96px">
-              <button type="submit">تقييد</button>
-            </form>
-            <form method="post" action="/admin/users/${escapeHtml(u.id)}/unrestrict">
-              <button class="btn-ok" type="submit">فك التقييد</button>
-            </form>
-            <a class="udel" href="/admin/users/${escapeHtml(u.id)}/delete">حذف</a>`}
-          </div>
-        </div>`;
+          </span>
+          <span class="utype">${typeBadge(u)}</span>
+          <span class="ust">${statusPill(u)}</span>
+          <span class="unum"><span class="ul">الرصيد</span><span class="uv">${fmtEgpAuto(u.balance_micros)}</span></span>
+          <span class="unum"><span class="ul">آخر استخدام</span><span class="uv">${u.last_used ? escapeHtml(fmtWhen(u.last_used)) : "—"}</span></span>
+          <span class="uchev">‹</span>
+        </a>`;
         })
         .join("")
-    : '<p class="small muted center" style="margin:18px 0">مفيش مستخدمين.</p>';
+    : `<p class="small muted center" style="margin:18px 0">${userQuery ? "مفيش حساب بالاسم أو البريد ده." : "مفيش مستخدمين."}</p>`;
 
   const pending = topups.filter((t) => t.status === "pending" || t.status === "review");
   const topupRows = topups.length
@@ -823,9 +781,14 @@ export function adminPage({
   </div>`;
 
   const usersCard = `<div class="card">
-    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${users.length} حساب · الرصيد بالجنيه المصري · الحد اليومي ٠ = بدون حد</span></div>
+    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${users.length} حساب${userQuery ? ` · بحث: ${escapeHtml(userQuery)}` : ""} · اضغط على أي حساب تفتح صفحته وتعدّل منه</span></div>
+    <form method="get" action="/admin/users" class="usearch">
+      <input name="q" value="${escapeHtml(userQuery)}" placeholder="ابحث بالاسم أو البريد" aria-label="بحث في المستخدمين">
+      <button class="btn btn-sm btn-primary" type="submit">بحث</button>
+      ${userQuery ? '<a class="btn btn-sm" href="/admin/users">مسح</a>' : ""}
+    </form>
     <div class="uhead">
-      <span>الحساب</span><span>الحالة</span><span class="num">الرصيد</span><span class="num">النهارده</span><span class="num">الحد اليومي</span><span class="num">طلبات · إجمالي</span><span class="num">الإجراءات</span>
+      <span>الحساب</span><span>النوع</span><span>الحالة</span><span class="num">الرصيد</span><span class="num">آخر استخدام</span><span></span>
     </div>
     ${userRows}
   </div>`;

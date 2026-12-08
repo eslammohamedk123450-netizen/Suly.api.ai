@@ -946,7 +946,8 @@ export async function handleWeb(request, env, url) {
       `SELECT u.*,
               (SELECT COUNT(*) FROM requests r WHERE r.user_id = u.id) AS request_count,
               (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id) AS total_spend,
-              (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id AND r.day = ?) AS today_spend
+              (SELECT COALESCE(SUM(cost_micros), 0) FROM requests r WHERE r.user_id = u.id AND r.day = ?) AS today_spend,
+              (SELECT MAX(created_at) FROM requests r WHERE r.user_id = u.id) AS last_used
          FROM users u ORDER BY u.created_at ASC`,
       [today]
     );
@@ -956,6 +957,15 @@ export async function handleWeb(request, env, url) {
       spend: users.reduce((a, u) => a + (u.total_spend || 0), 0),
       balances: users.reduce((a, u) => a + (u.balance_micros || 0), 0),
     };
+
+    // بحث في قائمة المستخدمين بالاسم أو البريد.
+    const userQuery = String(url.searchParams.get("q") || "").trim();
+    const usersFiltered = userQuery
+      ? users.filter((u) => {
+          const q = userQuery.toLowerCase();
+          return String(u.name || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q);
+        })
+      : users;
 
     let familyList = [], modelList = [], providerList = [], providerKeys = {}, providerHealth = {}, invites = [], topups = [], log = [];
     let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0, targetKeyList = [];
@@ -1108,7 +1118,7 @@ export async function handleWeb(request, env, url) {
 
     return html(
       adminUi.adminPage({
-        admin, section, users, invites, totals, flash, newInvite, open: openSignup,
+        admin, section, users: usersFiltered, userQuery, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
