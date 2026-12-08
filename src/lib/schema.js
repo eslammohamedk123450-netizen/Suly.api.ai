@@ -128,6 +128,10 @@ const NOTIF_DDL = [
      created_at TEXT NOT NULL, read_at TEXT, created_by TEXT)`,
   "CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, created_at DESC)",
   "CREATE INDEX IF NOT EXISTS idx_notif_unread ON notifications(user_id, read_at)",
+  `CREATE TABLE IF NOT EXISTS identity_blocks (
+     id TEXT PRIMARY KEY, user_id TEXT, key_id TEXT, model TEXT, surface TEXT,
+     question TEXT, snippet TEXT, action TEXT, created_at TEXT)`,
+  "CREATE INDEX IF NOT EXISTS idx_identity_blocks ON identity_blocks(created_at DESC)",
 ];
 
 // أعمدة اتضافت بعد أول نسخة — ALTER بيرمي لو العمود موجود، فبنعديه.

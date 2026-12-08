@@ -940,11 +940,16 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
-    let assistant = null, identity = null, freeCap = 300;
+    let assistant = null, identity = null, identityBlocks = [], freeCap = 300;
     if (section === "settings") {
       assistant = await assistantOptions(env);
       identity = await getIdentity(env);
       freeCap = await freeDailyCap(env);
+      try {
+        identityBlocks = await all(env, "SELECT * FROM identity_blocks ORDER BY created_at DESC LIMIT 20");
+      } catch (e) {
+        identityBlocks = [];
+      }
     }
     let backupList = [], lastBackup = null, providerModelLists = {};
     if (section === "providers" || section === "models") providerModelLists = await getProviderModelLists(env);
@@ -1029,7 +1034,7 @@ export async function handleWeb(request, env, url) {
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant, identity, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
+        assistant, identity, identityBlocks, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
         moneyToken,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
         notifList,

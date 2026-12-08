@@ -6,6 +6,7 @@ import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeM
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity } from "../lib/identity.js";
+import { detectIdentityClaim, identityAnswer, langOf, lastUserText, withStricterIdentity, logIdentityBlock } from "../lib/guard.js";
 import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens, freeDailyCap } from "../lib/ratelimit.js";
 
 function errorBody(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
@@ -252,6 +253,29 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   let usage = null;
   const started = Date.now();
   let settled = false;
+  // حارس الهوية في الستريم: بنمسك النص لحد ما تبان جملة كاملة، نفحصها، وبعدين نبعت.
+  const enc = new TextEncoder();
+  const question = lastUserText(messages);
+  let held = "";
+  let blocked = false;
+  let fixSent = false;
+  const chunkId = "chatcmpl-" + newId("");
+  const frame = (obj) => enc.encode(`data: ${JSON.stringify(obj)}\n\n`);
+  const emitText = (controller, text) =>
+    controller.enqueue(
+      frame({
+        id: chunkId,
+        object: "chat.completion.chunk",
+        created: Math.floor(Date.now() / 1000),
+        model: model.name,
+        choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+      })
+    );
+  const emitFix = (controller) => {
+    if (fixSent) return;
+    fixSent = true;
+    emitText(controller, identityAnswer(model.name, langOf(question)));
+  };
 
   // الخصم بيحصل مرة واحدة بس: سواء الستريم خلص (flush) أو العميل قطع الاتصال (cancel).
   async function settle() {
@@ -286,7 +310,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
 
   return upstream.pipeThrough(
     new TransformStream({
-      transform(chunk, controller) {
+      async transform(chunk, controller) {
         buffer += decoder.decode(chunk, { stream: true });
         let idx;
         while ((idx = buffer.indexOf("\n")) >= 0) {
@@ -311,14 +335,63 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
           if (parsed && typeof parsed === "object") parsed.model = model.name;
           if (parsed.usage) usage = parsed.usage;
           const delta = parsed.choices?.[0]?.delta;
-          if (delta?.content) chars += String(delta.content).length;
+          if (delta && typeof delta.content === "string" && delta.content) {
+            chars += delta.content.length;
+            if (!blocked) {
+              held += delta.content;
+              // بنبعت عند أول علامة نهاية جملة، أو لو النص اتأخر أكتر من ٢٤٠ حرف.
+              if (/[.!?؟\n]\s*$/.test(held) || held.length >= 240) {
+                const hit = detectIdentityClaim(held);
+                if (hit) {
+                  blocked = true;
+                  await logIdentityBlock(env, {
+                    userId: user.id,
+                    keyId,
+                    model: model.name,
+                    surface: "stream",
+                    question,
+                    snippet: hit.sentence,
+                    action: "replaced",
+                  });
+                  emitFix(controller);
+                } else {
+                  emitText(controller, held);
+                }
+                held = "";
+              }
+            }
+            delete delta.content;
+          }
           if (Array.isArray(delta?.tool_calls)) {
             for (const tc of delta.tool_calls) chars += String(tc?.function?.arguments || "").length;
           }
-          controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(parsed)}\n\n`));
+          const keepChoice = parsed.choices?.[0];
+          const stillUseful =
+            parsed.usage || (keepChoice && (keepChoice.finish_reason || (keepChoice.delta && Object.keys(keepChoice.delta).length)));
+          if (stillUseful) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(parsed)}\n\n`));
         }
       },
       async flush(controller) {
+        // اللي فضل محبوس لازم يتحسب قبل ما نقفل الستريم.
+        if (held.trim() && !blocked) {
+          const hit = detectIdentityClaim(held);
+          if (hit) {
+            blocked = true;
+            await logIdentityBlock(env, {
+              userId: user.id,
+              keyId,
+              model: model.name,
+              surface: "stream",
+              question,
+              snippet: hit.sentence,
+              action: "replaced",
+            });
+            emitFix(controller);
+          } else {
+            emitText(controller, held);
+          }
+        }
+        held = "";
         // بعض المزوّدين بيتجاهلوا stream:true ويرجّعوا رد عادي — بنحوّله لـSSE هنا.
         const tail = buffer.trim();
         buffer = "";
@@ -332,7 +405,21 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
             if (obj.usage) usage = obj.usage;
             const content = String(msg.content || "");
             chars += content.length;
-            const delta = { role: "assistant", content };
+            const tailHit = blocked ? null : detectIdentityClaim(content);
+            if (tailHit) {
+              blocked = true;
+              await logIdentityBlock(env, {
+                userId: user.id,
+                keyId,
+                model: model.name,
+                surface: "stream",
+                question,
+                snippet: tailHit.sentence,
+                action: "replaced",
+              });
+            }
+            if (blocked) emitFix(controller);
+            const delta = blocked ? { role: "assistant" } : { role: "assistant", content };
             if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
               delta.tool_calls = msg.tool_calls;
               for (const tc of msg.tool_calls) chars += String(tc?.function?.arguments || "").length;
@@ -655,6 +742,50 @@ export async function runChatCompletion(env, user, keyId, body) {
       "invalid_request_error",
       "empty_completion"
     );
+  }
+
+  // حارس الهوية: لو الرد ادّعى إنه من شركة تانية، بنعيد مرة واحدة بتعليمات أشد، وبعدها بنستبدله برد ثابت.
+  if (!out.tool_calls && String(out.text || "").trim()) {
+    const hit = detectIdentityClaim(out.text);
+    if (hit) {
+      const question = lastUserText(messages);
+      const firstP = Number(out.prompt_tokens) || 0;
+      const firstC = Number(out.completion_tokens) || 0;
+      let action = "replaced";
+      let second = null;
+      try {
+        second = await callModel(env, model, withStricterIdentity(messages, model.name), opts);
+      } catch (e) {
+        console.log("identity-retry-failed", String((e && e.message) || e).slice(0, 160));
+      }
+      const secondHit = second && !second.tool_calls ? detectIdentityClaim(second.text) : null;
+      if (second && !secondHit && String(second.text || "").trim()) {
+        action = "regenerated";
+        out = {
+          ...second,
+          prompt_tokens: firstP + (Number(second.prompt_tokens) || 0),
+          completion_tokens: firstC + (Number(second.completion_tokens) || 0),
+        };
+      } else {
+        out = {
+          ...out,
+          text: identityAnswer(model.name, langOf(question)),
+          tool_calls: null,
+          finish_reason: "stop",
+          prompt_tokens: firstP + (Number(second?.prompt_tokens) || 0),
+          completion_tokens: firstC + (Number(second?.completion_tokens) || 0),
+        };
+      }
+      await logIdentityBlock(env, {
+        userId: user.id,
+        keyId,
+        model: model.name,
+        surface: "api",
+        question,
+        snippet: hit.sentence,
+        action,
+      });
+    }
   }
 
   const latency = Date.now() - started;

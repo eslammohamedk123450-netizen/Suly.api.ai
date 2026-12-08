@@ -386,6 +386,7 @@ export function adminPage({
   providerModels = {},
   payInfo = {},
   identity = { on: true, template: "" },
+  identityBlocks = [],
 }) {
   const familyBlocks = families.length
     ? families
@@ -870,6 +871,20 @@ export function adminPage({
       <input type="hidden" name="template" value="${escapeHtml(identity.template || "")}">
       <button class="btn btn-sm ${identity.on ? "" : "btn-primary"}" type="submit">${identity.on ? "اقفل هوية الموديل" : "فعّل هوية الموديل"}</button>
     </form>
+    <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:12px">
+      <div class="sec-title"><h2 style="font-size:15px">محاولات كسر الهوية</h2><span class="badge ${identityBlocks.length ? "bad" : ""}">${identityBlocks.length} آخر ${identityBlocks.length}</span></div>
+      <p class="small muted" style="margin-top:0">كل رد اتوقف لأنه قال إنه من شركة أو مزوّد تاني. السؤال والمقتطف اللي اتوقف.</p>
+      ${
+        identityBlocks.length
+          ? `<div class="tblwrap"><table><thead><tr><th>الوقت</th><th>الموديل</th><th>المسار</th><th>السؤال</th><th>المقتطف</th><th>الإجراء</th></tr></thead><tbody>${identityBlocks
+              .map(
+                (b) =>
+                  `<tr><td dir="ltr" style="white-space:nowrap">${escapeHtml(fmtWhenSeconds(b.created_at))}</td><td dir="ltr">${escapeHtml(b.model || "")}</td><td>${escapeHtml(b.surface || "")}</td><td>${escapeHtml((b.question || "").slice(0, 90))}</td><td>${escapeHtml((b.snippet || "").slice(0, 120))}</td><td>${escapeHtml(b.action === "regenerated" ? "اتعادت صياغته" : "اتستبدل برد ثابت")}</td></tr>`
+              )
+              .join("")}</tbody></table></div>`
+          : `<p class="small muted" style="margin:0">مفيش محاولات مسجلة لحد الآن.</p>`
+      }
+    </div>
   </div>`;
 
   const rateCard = `<div class="card" style="margin-bottom:14px">
