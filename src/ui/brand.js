@@ -7,9 +7,17 @@ export const BRAND_LOGO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAB
 /** وسوم الخطوط في <head> */
 export function brandHead() {
   return [
-    '<link rel="preconnect" href="https://fonts.googleapis.com">',
-    '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&family=Inter:wght@400;600;700;800&display=swap">',
+    '<link rel="stylesheet" href="/assets/fonts.css">',
+  ].join("");
+}
+
+/** أيقونات المتصفح (الفافيكون) — نفس العلامة، ومربوطة من كل صفحة. */
+export function brandIcons() {
+  return [
+    '<link rel="icon" href="/favicon.ico" sizes="any">',
+    '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">',
+    '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">',
+    '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
   ].join("");
 }
 
@@ -63,6 +71,7 @@ body.brand-suly .snav a.on{background:rgba(77,107,254,.10);color:#3B56D9;font-we
 body.brand-suly .snav .sep{background:var(--line)}
 body.brand-suly .sidebar-foot{color:var(--muted)}
 body.brand-suly .sidebar-foot a{color:var(--muted)}
+body.brand-suly .sidebar .sbal a{color:#FFFFFF}
 body.brand-suly .mobilebar{background:rgba(255,255,255,.94);border-bottom:1px solid var(--line)}
 body.brand-suly .mobilebar button{background:#FFFFFF;border:1px solid var(--line2);color:#1B2334}
 body.brand-suly .scrim{background:rgba(27,35,52,.40)}

@@ -4,6 +4,7 @@ import { signSession } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie } from "../lib/http.js";
 import * as pages from "../ui/pages.js";
 import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
+import { takeRateToken } from "../lib/ratelimit.js";
 
 const SESSION_COOKIE = "suly_session";
 const STATE_COOKIE = "suly_gstate";
@@ -17,6 +18,10 @@ function secret(env) {
 function randHex(bytes = 16) {
   const b = crypto.getRandomValues(new Uint8Array(bytes));
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function clientIp(request) {
+  return String(request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "").split(",")[0].trim();
 }
 
 function notConfigured() {
@@ -52,18 +57,26 @@ export async function handleGoogle(request, env, url) {
     target.searchParams.set("state", state);
     target.searchParams.set("prompt", "select_account");
     return redirect(target.toString(), {
-      "set-cookie": setCookie(STATE_COOKIE, encodeURIComponent(JSON.stringify({ s: state, mode, invite })), { maxAge: 600 }),
+      "set-cookie": setCookie(STATE_COOKIE, JSON.stringify({ s: state, mode, invite }), { maxAge: 600 }),
     });
   }
 
   // ---------- رجوع جوجل ----------
   const cookies = parseCookies(request);
   let flow = { s: "", mode: "login", invite: "" };
+  // parseCookies بيفك التشفير بالفعل؛ بنجرّب القراءة المباشرة الأول وبعدين النسخة القديمة
+  // اللي كانت متشفّرة مرتين، عشان أي تدفق بدأ قبل التحديث ما يقعش.
+  const rawState = cookies[STATE_COOKIE] || "";
   try {
-    const parsed = JSON.parse(decodeURIComponent(cookies[STATE_COOKIE] || ""));
+    let parsed;
+    try {
+      parsed = JSON.parse(rawState);
+    } catch {
+      parsed = JSON.parse(decodeURIComponent(rawState));
+    }
     flow = { s: String(parsed.s || ""), mode: parsed.mode === "signup" ? "signup" : "login", invite: String(parsed.invite || "") };
   } catch {
-    flow = { s: cookies[STATE_COOKIE] || "", mode: "login", invite: "" };
+    flow = { s: rawState, mode: "login", invite: "" };
   }
   const expectedState = flow.s;
   const state = url.searchParams.get("state") || "";
@@ -115,7 +128,8 @@ export async function handleGoogle(request, env, url) {
   const email = String(profile.email || "").trim().toLowerCase();
   const name = String(profile.name || "").trim();
   if (!sub || !email) return fail("بيانات حساب جوجل ناقصة.");
-  if (profile.email_verified === false) return fail("بريد حساب جوجل مش متأكد منه.");
+  // الحساب التلقائي مسموح بس لو جوجل نفسه أكّد البريد.
+  if (profile.email_verified !== true) return fail("بريد حساب جوجل مش متأكد منه.");
 
   // 1) حساب مربوط بجوجل قبل كده
   let user = await one(env, "SELECT * FROM users WHERE google_id = ?", [sub]);
@@ -135,17 +149,41 @@ export async function handleGoogle(request, env, url) {
     }
   }
 
-  // 3) مفيش حساب: نعمل واحد لو جاي من صفحة إنشاء الحساب
-  if (!user && flow.mode === "signup") {
+  // 3) مفيش حساب: بنعمل واحد على طول — من صفحة الدخول أو صفحة إنشاء الحساب.
+  // (وضع الدعوات بيفضل بيفرض الكود على اللي جاي من صفحة إنشاء الحساب بس.)
+  if (!user) {
     const open = await signupOpen(env);
     let usedCode = null;
     if (!open) {
-      const check = await consumeInvite(env, flow.invite);
-      if (!check.ok) {
-        return fail(`${check.error} ارجع لصفحة "إنشاء حساب" واكتب الكود الصح، وبعدها جرّب جوجل تاني.`);
+      // التسجيل مقفول بكود دعوة: اللي جاي من صفحة إنشاء الحساب لازم كود صح،
+      // واللي جاي من صفحة الدخول بحساب جوجل متأكد منه بيدخل على طول (طلب المالك).
+      if (flow.mode === "signup") {
+        const check = await consumeInvite(env, flow.invite);
+        if (!check.ok) {
+          return fail(`${check.error} ارجع لصفحة "إنشاء حساب" واكتب الكود الصح، وبعدها جرّب جوجل تاني.`);
+        }
+        usedCode = check.code;
+      } else if (flow.invite) {
+        const check = await consumeInvite(env, flow.invite);
+        if (check.ok) usedCode = check.code;
       }
-      usedCode = check.code;
     }
+
+    // نفس حدود التسجيل العادي: ٣ من نفس الشبكة في الساعة، ١٠ من نفس الدومين،
+    // وطلب واحد كل ١٠ دقايق لنفس البريد — عشان جوجل ما يبقاش طريق لإنشاء حسابات بالجملة.
+    const ip = clientIp(request) || "unknown";
+    const ipGate = await takeRateToken(env, "signup-ip:" + ip, 3, 3600);
+    if (!ipGate.ok) return fail(`محاولات تسجيل كتير من الشبكة دي. استنى ${Math.ceil(ipGate.retryAfter / 60)} دقيقة.`);
+    const domain = (email.split("@")[1] || "").trim();
+    if (domain) {
+      const domGate = await takeRateToken(env, "signup-dom:" + domain, 10, 3600);
+      if (!domGate.ok) return fail("عدد حسابات كتير اتفتح من دومين البريد ده في وقت قصير. جرّب بعد شوية.");
+    }
+    const mailGate = await takeRateToken(env, "signup-mail:" + email, 1, 600);
+    if (!mailGate.ok) return fail(`طلبات تسجيل كتير على البريد ده. استنى ${Math.ceil(mailGate.retryAfter / 60)} دقيقة.`);
+
+    // نفس افتراضيات التسجيل العادي: رصيد صفر، مفيش مفاتيح، مفيش حد يومي.
+    // البريد متأكد منه جوجل، فالحساب بيدخل على اللوحة على طول.
     const id = newId("usr_");
     const now = nowIso();
     await run(
@@ -156,12 +194,12 @@ export async function handleGoogle(request, env, url) {
     );
     user = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
     await ensureUserInvite(env, user);
-  }
-
-  if (!user) {
-    return fail(
-      `مفيش حساب على البوابة بالبريد ${email}. اعمل حساب من صفحة "إنشاء حساب" الأول، وبعدها دخول جوجل هيشتغل على نفس الحساب.`
-    );
+    // سجل إداري: الحساب ده اتعمل بجوجل من غير كلمة سر.
+    try {
+      await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+        newId("log_"), "google", "google-signup", user.id, `${email} · ${flow.mode}${usedCode ? " · invite " + usedCode : ""}`, nowIso(),
+      ]);
+    } catch {}
   }
 
   if (user.status !== "active") return fail("الحساب ده متوقف. كلم الإدارة.");

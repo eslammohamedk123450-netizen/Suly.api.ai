@@ -190,7 +190,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs =
     ? list
         .map((t, i) => `<tr>
       <td class="num">${i + 1}</td>
-      <td><span class="badge">${escapeHtml(t.provider_name || t.provider_id)}</span><br><span class="small muted">${escapeHtml(t.key_label || "")} ${escapeHtml(t.key_hint || "")}</span></td>
+      <td><span class="badge">${escapeHtml(t.provider_name || t.provider_id)}</span><br><span class="small muted" dir="ltr">${escapeHtml((() => { try { return new URL(t.provider_base || "").host; } catch { return ""; } })())}</span><br><span class="small muted">${escapeHtml(t.key_label || "")} ${escapeHtml(t.key_hint || "")}</span></td>
       <td class="mono small" dir="ltr">${escapeHtml(t.upstream)}</td>
       <td>${Number(t.enabled) === 1 ? '<span class="badge ok">مفعّل</span>' : '<span class="badge bad">موقوف</span>'}</td>
       <td>${costCell(m, t, costs[`${t.provider_id}|${t.upstream}`])}</td>
@@ -348,6 +348,7 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
 
 export function adminPage({
   admin,
+  freeCap = 300,
   assistant = null,
   targets = {},
   keys = [],
@@ -849,6 +850,15 @@ export function adminPage({
     <p class="small muted" style="margin-top:8px">الافتراضي ${DEFAULT_EGP_PER_USD} ج.م للدولار. تغييره بيأثر على التحويل وقت الطلب وعلى عرض الأرصدة بعد الحفظ.</p>
   </div>`;
 
+  const freeCapCard = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>سقف الموديل المجاني</h2><span class="badge">${freeCap} طلب / يوم</span></div>
+    <p class="small">أقصى عدد طلبات في اليوم لكل مستخدم على أي موديل مجاني. لما يخلص، الرد بيبقى 429 برسالة إنه وصل للسقف اليومي.</p>
+    <form method="post" action="/admin/settings/freecap" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div><label>طلبات في اليوم لكل مستخدم</label><input name="cap" value="${freeCap}" inputmode="numeric" style="width:160px"></div>
+      <button class="btn btn-primary" type="submit">حفظ السقف</button>
+    </form>
+  </div>`;
+
   const assistantCard = assistant
     ? `<div class="card" style="margin-bottom:14px">
         <div class="sec-title" style="display:flex;align-items:center;gap:10px"><img class="help-ava" src="${SOLINA_AVATAR}" alt=""><h2>سولينا — مساعدة المنصة</h2><span class="small muted">الموديل اللي بيرد على أسئلة الزوار والمستخدمين</span></div>
@@ -976,7 +986,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${freeCapCard}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
     notifications: `${H("الإشعارات", "لكل المستخدمين أو لمستخدم واحد")}${notifPreviewCard}${notifCompose}${notifRecent}`,
   };

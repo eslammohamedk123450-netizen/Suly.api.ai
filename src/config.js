@@ -4,18 +4,16 @@ export const APP_NAME = "Suly AI";
 export const BRAND = "Suly Technologies";
 
 export const DEFAULT_MODELS = [
+  // بذرة أولية بس: أسماء الموديلات اللي بتظهر للمستخدم. الربط بمزوّد وموديل أصلي
+  // بيتعمل من لوحة التحكم (جدول models / model_targets في D1) — مفيش أي اسم مزوّد في الكود.
   {
     name: "suly-onyx-3.0",
     label: "Suly Onyx",
-    provider: "gemini",
-    upstream: "gemini-3.5-flash-lite",
     description: "سريع ورخيص، مناسب للشات والمهام اليومية.",
   },
   {
     name: "suly-apex-3.0",
     label: "Suly Apex",
-    provider: "gemini",
-    upstream: "gemini-3-flash-preview",
     description: "أقوى في التحليل والكتابة الطويلة.",
   },
 ];

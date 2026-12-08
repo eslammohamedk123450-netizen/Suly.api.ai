@@ -2,7 +2,7 @@
 import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { helpCss, helpBubble } from "../ui/help.js";
-import { brandCss, brandHead, brandMark } from "../ui/brand.js";
+import { brandCss, brandHead, brandIcons, brandMark } from "../ui/brand.js";
 
 const G_LOGO = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>`;
 
@@ -76,6 +76,7 @@ function doc(title, body, description = "") {
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 ${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}
 <meta name="theme-color" content="#F6F8FE">
+${brandIcons()}
 ${brandHead()}
 ${STYLE}<style>${helpCss()}${brandCss()}</style>
 </head>
@@ -149,8 +150,10 @@ export function authPage({ mode = "login", google = false, open = false, code = 
     </form>`;
 
   const googleBtn = google
-    ? `<div class="auth-div">أو سجل بجوجل</div>
-       <a class="auth-google" href="/auth/google/start?mode=${isSignup ? "signup" : "login"}${code ? `&code=${encodeURIComponent(code)}` : ""}">${G_LOGO}<span>متابعة بجوجل</span></a>`
+    ? `<div class="auth-div">أو تابع بحساب جوجل</div>
+       <a class="auth-google" href="/auth/google/start?mode=${isSignup ? "signup" : "login"}${code ? `&code=${encodeURIComponent(code)}` : ""}">${G_LOGO}<span>متابعة بجوجل</span></a>${
+         isSignup ? "" : '<p class="auth-note">مفيش حساب بالبريد ده؟ متابعة بجوجل هتعمل حساب جديد على طول.</p>'
+       }`
     : "";
 
   const footLogin = `<a href="/forgot">نسيت كلمة السر؟</a>
@@ -355,6 +358,7 @@ export function codePage({
   cooldown = 0,
   mailerDown = false,
   attemptsLeft = null,
+  newKey = "",
 } = {}) {
   const isReset = mode === "reset";
   const action = isReset ? "/reset" : "/verify";
@@ -369,6 +373,13 @@ export function codePage({
     ? `<div class="otp-warn">خدمة البريد مش متفعّلة على السيرفر دلوقتي، فالكود مش هيوصلك. كلّم الدعم من صفحة الدعم وفعّل حسابك يدويًا.</div>`
     : "";
   const tries = attemptsLeft != null ? `<div class="otp-warn">فاضل ${attemptsLeft} محاولة على الكود ده.</div>` : "";
+  const keyBox = newKey
+    ? `<div class="otp-warn" style="background:#F1FCF6;border-color:#BFE9D2;color:#0E7B4F">
+         مفتاحك جاهز — ده المفتاح اللي هتستخدمه في الـAPI. انسخه واحفظه دلوقتي، لأنه مش هيظهر تاني كامل.<br>
+         <span dir="ltr" style="display:inline-block;margin-top:6px;font-family:ui-monospace,Menlo,monospace;font-size:13px;word-break:break-all">${escapeHtml(newKey)}</span><br>
+         <span style="color:#3E4B60">اشتغل بيه على Nova فورًا — السقف ٣٠٠ طلب في اليوم.</span>
+       </div>`
+    : "";
   const keysWarn = isReset ? `<div class="otp-warn">تنبيه: تغيير كلمة السر بيوقف كل مفاتيح الـAPI الشغالة على حسابك. بعد ما تغيّرها هتلاقي رسالة على بريدك فيها المفاتيح اللي اتوقفت، وإزاي تعمل مفتاح جديد.</div>` : "";
 
   const boxes = Array.from({ length: 6 }, (_, i) =>
@@ -392,7 +403,7 @@ export function codePage({
       <h1 class="auth-h">${title}</h1>
       <p class="otp-sub">${sub}</p>
       ${OTP_CSS}
-      ${err}${okMsg}${warn}${tries}
+      ${err}${okMsg}${warn}${tries}${keyBox}
       <form method="post" action="${action}" autocomplete="off">
         <input type="hidden" name="email" value="${escapeHtml(email)}">
         <input type="hidden" name="code" id="otp-code">

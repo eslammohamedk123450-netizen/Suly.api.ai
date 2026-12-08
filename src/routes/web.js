@@ -12,6 +12,7 @@ import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
+import { freeDailyCap } from "../lib/ratelimit.js";
 import { adminPath } from "../lib/adminpath.js";
 import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion, streamThrough } from "./api.js";
@@ -24,6 +25,9 @@ import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 import { issueMoneyToken, consumeMoneyToken } from "../lib/formtoken.js";
 import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
+import { codegenPage } from "../ui/codegen.js";
+import { codesPausedPage } from "../ui/codespaused.js";
+import { codesEnabled } from "../lib/codes.js";
 import { legalPage } from "../ui/legal.js";
 
 // حدود استخدام سولينا: عدّاد في D1 لكل IP (مش في الذاكرة، عشان ما يضيعش مع كل نسخة Worker).
@@ -83,6 +87,10 @@ function dec(v) {
 const NOT_FOUND_HTML =
   '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">' +
   '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<link rel="icon" href="/favicon.ico" sizes="any">' +
+  '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">' +
+  '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">' +
+  '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">' +
   "<title>الصفحة مش موجودة</title>" +
   '<style>html,body{margin:0;height:100%;background:#f7f8fc;color:#0f172a;font-family:system-ui,"Segoe UI",Tahoma,sans-serif}' +
   "body{display:flex;align-items:center;justify-content:center;padding:24px}" +
@@ -317,10 +325,32 @@ export async function handleWeb(request, env, url) {
   // ---------- الصفحة الرئيسية ----------
   if (path === "/" && method === "GET") {
     const user = await currentUser(env, request);
-    return html(pages.landing({ models: await listModels(env) }));
+    const landingModels = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
+    return html(pages.landing({ models: landingModels }));
   }
 
   // ---------- الإعداد الأول ----------
+  // صفحة توليد كود البوت: مسار مستقل، مخفي، مش متوصّل بأي صفحة تانية ولا بأي قايمة.
+  if (path === "/code-7f3a91" && method === "GET") {
+    // التوليد متوقف بمفتاح إعداد: نفس الصفحة بترجع رسالة توقف، ومفيش خانة ولا زرار.
+    if (!codesEnabled(env)) {
+      return html(codesPausedPage(), 200, {
+        "cache-control": "no-store, max-age=0",
+        "x-robots-tag": "noindex, nofollow, noarchive",
+        "content-security-policy":
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+      });
+    }
+    return html(codegenPage(), 200, {
+      // مفيش كاش خالص: أي تحديث في الصفحة لازم يوصل فورًا.
+      "cache-control": "no-store, max-age=0",
+      "x-robots-tag": "noindex, nofollow, noarchive",
+      // JSONP: Apps Script مش بيدعم CORS، فالسكريبت بييجي من جوجل.
+      "content-security-policy":
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    });
+  }
+
   if (path === "/setup") {
     const count = await one(env, "SELECT COUNT(*) AS c FROM users");
     if ((count?.c || 0) > 0) return html(pages.errorPage({ title: "الإعداد اتقفل", message: "فيه حساب موجود بالفعل. استخدم صفحة الدخول." }), 403);
@@ -383,12 +413,18 @@ export async function handleWeb(request, env, url) {
   }
 
   if ((path === "/keys/create" || path === "/dashboard/keys" || path === "/dashboard/key") && method === "POST") {
+    // الفورم اللي جوه نافذة الإنشاء في صفحة المفاتيح: بيرجع JSON عشان المفتاح يظهر جوه نفس النافذة.
+    const inDialog = request.headers.get("x-keys-dialog") === "1";
     const { user, response } = await requireUser(env, request);
-    if (response) return response;
-    if (!isVerified(user)) return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تعمل مفتاح."));
+    if (response) return inDialog ? json({ ok: false, message: "سجّل دخول الأول عشان تعمل مفتاح." }, 401) : response;
+    if (!isVerified(user))
+      return inDialog
+        ? json({ ok: false, message: "أكد بريدك الأول عشان تقدر تعمل مفتاح." }, 403)
+        : redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول عشان تقدر تعمل مفتاح."));
     const form = await readForm(request);
     const label = String(form.get("label") || "").trim().slice(0, 40);
-    if (!label) return redirect("/keys?err=" + encodeURIComponent("اكتب اسم للمفتاح الأول."));
+    if (!label)
+      return inDialog ? json({ ok: false, message: "اكتب اسم للمفتاح الأول." }, 400) : redirect("/keys?err=" + encodeURIComponent("اكتب اسم للمفتاح الأول."));
     const capMicros = Math.max(0, egpToMicros(form.get("cap_egp") || ""));
     const expiresAt = expiryFromValidity(form.get("validity"), form.get("custom_date"), null);
     const { plain, prefix, last4 } = generateApiKey();
@@ -398,6 +434,7 @@ export async function handleWeb(request, env, url) {
        VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
       [newId("key_"), user.id, await sha256Hex(plain), prefix, last4, label, nowIso(), capMicros, expiresAt]
     );
+    if (inDialog) return json({ ok: true, key: plain, label });
     return await renderKeys(env, request, url, { newKey: plain });
   }
 
@@ -866,10 +903,11 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
-    let assistant = null, identity = null;
+    let assistant = null, identity = null, freeCap = 300;
     if (section === "settings") {
       assistant = await assistantOptions(env);
       identity = await getIdentity(env);
+      freeCap = await freeDailyCap(env);
     }
     let backupList = [], lastBackup = null, providerModelLists = {};
     if (section === "providers" || section === "models") providerModelLists = await getProviderModelLists(env);
@@ -947,7 +985,7 @@ export async function handleWeb(request, env, url) {
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, filterUser, filterModel, providerModels: providerModelLists,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant, identity, targets: targetMap, keys: keyChoices, costs: costList,
+        assistant, identity, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
         moneyToken,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
         notifList,
@@ -998,6 +1036,18 @@ export async function handleWeb(request, env, url) {
     if (value && !/^prv_[A-Za-z0-9]+\|.+$/.test(value)) return redirect("/admin/settings?err=" + encodeURIComponent("اختيار غير صالح."));
     await run(env, "INSERT INTO settings (key, value) VALUES ('assistant_model', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [value]);
     return redirect("/admin/settings?ok=" + encodeURIComponent(value ? "اتحفظ موديل المساعد." : "المساعد هيختار الموديل لوحده."));
+  }
+
+  if (path === "/admin/settings/freecap" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const n = Number(String(form.get("cap") || "").replace(/[^0-9]/g, ""));
+    if (!Number.isFinite(n) || n < 1 || n > 100000) {
+      return redirect("/admin/settings?err=" + encodeURIComponent("السقف لازم يكون رقم بين ١ و١٠٠٠٠٠."));
+    }
+    await run(env, "INSERT INTO settings (key, value) VALUES ('free_daily_cap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(n)]);
+    return redirect("/admin/settings?ok=" + encodeURIComponent(`اتحفظ سقف الموديل المجاني: ${n} طلب في اليوم`));
   }
 
   if (path === "/admin/settings/rate" && method === "POST") {

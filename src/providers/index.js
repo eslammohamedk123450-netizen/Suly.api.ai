@@ -87,7 +87,7 @@ function paramMentioned(message, key) {
  * POST على مزوّد OpenAI-compatible مع إعادة محاولة ذكية:
  * لو المزوّد رفض باراميتر (400/422) بنشيله ونعيد، وبنبدّل max_tokens مع max_completion_tokens لو لازم.
  */
-async function postChat(url, headers, payload, { stream = false, timeoutMs = 60000 } = {}) {
+async function postChat(url, headers, payload, { stream = false, timeoutMs = 20000 } = {}) {
   const body = JSON.parse(JSON.stringify(payload));
   const dropped = [];
   const swapped = new Set();
@@ -96,6 +96,7 @@ async function postChat(url, headers, payload, { stream = false, timeoutMs = 600
 
   for (let attempt = 0; attempt < 6; attempt++) {
     let res;
+    const tFetch = Date.now();
     try {
       res = await fetch(url, {
         method: "POST",
@@ -115,6 +116,19 @@ async function postChat(url, headers, payload, { stream = false, timeoutMs = 600
     if (res.status !== 400 && res.status !== 422) return { res, dropped, payload: body, data };
 
     const message = data?.error?.message || data?.message || "";
+    const code = String(data?.error?.code || data?.code || "").toLowerCase();
+    // نافذة الموديل: بعض المزوّدين بيحسبوا max_tokens جوه النافذة، فالطلب بيترفض
+    // حتى لو الـprompt صغير. بنقلّل السقف ونعيد مرة واحدة بدل ما نرجّع خطأ للمستخدم.
+    const ctxProblem =
+      code.includes("context") || /context[_ ]length|too long|maximum context|exceeds? the (model|maximum)/i.test(message);
+    if (ctxProblem && !swapped.has("ctx_shrink") && Number(body.max_tokens || body.max_completion_tokens || 0) > 512) {
+      swapped.add("ctx_shrink");
+      const small = 512;
+      if (body.max_tokens !== undefined) body.max_tokens = small;
+      if (body.max_completion_tokens !== undefined) body.max_completion_tokens = small;
+      dropped.push("max_tokens→" + small + " (context window)");
+      continue;
+    }
     let hits = PASSTHROUGH.filter((k) => body[k] !== undefined && paramMentioned(message, k));
 
     // max_tokens / max_completion_tokens: بنجرب التبديل قبل الشيل.
@@ -185,7 +199,8 @@ async function targetConn(env, target) {
 export async function callTarget(env, target, messages, opts = {}) {
   const { url, key } = await targetConn(env, target);
   const payload = buildUpstreamPayload(target.upstream, messages, opts);
-  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload);
+  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload, { timeoutMs: opts.attemptTimeout || 20000 });
+  const tBody = Date.now();
   const data = await res.json().catch(() => null);
   if (!res.ok) throw upstreamError(res, data);
   const out = readCompletion(data);
@@ -199,7 +214,7 @@ export async function callTarget(env, target, messages, opts = {}) {
 export async function streamTarget(env, target, messages, opts = {}) {
   const { url, key } = await targetConn(env, target);
   const payload = buildUpstreamPayload(target.upstream, messages, { ...opts, stream: true, stream_options: { include_usage: true } });
-  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload, { stream: true });
+  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload, { stream: true, timeoutMs: opts.attemptTimeout || 20000 });
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     throw upstreamError(res, data);
@@ -210,7 +225,7 @@ export async function streamTarget(env, target, messages, opts = {}) {
 async function callRoutedProvider(env, provider, key, model, messages, opts = {}) {
   const url = `${String(provider.base_url).replace(/\/$/, "")}/chat/completions`;
   const payload = buildUpstreamPayload(model.upstream, messages, opts);
-  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload);
+  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload, { timeoutMs: opts.attemptTimeout || 20000 });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw upstreamError(res, data);
   return { ...readCompletion(data), dropped };
@@ -222,7 +237,7 @@ async function callOpenAICompatible(env, model, messages, opts = {}) {
   if (!key) throw new ProviderError("مفتاح مزوّد الموديل غير مُعد على السيرفر", 500, "upstream_not_configured");
   const url = `${base.replace(/\/$/, "")}/chat/completions`;
   const payload = buildUpstreamPayload(model.upstream, messages, opts);
-  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload);
+  const { res, dropped } = await postChat(url, { "content-type": "application/json", authorization: `Bearer ${key}` }, payload, { timeoutMs: opts.attemptTimeout || 20000 });
   const data = await res.json().catch(() => null);
   if (!res.ok) throw upstreamError(res, data);
   return { ...readCompletion(data), dropped };
@@ -287,15 +302,68 @@ function isQuotaBlocked(t, now = Date.now()) {
   if (!t?.last_error || !t?.last_error_at) return false;
   const age = now - new Date(t.last_error_at).getTime();
   if (!(age >= 0 && age < QUOTA_COOLDOWN_MS)) return false;
-  return /upstream_quota|upstream_busy/.test(String(t.last_error));
+  return /upstream_quota|upstream_busy|upstream_unreachable/.test(String(t.last_error));
 }
 
-export function orderTargets(targets) {
+/**
+ * أوزان التوزيع بين المزوّدين. بتتقرأ من متغير البيئة ROUTING_WEIGHTS لو موجود
+ * (JSON زي {"gemini":15,"packet":65,"fallback":20})، وإلا الأوزان الافتراضية.
+ * المفتاح بيتطابق مع اسم المزوّد (أو الـid) بأول كلمة، والباقي بياخد وزن default.
+ */
+export function routingWeights(env) {
+  const def = { gemini: 15, packet: 65, default: 20 };
+  const raw = env && env.ROUTING_WEIGHTS;
+  if (!raw) return def;
+  try {
+    const parsed = JSON.parse(String(raw));
+    if (parsed && typeof parsed === "object") return { ...def, ...parsed };
+  } catch {}
+  return def;
+}
+
+function weightOf(t, weights) {
+  // الوزن بيتطابق مع اسم المزوّد أو اسم الموديل الأصلي — عشان "جيمناي" تتحسب
+  // حتى لو جايّة من نفس المزوّد التجميعي اللي بيخدم موديلات تانية.
+  const hay = `${t.provider_name || ""} ${t.provider_id || ""} ${t.upstream || ""}`.toLowerCase();
+  let best = null;
+  for (const k of Object.keys(weights)) {
+    if (k === "default") continue;
+    if (hay.includes(k.toLowerCase())) {
+      const w = Math.max(0, Number(weights[k]) || 0);
+      if (best === null || w > best) best = w;
+    }
+  }
+  return best === null ? Math.max(0, Number(weights.default) || 1) : best;
+}
+
+/**
+ * ترتيب الأهداف لكل طلب: أول هدف بيتاخد بالوزن (توزيع الحمل)، والباقي بيفضل
+ * بترتيبه كخطة بديلة. الأهداف اللي فشلت بحد/تايم أوت بتتأخر لآخر الطابور ١٠ دقايق.
+ */
+export function orderTargets(targets, weights = null) {
   const now = Date.now();
   const ok = [];
   const blocked = [];
   for (const t of targets || []) (isQuotaBlocked(t, now) ? blocked : ok).push(t);
-  return [...ok, ...blocked];
+  const list = [...ok, ...blocked];
+  if (!weights || ok.length < 2) return list;
+
+  const pool = ok.slice();
+  const ws = pool.map((t) => weightOf(t, weights));
+  const total = ws.reduce((a, b) => a + b, 0);
+  if (total <= 0) return list;
+
+  let r = Math.random() * total;
+  let idx = 0;
+  for (let i = 0; i < pool.length; i++) {
+    r -= ws[i];
+    if (r <= 0) {
+      idx = i;
+      break;
+    }
+  }
+  const first = pool[idx];
+  return [first, ...list.filter((t) => t !== first)];
 }
 
 function allFailed(attempts) {
@@ -308,13 +376,24 @@ function allFailed(attempts) {
   return e;
 }
 
+const SHORT_ATTEMPT_MS = 20000; // هدف مش أخير: لو مردّش في ٢٠ ثانية بنعدّيه
+const FINAL_ATTEMPT_MS = 90000; // سقف الهدف الأخير قبل ما نحسب الميزانية الكلية
+const TOTAL_BUDGET_MS = 55000; // ميزانية الطلب كله: العميل ما يستناش أكتر من كده
+const MIN_ATTEMPT_MS = 8000;   // أقل مهلة نديها لأي محاولة عشان تبقى ليها فرصة
+
 async function runChain(env, targets, runner) {
   const { markTarget } = await import("../lib/models.js");
   const attempts = [];
-  for (const t of orderTargets(targets)) {
+  const startedAt = Date.now();
+  const ordered = orderTargets(targets, routingWeights(env));
+  for (let i = 0; i < ordered.length; i++) {
+    const t = ordered[i];
+    const isLast = i === ordered.length - 1;
+    const left = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+    if (left < MIN_ATTEMPT_MS) break;
     const label = `${t.provider_name || t.provider_id} · ${t.upstream}`;
     try {
-      const out = await runner(t);
+      const out = await runner(t, { attemptTimeout: Math.max(MIN_ATTEMPT_MS, Math.min(isLast ? FINAL_ATTEMPT_MS : SHORT_ATTEMPT_MS, left)) });
       if (t.id) await markTarget(env, t.id, { ok: true });
       return { ...out, target: { id: t.id, label, upstream: t.upstream, provider_id: t.provider_id }, attempts };
     } catch (err) {
@@ -329,7 +408,7 @@ async function runChain(env, targets, runner) {
 }
 
 export async function callTargets(env, targets, messages, opts = {}) {
-  return runChain(env, targets, (t) => callTarget(env, t, messages, opts));
+  return runChain(env, targets, (t, timing) => callTarget(env, t, messages, { ...opts, ...timing }));
 }
 
 export async function callModel(env, model, messages, opts = {}) {
@@ -378,5 +457,5 @@ export async function callModelStream(env, model, messages, opts = {}) {
       "stream_not_supported"
     );
   }
-  return runChain(env, targets, (t) => streamTarget(env, t, messages, opts));
+  return runChain(env, targets, (t, timing) => streamTarget(env, t, messages, { ...opts, ...timing }));
 }

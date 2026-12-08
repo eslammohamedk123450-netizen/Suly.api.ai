@@ -7,7 +7,7 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS families (
      name TEXT PRIMARY KEY, label TEXT, description TEXT, sort_order INTEGER DEFAULT 0, created_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS models (
-     name TEXT PRIMARY KEY, family TEXT, level TEXT, label TEXT, provider TEXT DEFAULT 'gemini',
+     name TEXT PRIMARY KEY, family TEXT, level TEXT, label TEXT, provider TEXT DEFAULT '',
      provider_id TEXT, upstream TEXT, description TEXT, capabilities TEXT,
      enabled INTEGER DEFAULT 1, price_in_egp REAL, price_out_egp REAL, sort_order INTEGER DEFAULT 0, updated_at TEXT)`,
   `CREATE TABLE IF NOT EXISTS providers (
@@ -29,28 +29,28 @@ const SEED_FAMILIES = [
 
 // capability keys: speed, long_context, reasoning, coding, arabic, vision
 const SEED_MODELS = [
-  ["suly-onyx-3.0", "onyx", "3.0", "Suly Onyx 3.0", "gemini", "gemini-3.5-flash-lite",
+  ["suly-onyx-3.0", "onyx", "3.0", "Suly Onyx 3.0", "", null,
     "أرخص وأسرع مستوى: مناسب للشات اليومي والردود القصيرة والتلخيص السريع.",
     ["speed", "arabic"], 1, 1],
-  ["suly-onyx-4", "onyx", "4", "Suly Onyx 4", "gemini", null,
+  ["suly-onyx-4", "onyx", "4", "Suly Onyx 4", "", null,
     "خطوة أعلى في الفهم والتلخيص، وبيستحمل نص أطول من 3.0.",
     ["speed", "long_context", "arabic"], 1, 2],
-  ["suly-onyx-4.5", "onyx", "4.5", "Suly Onyx 4.5", "gemini", null,
+  ["suly-onyx-4.5", "onyx", "4.5", "Suly Onyx 4.5", "", null,
     "أدق في الاستدلال والكتابة، ومناسب للمهام اللي فيها خطوات متتابعة.",
     ["speed", "reasoning", "coding", "arabic"], 1, 3],
-  ["suly-onyx-5", "onyx", "5", "Suly Onyx 5", "gemini", null,
+  ["suly-onyx-5", "onyx", "5", "Suly Onyx 5", "", null,
     "أعلى مستوى في أونيكس: أفضل جودة تحليل وكود مع سرعة مقبولة.",
     ["reasoning", "coding", "long_context", "arabic"], 1, 4],
-  ["suly-apex-3.0", "apex", "3.0", "Suly Apex 3.0", "gemini", "gemini-3-flash-preview",
+  ["suly-apex-3.0", "apex", "3.0", "Suly Apex 3.0", "", null,
     "بداية عائلة أبكس: كتابة أطول وأدق من أرخص مستوى في أونيكس.",
     ["speed", "long_context", "arabic"], 1, 5],
-  ["suly-apex-4", "apex", "4", "Suly Apex 4", "gemini", null,
+  ["suly-apex-4", "apex", "4", "Suly Apex 4", "", null,
     "تحليل أعمق وكتابة أطول نفس، مناسب للتقارير والمحتوى.",
     ["reasoning", "long_context", "arabic"], 1, 6],
-  ["suly-apex-4.5", "apex", "4.5", "Suly Apex 4.5", "gemini", null,
+  ["suly-apex-4.5", "apex", "4.5", "Suly Apex 4.5", "", null,
     "استدلال أقوى وكود أنضف، وبيقرا سياق أطول في المرة الواحدة.",
     ["reasoning", "coding", "long_context", "arabic"], 1, 7],
-  ["suly-apex-5", "apex", "5", "Suly Apex 5", "gemini", null,
+  ["suly-apex-5", "apex", "5", "Suly Apex 5", "", null,
     "أقوى مستوى عندنا: أعلى جودة في التحليل المعقّد والكود والكتابة الطويلة.",
     ["reasoning", "coding", "long_context", "arabic", "vision"], 1, 8],
 ];

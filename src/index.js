@@ -3,17 +3,21 @@ import { handleApi } from "./routes/api.js";
 import { handleAuth } from "./auth/index.js";
 import { json } from "./lib/http.js";
 import { APP_NAME, BRAND } from "./config.js";
-import { brandMark } from "./ui/brand.js";
+import { brandMark, brandIcons } from "./ui/brand.js";
+import { faviconResponse } from "./ui/icons.js";
 import { createBackup } from "./lib/backups.js";
 import { mailerStatus } from "./lib/mailer.js";
 import { refreshEgpRate } from "./lib/money.js";
 import { adminPath } from "./lib/adminpath.js";
+import { handleCode, warmCodes, codesEnabled } from "./lib/codes.js";
+import { fontsCss, fontFile } from "./lib/fonts.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+${brandIcons()}
 <title>حصل خطأ — ${APP_NAME}</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap">
+<link rel="stylesheet" href="/assets/fonts.css">
 <style>
  body{margin:0;background:#F6F8FE;color:#1B2334;font-family:"Tajawal","Segoe UI",system-ui,sans-serif;
    min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;
@@ -46,13 +50,17 @@ const SECURITY_HEADERS = {
   "permissions-policy": "geolocation=(), microphone=(), camera=(), payment=()",
   "strict-transport-security": "max-age=15552000",
   "content-security-policy":
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
 };
 
 function harden(response) {
   try {
     const headers = new Headers(response.headers);
-    for (const [k, v] of Object.entries(SECURITY_HEADERS)) headers.set(k, v);
+    for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
+      // الصفحات اللي بتحدد CSP خاص بيها (زي صفحة توليد الكود اللي بتنده JSONP) بتسيب سياستها.
+      if (k === "content-security-policy" && headers.has(k)) continue;
+      headers.set(k, v);
+    }
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
   } catch {
     return response;
@@ -116,6 +124,11 @@ function originRejected() {
 export default {
   // كرون يومي: نسخة احتياطية من كل الجداول، وآخر ٣٠ نسخة بس بتتحفظ.
   async scheduled(event, env, ctx) {
+    // كورن التسخين: بينشّط Apps Script كل ٤ دقايق عشان المستخدم ما يستناش cold start.
+    if (event && event.cron === "*/4 * * * *") {
+      ctx.waitUntil(warmCodes());
+      return;
+    }
     try {
       const made = await createBackup(env, { reason: "cron" });
       console.log("backup-ok", made.id, made.bytes, "pruned", made.pruned);
@@ -132,6 +145,29 @@ export default {
       return harden(json({ error: { message: "السيرفر مش متظبط.", type: "server_error" } }, 500));
     }
     try {
+      // أيقونات الموقع (الفافيكون) — ملفات ثابتة، من غير أي شغل على القاعدة.
+      const icon = faviconResponse(url.pathname);
+      if (icon) return harden(icon);
+      // خطوط الموقع من عندنا — مفيش أي دومين خارجي في الصفحات.
+      if (url.pathname === "/assets/fonts.css" && request.method === "GET") {
+        const css = await fontsCss();
+        if (!css) return new Response("/* no fonts */", { status: 200, headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=300" } });
+        return new Response(css, { status: 200, headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=86400" } });
+      }
+      if (url.pathname === "/assets/font" && request.method === "GET") {
+        const file = await fontFile(url.searchParams.get("u"));
+        if (file) return harden(file);
+        return new Response("", { status: 404 });
+      }
+      // توليد كود البوت: same-origin، السيرفر هو اللي بيكلّم جوجل.
+      if (url.pathname === "/api/code" && request.method === "GET") {
+        // التوليد متوقف: الـAPI بيرجّع نفس رسالة الصفحة بدل أي كود.
+        if (!codesEnabled(env)) {
+          return harden(json({ ok: false, error: "paused", message: "التوليد متوقف مؤقتًا" }, 503, { "cache-control": "no-store" }));
+        }
+        const out = await handleCode(request, url, env);
+        return harden(json(out.body, out.status, { "cache-control": "no-store" }));
+      }
       try {
         await refreshEgpRate(env);
       } catch {}

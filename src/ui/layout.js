@@ -1,7 +1,7 @@
 import { escapeHtml } from "../lib/http.js";
 import { APP_NAME, BRAND } from "../config.js";
 import { helpCss, helpBubble } from "./help.js";
-import { brandCss, brandHead, brandMark } from "./brand.js";
+import { brandCss, brandHead, brandIcons, brandMark } from "./brand.js";
 
 // روابط الصفحات القانونية في الفوتر (نفس ترتيب الصفحات المعتمد).
 const LEGAL_FOOTER_LINKS = [
@@ -160,19 +160,29 @@ svg{max-width:100%;height:auto}
 .msg.bot{background:var(--panel);border:1px solid var(--line);align-self:flex-end}
 .chat-empty{display:grid;place-items:center;color:var(--muted);text-align:center;padding:34px 10px;font-size:13.5px}
 .app-body{display:block}
-.sidebar{position:fixed;top:0;right:0;bottom:0;width:236px;background:#080A0E;border-left:1px solid var(--line);padding:14px 10px;display:flex;flex-direction:column;z-index:40}
+.sidebar{position:fixed;top:0;right:0;bottom:0;width:264px;background:#080A0E;border-left:1px solid var(--line);padding:14px 12px;display:flex;flex-direction:column;z-index:40}
 .sidebar .brand{padding:8px 10px 14px}
-.snav{display:flex;flex-direction:column;gap:2px}
-.snav a{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;color:var(--muted);font-size:14px;line-height:1.2}
+.snav{display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0;padding-bottom:4px;scrollbar-width:thin}
+.snav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--muted);font-size:16px;line-height:1.25;white-space:nowrap}
 .snav a:hover{background:rgba(255,255,255,.04);color:var(--text)}
 .snav a.on{background:var(--accent-soft);color:var(--accent);font-weight:700}
-.snav a svg{width:16px;height:16px;flex:0 0 16px;opacity:.9}
+.snav a svg{width:18px;height:18px;flex:0 0 18px;opacity:.9}
+.snav .sec{font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.3px;padding:13px 12px 5px}
+.snav .sec:first-child{padding-top:2px}
 .snav .sep{height:1px;background:var(--line);margin:9px 5px}
-.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:10px 5px 2px;font-size:12.5px;color:var(--muted)}
+.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:11px 2px 10px;font-size:12.5px;color:var(--muted)}
 .sidebar-foot svg{width:15px;height:15px;flex:0 0 15px;opacity:.8}
 .sidebar-foot .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right;margin-bottom:7px}
 .sidebar-foot a{display:flex;align-items:center;gap:7px;color:var(--muted)}
-.app-main{margin-right:236px;min-height:100vh;display:flex;flex-direction:column}
+.sbal{border:1px solid var(--line);border-radius:14px;padding:11px 12px;background:var(--bg2);margin-bottom:10px}
+.sbal .sbl{display:block;font-size:11.5px;color:var(--muted);margin-bottom:3px}
+.sbal .sbv{display:block;font-size:18px;font-weight:900;letter-spacing:-.3px;color:var(--text);direction:ltr;text-align:right;margin-bottom:9px}
+.sidebar .sbal a{display:flex;align-items:center;justify-content:center;height:38px;border-radius:11px;background:linear-gradient(90deg,#3B56D9,#4358E0);color:#fff;font-size:14px;font-weight:800;text-decoration:none;box-shadow:0 10px 22px -14px rgba(77,107,254,.85)}
+.sidebar .sbal a:hover{filter:brightness(1.06);color:#fff}
+.sfoot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.sfoot a{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
+.sfoot a:hover{color:var(--text)}
+.app-main{margin-right:264px;min-height:100vh;display:flex;flex-direction:column}
 .app-main main{padding:24px 0 56px;flex:1 0 auto;width:100%}
 .mobilebar{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:22}
 .mobilebar .menubtn{display:none}
@@ -314,22 +324,29 @@ const CONFIRM_JS = `
 `;
 
 export function shell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
-  if (user && showNav) return appShell({ title, user, active, body, brand });
+  if (user && showNav) return appShell({ title, user, active, body, brand, sections: NAV_SECTIONS });
   return pageShell({ title, user: null, active, body, showNav, description });
 }
 
-const NAV = [
-  ["/dashboard", "لوحتي", "dashboard", "dashboard"],
-  ["/keys", "المفاتيح", "keys", "keys"],
-  ["/models", "الموديلات", "models", "model"],
-  ["/playground", "التجربة", "playground", "bolt"],
-  ["/billing", "الرصيد والشحن", "billing", "wallet"],
-  ["/usage", "الاستخدام", "usage", "usage"],
-  ["/docs", "التوثيق", "docs", "docs"],
-  ["/guide", "دليل الربط", "guide", "model"],
-  ["/support", "الدعم", "support", "help"],
-  ["/notifications", "الإشعارات", "notifications", "bell"],
-  ["/account", "الحساب", "account", "account"],
+// قوائم التطبيق مقسّمة أقسام بعناوين صغيرة (نفس ترتيب مرجع gateai عند سولي).
+// لوحة التحكم (الأدمن) بتتحط أول عنصر في «ابدأ» وبتظهر للأدمن بس.
+const NAV_SECTIONS = [
+  ["ابدأ", [
+    ["/dashboard", "لوحة التحكم", "dashboard", "dashboard"],
+    ["/keys", "المفاتيح", "keys", "keys"],
+    ["/guide", "دليل الربط", "guide", "model"],
+    ["/docs", "التوثيق", "docs", "docs"],
+  ]],
+  ["النماذج", [
+    ["/models", "الموديلات", "models", "model"],
+    ["/playground", "التجربة", "playground", "bolt"],
+  ]],
+  ["الحساب", [
+    ["/billing", "الرصيد والشحن", "billing", "wallet"],
+    ["/usage", "الاستخدام", "usage", "usage"],
+    ["/notifications", "الإشعارات", "notifications", "bell"],
+    ["/account", "الحساب", "account", "account"],
+  ]],
 ];
 
 const ADMIN_NAV = [
@@ -349,16 +366,24 @@ export function adminShell({ title, admin, active = "", body }) {
   return appShell({ title, user: admin, active, body, items: ADMIN_NAV, back: true });
 }
 
-function appShell({ title, user, active, body, items: navList = NAV, back = false, brand = true }) {
-  const items = navList.map(
-    ([href, label, key, icon]) =>
-      `<a href="${href}" class="${active === key ? "on" : ""}">${ICONS[icon]}<span>${label}</span></a>`
-  ).join("");
-  const adminLink = back
-    ? `<div class="sep"></div><a href="/dashboard">${ICONS.dashboard}<span>رجوع للتطبيق</span></a>`
+function appShell({ title, user, active, body, items: navList = null, sections = null, back = false, brand = true }) {
+  const link = ([href, label, key, icon]) =>
+    `<a href="${href}" class="${active === key ? "on" : ""}">${ICONS[icon]}<span>${label}</span></a>`;
+  // أول عنصر: «رجوع للتطبيق» في لوحة الأدمن، أو «إدارة المنصة» لصاحب الحساب الأدمن.
+  const lead = back
+    ? [["/dashboard", "رجوع للتطبيق", "", "dashboard"]]
     : user.role === "admin"
-      ? `<div class="sep"></div><a href="/admin" class="${active === "admin" ? "on" : ""}">${ICONS.admin}<span>لوحة التحكم</span></a>`
-      : "";
+      ? [["/admin", "إدارة المنصة", "admin", "admin"]]
+      : [];
+  const items = sections
+    ? sections
+        .map(
+          ([head, links], i) =>
+            `<div class="sec">${escapeHtml(head)}</div>` +
+            (i === 0 ? lead.concat(links) : links).map(link).join("")
+        )
+        .join("")
+    : lead.concat(navList || []).map(link).join("");
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -366,17 +391,24 @@ function appShell({ title, user, active, body, items: navList = NAV, back = fals
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
+${brandIcons()}
 <style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
 ${brand ? brandHead() : ""}
 </head>
 <body class="app-body${brand ? " brand-suly" : ""}">
 <aside class="sidebar" id="sidebar">
   <a class="brand" href="${back ? "/admin" : "/dashboard"}"><span class="mark">${brand ? brandMark() : "S"}</span><span>${escapeHtml(APP_NAME)}<small>${escapeHtml(BRAND)}</small></span></a>
-  <nav class="snav">${items}${adminLink}</nav>
+  <nav class="snav">${items}</nav>
   <div class="sidebar-foot">
-    ${active === "account" ? `<span class="who">${escapeHtml(user.email)}</span>` : ""}
-    <a href="/support" style="display:flex;align-items:center;gap:8px;color:var(--muted);margin-bottom:7px">${ICONS.help}<span>الدعم والمساعدة</span></a>
-    <a href="/logout" style="display:flex;align-items:center;gap:8px;color:var(--muted)">${ICONS.logout}<span>خروج</span></a>
+    <div class="sbal">
+      <span class="sbl">رصيدك الحالي</span>
+      <b class="sbv">${fmtEgpAuto(user.balance_micros)}</b>
+      <a href="/billing">اشحن رصيدك</a>
+    </div>
+    <div class="sfoot">
+      <a href="/support">${ICONS.help}<span>الدعم</span></a>
+      <a href="/logout">${ICONS.logout}<span>خروج</span></a>
+    </div>
   </div>
 </aside>
 <div class="scrim" id="scrim"></div>
@@ -414,7 +446,7 @@ ${helpBubble()}
 function pageShell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
   const navItems = user
     ? [
-        ["/dashboard", "لوحتي", "dashboard"],
+        ["/dashboard", "لوحة التحكم", "dashboard"],
         ["/usage", "الاستخدام", "usage"],
         ["/docs", "التوثيق", "docs"],
         ["/support", "الدعم", "support"],
@@ -439,6 +471,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true, bran
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
 ${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
+${brandIcons()}
 <style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>
 ${brand ? brandHead() : ""}
 </head>

@@ -6,7 +6,7 @@ import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeM
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity } from "../lib/identity.js";
-import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens } from "../lib/ratelimit.js";
+import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens, freeDailyCap } from "../lib/ratelimit.js";
 
 function errorBody(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
   const payload = { error: { message, type, code: code || type, param } };
@@ -45,9 +45,7 @@ async function authenticate(env, request, url = null) {
     return { error: apiError(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "insufficient_quota", "key_cap_reached") };
   }
   if (row.status !== "active") return { error: apiError(403, "الحساب موقوف. كلم الإدارة.", "permission_error", "account_disabled") };
-  if (!row.email_verified_at) {
-    return { error: apiError(403, "الحساب لسه مش متأكد. أكد بريدك من الموقع الأول.", "permission_error", "email_not_verified") };
-  }
+  // الحساب غير المتأكد مسموح له بالموديل المجاني بس (الفحص في مسار المحادثة).
   // حد الطلبات لكل مفتاح (دلو توكنز في الدقيقة) — 429 مع Retry-After.
   const lim = apiLimits(env);
   const gate = await takeRateToken(env, "k:" + row.key_id, lim.perMinute);
@@ -421,6 +419,26 @@ export async function runChatCompletion(env, user, keyId, body) {
   // سياسة الموديل المجاني: مجاني يعني مجاني — مش بيتحاسب ولا بيتوقف بسقف الرصيد ولا الحد اليومي
   // ولا سقف المفتاح، وبيفضل خاضع لحد الطلبات وحد طول الطلب. أي موديل مدفوع بيتحاسب عادي.
   const freeNow = isFreeNow(model);
+  // أي موديل — مجاني أو مدفوع — محتاج بريد متأكد. المجاني بيفتح مفتاح على طول،
+  // بس أول ما يتكلم لازم الإيميل يكون اتأكد، وإلا أي حد يعمل حسابات وهمية ويضرب السيرفر.
+  if (!user.email_verified_at) {
+    return errorBody(403, "الحساب لسه مش متأكد. أكد بريدك من الموقع الأول وبعدين استخدم المفتاح.", "permission_error", "email_not_verified");
+  }
+  // سقف يومي للمستخدم على الموديل المجاني — بيتظبط من اللوحة.
+  if (freeNow) {
+    const cap = await freeDailyCap(env);
+    const gate = await takeRateToken(env, "freeday:" + user.id, cap, 86400);
+    if (!gate.ok) {
+      return errorBody(
+        429,
+        `وصلت للسقف اليومي (${cap} طلب) على الموديل المجاني. جرّب تاني بكرة.`,
+        "insufficient_quota",
+        "daily_cap_reached",
+        null,
+        { "retry-after": String(gate.retryAfter) }
+      );
+    }
+  }
   if (!freeNow && user.balance_micros <= 0) {
     return errorBody(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
   }
@@ -486,9 +504,22 @@ export async function runChatCompletion(env, user, keyId, body) {
   const flights = enterFlight(flightKey);
   if (flights > lim.inflight) {
     leaveFlight(flightKey);
-    return errorBody(429, "فيه طلبات كتير شغالة في نفس الوقت. استنى الطلبات الحالية تخلص وجرّب تاني.", "rate_limit_error", "too_many_concurrent_requests", null, {
-      "retry-after": "1",
-    });
+    // طابور بدل رفض: بنستنى دورنا لحد ١٢ ثانية. 429 للمستخدم أسوأ من انتظار قصير.
+    const deadline = Date.now() + 12000;
+    let got = false;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 150));
+      if (enterFlight(flightKey) <= lim.inflight) {
+        got = true;
+        break;
+      }
+      leaveFlight(flightKey);
+    }
+    if (!got) {
+      return errorBody(429, "الخدمة مشغولة دلوقتي. جرّب تاني بعد لحظة.", "rate_limit_error", "too_many_concurrent_requests", null, {
+        "retry-after": "2",
+      });
+    }
   }
 
   // سقف المخرجات = أقل ميزانية من الرصيد والحد اليومي وسقف المفتاح.
@@ -587,7 +618,20 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
 
   // موديلات التفكير: لو max_tokens صغير خلص كله على التفكير، المحتوى بيرجع فاضي.
-  // رد فاضي بـ200 مش مفيد لحد — بنرجع خطأ واضح بدل ما نخصم على لا شيء.
+  // بنعيد المحاولة مرة واحدة بحد أكبر بدل ما نرجع للمستخدم رد فاضي أو خطأ.
+  if (!String(out.text || "").trim() && !out.tool_calls && out.finish_reason === "length" && !opts.__retriedEmpty) {
+    const bumped = Math.max(1024, Math.ceil((Number(opts.max_tokens ?? opts.max_completion_tokens) || 0) * 4));
+    try {
+      const retryOpts = { ...opts, max_tokens: bumped, __retriedEmpty: true };
+      delete retryOpts.max_completion_tokens;
+      out = await callModel(env, model, messages, retryOpts);
+      console.log("empty-retry", JSON.stringify({ model: model.name, bumped }));
+    } catch (e) {
+      console.log("empty-retry-failed", String(e?.message || e).slice(0, 160));
+    }
+  }
+
+  // لو لسه فاضي: رد فاضي بـ200 مش مفيد لحد — بنرجع خطأ واضح بدل ما نخصم على لا شيء.
   if (!String(out.text || "").trim() && !out.tool_calls && out.finish_reason === "length") {
     leaveFlight(flightKey);
     await record(env, {
@@ -603,7 +647,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     });
     return errorBody(
       400,
-      "الرد رجع فاضي لأن max_tokens (" + String(opts.max_tokens) + ") خلص كله على التفكير الداخلي للموديل. زوّد max_tokens (جرّب 500 أو أكتر) وجرّب تاني.",
+      "الموديل صرف كل حد التوكنز على التفكير الداخلي قبل ما يكتب رد. زوّد max_tokens (جرّب 1024 أو أكتر) وجرّب تاني.",
       "invalid_request_error",
       "empty_completion"
     );

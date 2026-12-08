@@ -1,6 +1,18 @@
 // حدود الاستخدام: دلو توكنز لكل مفتاح/حساب + عدّاد طلبات شغالة في نفس اللحظة.
 // العدّاد في D1 (مش في الذاكرة) عشان يفضل شغال بين نسخ الـ Worker المختلفة.
 
+import { one } from "./db.js";
+
+/** السقف اليومي للمستخدم على الموديل المجاني. بيتظبط من اللوحة (settings.free_daily_cap). */
+export async function freeDailyCap(env) {
+  try {
+    const row = await one(env, "SELECT value FROM settings WHERE key = 'free_daily_cap'");
+    const n = Number(row && row.value);
+    if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  } catch {}
+  return 300;
+}
+
 function num(v, d) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : d;
@@ -11,7 +23,7 @@ export function apiLimits(env) {
   const e = env || {};
   return {
     perMinute: num(e.RL_PER_MIN, 120),
-    inflight: num(e.RL_INFLIGHT, 8),
+    inflight: num(e.RL_INFLIGHT, 20),
     maxBodyBytes: num(e.MAX_BODY_BYTES, 1_000_000),
     promptTokenCap: num(e.PROMPT_TOKEN_CAP, 50_000),
     maxOutputTokens: num(e.MAX_OUTPUT_TOKENS, 8_192),

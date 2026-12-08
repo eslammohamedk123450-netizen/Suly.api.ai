@@ -1,6 +1,6 @@
 // كل حاجة الدخول والتسجيل هنا. عشان استبدال النظام (مثلاً Supabase) يبقى في مكان واحد.
 import { one, all, run, newId, nowIso } from "../lib/db.js";
-import { hashPassword, verifyPassword, signSession, verifySession } from "../lib/auth.js";
+import { hashPassword, verifyPassword, signSession, verifySession, generateApiKey, sha256Hex } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie, readForm } from "../lib/http.js";
 import { errorPage } from "../ui/pages.js";
 import { signupOpen, consumeInvite, ensureUserInvite } from "../lib/invites.js";
@@ -203,6 +203,27 @@ export async function handleAuth(request, env, url, ctx = null) {
     return await handleGoogle(request, env, url);
   }
 
+  // كابح على مسارات الدخول والتأكيد: حد لكل IP في الدقيقة، قبل أي شغل على الداتابيز أو إرسال بريد.
+  // البوتات كانت بتضرب /login و/verify و/verify/resend بالمئات، وكل ضربة بتكلف استعلام أو إيميل.
+  // /login سقفه أعلى شوية لأن التأخير التدريجي (loginBackoffMs) هو اللي بيقفل التخمين؛
+  // الحد هنا وظيفته يمنع الغرق مش يمنع المستخدم.
+  const AUTH_POST_LIMITS = { "/login": 40, "/signup": 10, "/verify": 15, "/verify/resend": 5, "/forgot": 5 };
+  if (method === "POST" && AUTH_POST_LIMITS[path]) {
+    const rlIp = clientIp(request) || "unknown";
+    const rl = await takeRateToken(env, `authpost:${path}:${rlIp}`, AUTH_POST_LIMITS[path], 60);
+    if (!rl.ok) {
+      const secs = Math.max(1, rl.retryAfter || 60);
+      return html(
+        errorPage({
+          title: "استنى شوية",
+          message: `محاولات كتير من الشبكة دي. استنى ${secs} ثانية وجرّب تاني.`,
+        }),
+        429,
+        { "retry-after": String(secs), "cache-control": "no-store" }
+      );
+    }
+  }
+
   // ---------- تأكيد البريد ----------
   if (path === "/verify") {
     const user = await currentUser(env, request);
@@ -210,6 +231,12 @@ export async function handleAuth(request, env, url, ctx = null) {
     if (isVerified(user)) return redirect("/dashboard");
     if (method === "GET") {
       const err = url.searchParams.get("err") || "";
+      // المفتاح اللي اتعمل مع التسجيل بيتعرض مرة واحدة هنا وبعدها الكوكي بيتشال.
+      let newKey = "";
+      try {
+        const raw = parseCookies(request)["suly_newkey"] || "";
+        if (raw) newKey = decodeURIComponent(raw);
+      } catch {}
       return html(
         codePage({
           mode: "verify",
@@ -218,7 +245,10 @@ export async function handleAuth(request, env, url, ctx = null) {
           sent: url.searchParams.get("sent") === "1",
           cooldown: await cooldownLeft(env, user.id, "verify"),
           mailerDown,
-        })
+          newKey,
+        }),
+        200,
+        newKey ? { "set-cookie": clearCookie("suly_newkey") } : {}
       );
     }
     const form = await readForm(request);
@@ -501,10 +531,27 @@ export async function handleAuth(request, env, url, ctx = null) {
     );
     const created = await one(env, "SELECT * FROM users WHERE id = ?", [id]);
     await ensureUserInvite(env, created);
+
+    // مفتاح جاهز من أول لحظة: بيتعمل مع الحساب، وبيتعرض مرة واحدة على صفحة التأكيد.
+    let newKeyPlain = "";
+    try {
+      const made = generateApiKey();
+      await run(
+        env,
+        `INSERT INTO api_keys (id, user_id, key_hash, key_prefix, key_last4, label, status, created_at, cap_micros, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'active', ?, 0, NULL)`,
+        [newId("key_"), id, await sha256Hex(made.plain), made.prefix, made.last4, "المفتاح الأول", nowIso()]
+      );
+      newKeyPlain = made.plain;
+    } catch {}
+
     const cookie = setCookie(COOKIE, await signSession(secret(env), id, 0));
     const sent = await sendCode(env, { user: created, purpose: "verify", request });
     const q = sent.ok && (sent.delivered || mailerDown) ? "sent=1" : sent.ok ? "sent=1&err=" + encodeURIComponent("الحساب اتعمل، بس الكود مش اتبعت — خدمة البريد فيها مشكلة. جرّب \"ابعت كود جديد\" أو كلّم الدعم.") : "err=" + encodeURIComponent(codeMessage(sent.error));
-    return redirect("/verify?" + q, { "set-cookie": cookie });
+    const headers = new Headers({ location: "/verify?" + q });
+    headers.append("set-cookie", cookie);
+    if (newKeyPlain) headers.append("set-cookie", setCookie("suly_newkey", newKeyPlain, { maxAge: 3600 }));
+    return new Response(null, { status: 303, headers });
   }
 
   if (path === "/logout") {

@@ -34,11 +34,16 @@ export function landing({ models }) {
       </div>`
     )
     .join("");
+  const freeOne = models.find((m) => m.freeNow);
+  const freeLine = freeOne
+    ? `<div class="flash ok" style="margin:14px 0 0">${escapeHtml(freeOne.label)} مجانية مؤقتًا للتطوير${freeOne.freeLabel ? ` لحد ${escapeHtml(freeOne.freeLabel)}` : ""} — اعمل حساب، خد مفتاحك على طول، وابدأ.</div>`
+    : "";
   const body = `
   <section class="hero">
     <span class="pill">بوابة موديلات — ${escapeHtml(BRAND)}</span>
     <h1>وصول للموديلات<br>بمفاتيحك</h1>
     <p class="lead">سجّل، خُد مفتاح API، وابدأ تبعت طلباتك على موديلاتنا بأسماء ثابتة.</p>
+    ${freeLine}
     <div class="cta">
       <a class="btn btn-primary" href="/signup">إنشاء حساب</a>
       <a class="btn" href="/docs">شوف التوثيق</a>
@@ -184,7 +189,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   </style>
   ${flash}
   <div class="dash">
-  <div class="dtopbar"><h1>لوحتي</h1></div>
+  <div class="dtopbar"><h1>لوحة التحكم</h1></div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
 
   <div class="dtiles">
@@ -349,7 +354,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
     <a class="btn btn-sm" href="/admin">افتح لوحة التحكم</a>
   </div>` : ""}
   </div>`;
-  return shell({ title: "لوحتي", user, active: "dashboard", body, brand: true });
+  return shell({ title: "لوحة التحكم", user, active: "dashboard", body, brand: true });
 }
 
 export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "" }) {
@@ -636,15 +641,6 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
       ${ERRORS.map((e) => `<tr><td class="num">${escapeHtml(e.status)}</td><td class="mono small">${escapeHtml(e.code)}</td><td>${escapeHtml(e.meaning)}</td><td>${escapeHtml(e.fix)}</td></tr>`).join("")}
     </tbody></table>
     <p class="small muted" style="margin-top:10px">الأخطاء بترجع بنفس شكل OpenAI: <span class="mono">{"error": {"message": "...", "type": "...", "code": "..."}}</span></p>
-  </div>
-
-  <div class="card">
-    <h2>ملاحظات المرحلة الأولى</h2>
-    <ul class="list-reset small muted">
-      <li>مفاتيح متعددة لكل حساب: كل مفتاح بتسمية، وتقدر توقف أي واحد لوحده من غير ما تأثر على الباقي. المفتاح الكامل بيظهر وقت الإنشاء بس.</li>
-      <li>الردود غير متدفقة (non-streaming) في المرحلة دي.</li>
-      <li>مفيش دفع داخل الموقع — الرصيد بيتضاف من الإدارة.</li>
-    </ul>
   </div>`;
   return shell({ title: "التوثيق", user, active: "docs", body });
 }
@@ -880,6 +876,29 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
   .keys .dlgfoot{display:flex;gap:8px;justify-content:flex-start;margin-top:16px}
   .keys .dlgfoot .btn{height:40px;padding:0 20px}
   .keys .customdate{display:none}
+  /* نافذة الإنشاء: حالتين في نفس النافذة، بهدوء وترتيب زي المرجع */
+  .keys #createKey .dlg{padding:24px 20px 18px}
+  .keys #createKey h3{margin:0 0 7px;font-size:19px;line-height:1.35;letter-spacing:-.2px}
+  .keys #createKey .ckhead{display:flex;align-items:center;gap:8px}
+  .keys #createKey .ckhead svg{width:20px;height:20px;flex:0 0 20px;color:var(--accent)}
+  .keys #createKey .dsub{margin:0 0 20px;font-size:12.5px;line-height:1.75;color:var(--muted)}
+  .keys #createKey .fld{margin-bottom:16px}
+  .keys #createKey .fld label{font-size:12.5px;font-weight:700;margin-bottom:7px;color:var(--text)}
+  .keys #createKey .fld input,.keys #createKey .fld select{height:46px;border-radius:11px;background:#F6F8FB;border:1px solid #E6EBF3;box-shadow:none;padding:0 13px}
+  .keys #createKey .fld input::placeholder{color:#9AA6B8}
+  .keys #createKey .fld input:focus,.keys #createKey .fld select:focus{background:#fff;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+  .keys #createKey .fld .hint{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.6}
+  .keys #createKey .dlgfoot{display:block;margin-top:22px}
+  .keys #createKey .dlgfoot .btn-primary{width:100%;height:46px;border-radius:11px;font-size:14px;justify-content:center;box-shadow:0 10px 24px -12px color-mix(in srgb,var(--accent) 70%,transparent)}
+  .keys #createKey .dlgfoot .btn[data-close]{display:block;width:100%;height:auto;margin-top:8px;padding:9px 0;background:none;border:0;box-shadow:none;color:var(--muted);font-size:12.5px;font-weight:700}
+  .keys #createKey .dlgfoot .btn[data-close]:hover{color:var(--text);background:none}
+  .keys .keybox-done{position:relative;background:#F6F8FB;border:1px solid #E6EBF3;border-radius:12px;padding:14px 14px 14px 50px;margin-bottom:4px}
+  .keys .keybox-done code{display:block;direction:ltr;unicode-bidi:isolate;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.7;color:var(--text);white-space:normal;overflow-wrap:anywhere;word-break:break-all;background:none;border:0;padding:0}
+  .keys .ckcopy{position:absolute;top:10px;left:10px;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid #E1E8F2;background:#fff;color:#5B6B84;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+  .keys .ckcopy:hover{background:#EEF3FF;border-color:#C9D6FF;color:var(--accent)}
+  .keys .ckcopy svg{width:15px;height:15px}
+  .keys .ckcopy.done{color:#12B76A;border-color:#BFE9D2;background:#F1FCF6}
+  .keys #ckDone .ckfull{width:100%}
   .keys .newkey{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line2));background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
   </style>
   <div class="keys">
@@ -934,6 +953,12 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
   </dialog>
 
   <dialog id="createKey">
+    <div class="dlg" id="ckDone" hidden>
+      <h3 class="ckhead"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>احفظ مفتاحك الآن</h3>
+      <p class="dsub">دي المرة الوحيدة اللي المفتاح هيظهر فيها. انسخه واحفظه في مكان آمن — لو ضاع، مش هيظهر تاني.</p>
+      <div class="keybox-done"><code id="ckKey"></code><button class="ckcopy" type="button" id="ckCopy" aria-label="نسخ المفتاح"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-9A1.5 1.5 0 0 1 5.5 3h9A1.5 1.5 0 0 1 16 4.5V5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button></div>
+      <div class="dlgfoot"><button class="btn btn-primary ckfull" type="button" id="ckClose">تم الحفظ</button></div>
+    </div>
     <form class="dlg" method="post" action="/keys/create">
       <h3>إنشاء مفتاح API جديد</h3>
       <p class="dsub">حدّد اسمًا واضحًا، وسقف استهلاك اختياري، ومدة صلاحية للمفتاح.</p>
@@ -1008,6 +1033,79 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
         try { sessionStorage.setItem("suly-pg-key", a.getAttribute("data-trykey") || ""); } catch (e) {}
       });
     });
+    // إنشاء المفتاح من غير ما النافذة تقفل: الرد JSON والمفتاح بيترسم جوه نفس النافذة.
+    if (create) {
+      var ckForm = create.querySelector("form");
+      var ckDone = create.querySelector("#ckDone");
+      var ckKey = create.querySelector("#ckKey");
+      var cpTip = document.createElement("p");
+      cpTip.className = "small";
+      cpTip.style.cssText = "color:#12B76A;margin:8px 0 0;font-weight:700";
+      cpTip.hidden = true;
+      var ckErr = document.createElement("p");
+      ckErr.className = "small";
+      ckErr.style.cssText = "color:#B42318;margin:6px 0 0";
+      ckErr.hidden = true;
+      if (ckForm) ckForm.appendChild(ckErr);
+      if (ckDone) ckDone.appendChild(cpTip);
+      var ckReset = function () {
+        if (ckDone) ckDone.hidden = true;
+        if (ckForm) { ckForm.hidden = false; var b = ckForm.querySelector("button[type=submit]"); if (b) { b.disabled = false; b.textContent = "إنشاء"; } }
+        if (ckErr) ckErr.hidden = true;
+      };
+      var ckOpen = document.getElementById("openCreate");
+      if (ckOpen) ckOpen.addEventListener("click", ckReset);
+      if (ckForm) ckForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var labelInput = ckForm.querySelector("[name=label]");
+        var label = String((labelInput && labelInput.value) || "").trim();
+        if (!label) { ckErr.textContent = "اكتب اسم للمفتاح الأول."; ckErr.hidden = false; return; }
+        ckErr.hidden = true;
+        var btn = ckForm.querySelector("button[type=submit]");
+        if (btn) { btn.disabled = true; btn.textContent = "بجهّز المفتاح…"; }
+        var body = "label=" + encodeURIComponent(label) +
+          "&cap_egp=" + encodeURIComponent(String((ckForm.querySelector("[name=cap_egp]") || {}).value || "")) +
+          "&validity=" + encodeURIComponent(String((ckForm.querySelector("[name=validity]") || {}).value || "")) +
+          "&custom_date=" + encodeURIComponent(String((ckForm.querySelector("[name=custom_date]") || {}).value || ""));
+        fetch("/keys/create", {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", "x-keys-dialog": "1" },
+          body: body
+        })
+          .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+          .then(function (res) {
+            if (res && res.ok && res.key) {
+              if (ckKey) ckKey.textContent = res.key;
+              if (ckForm) ckForm.hidden = true;
+              if (ckDone) ckDone.hidden = false;
+              var cp = create.querySelector("#ckCopy");
+              if (cp) {
+                cp.onclick = function () {
+                  try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(res.key);
+                    else { var t = document.createElement("textarea"); t.value = res.key; document.body.appendChild(t); t.select(); document.execCommand("copy"); document.body.removeChild(t); }
+                  } catch (err) {}
+                  cp.classList.add("done");
+                  if (cpTip) { cpTip.textContent = "تم النسخ ✓"; cpTip.hidden = false; }
+                  setTimeout(function () { cp.classList.remove("done"); if (cpTip) cpTip.hidden = true; }, 1800);
+                };
+              }
+              var closeBtn = create.querySelector("#ckClose");
+              if (closeBtn) closeBtn.onclick = function () { create.close(); };
+            } else {
+              if (btn) { btn.disabled = false; btn.textContent = "إنشاء"; }
+              ckErr.textContent = (res && res.message) || "مش قادر أعمل مفتاح دلوقتي. جرّب تاني.";
+              ckErr.hidden = false;
+            }
+          })
+          .catch(function () {
+            if (btn) { btn.disabled = false; btn.textContent = "إنشاء"; }
+            ckErr.textContent = "مش قادر أوصل للسيرفر دلوقتي. جرّب تاني بعد لحظة.";
+            ckErr.hidden = false;
+          });
+      });
+    }
+
     var sel = edit && edit.querySelector("[name=validity]");
     var cd2 = edit && edit.querySelector(".customdate");
     if (sel && cd2) {
