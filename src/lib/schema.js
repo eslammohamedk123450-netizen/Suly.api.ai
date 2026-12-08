@@ -180,6 +180,7 @@ const ALTERS = [
   "ALTER TABLE api_keys ADD COLUMN expires_at TEXT",
   "ALTER TABLE api_keys ADD COLUMN key_last4 TEXT",
   "ALTER TABLE users ADD COLUMN session_epoch INTEGER DEFAULT 0",
+  "ALTER TABLE users ADD COLUMN verify_reminder_at TEXT",
   "ALTER TABLE users ADD COLUMN spent_micros INTEGER DEFAULT 0",
   "ALTER TABLE api_keys ADD COLUMN spent_micros INTEGER DEFAULT 0",
 ];

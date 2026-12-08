@@ -136,6 +136,20 @@ a.urow:hover{border-color:var(--accent-line);box-shadow:0 10px 24px -18px rgba(1
   .unum .ul{display:block}
   .uchev{display:none}
 }
+/* تبويب «المحذوفة» وكارت الحساب المحذوف مع زرار الاسترجاع. */
+.utabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+.utab{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--panel);
+  color:var(--text);border-radius:11px;padding:8px 13px;font-size:13px;font-weight:700;text-decoration:none}
+.utab b{font-size:11.5px;font-weight:800;color:var(--muted)}
+.utab.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.utab.on b{color:rgba(255,255,255,.85)}
+.drow{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+  border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px;margin-bottom:9px}
+.dlink{display:flex;gap:10px;align-items:center;min-width:0;flex:1 1 200px;color:inherit;text-decoration:none}
+.dmeta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.drow form{margin:0}
+.drow button{min-height:38px;padding:0 16px}
+@media(max-width:640px){.drow{align-items:stretch}.drow form,.drow button{width:100%}}
 /* صفحة سجل المستخدم على الموبايل: الأرقام في شبكة ٢×٢ بمقاس متوسط. */
 @media(max-width:640px){
   .grid.c4{grid-template-columns:1fr 1fr;gap:8px}
@@ -437,6 +451,10 @@ export function adminPage({
   providers = [],
   providerKeys = {},
   users = [],
+  deletedUsers = [],
+  userTab = "live",
+  liveTotal = null,
+  deletedTotal = null,
   invites = [],
   topups = [],
   log = [],
@@ -598,6 +616,33 @@ export function adminPage({
         })
         .join("")
     : `<p class="small muted center" style="margin:18px 0">${userQuery ? "مفيش حساب بالاسم أو البريد ده." : "مفيش مستخدمين."}</p>`;
+
+  // الحسابات المحذوفة: قايمة لوحدها، ومعاها تاريخ المسح النهائي وزرار استرجاع واضح.
+  const deletedRows = deletedUsers.length
+    ? deletedUsers
+        .map((u) => {
+          const initial = escapeHtml(String(u.name || u.email || "?").trim().charAt(0).toUpperCase() || "?");
+          return `<div class="drow">
+        <div style="min-width:0;flex:1 1 200px">
+          <a class="dlink" href="/admin/users/${escapeHtml(u.id)}">
+            <span class="uav">${initial}</span>
+            <span class="uinfo"><span class="uname">${escapeHtml(u.name || "—")}</span>
+            <span class="small muted mono" dir="ltr">${escapeHtml(u.email)}</span></span>
+          </a>
+          <div class="dmeta">
+            <span class="badge bad">محذوف</span>
+            <span class="small muted">${u.purge_after ? "مسح نهائي " + escapeHtml(String(u.purge_after).slice(0, 10)) : "مفيش تاريخ مسح"}</span>
+            <span class="small muted">الرصيد ${fmtEgpAuto(u.balance_micros)}</span>
+          </div>
+        </div>
+        <form method="post" action="/admin/users/${escapeHtml(u.id)}/restore">
+          <input type="hidden" name="back" value="deleted">
+          <button class="btn-ok" type="submit">استرجاع الحساب</button>
+        </form>
+      </div>`;
+        })
+        .join("")
+    : `<p class="small muted center" style="margin:18px 0">${userQuery ? "مفيش حساب محذوف بالاسم أو البريد ده." : "مفيش حسابات محذوفة."}</p>`;
 
   const pending = topups.filter((t) => t.status === "pending" || t.status === "review");
   const topupRows = topups.length
@@ -791,16 +836,32 @@ export function adminPage({
     </table></div>
   </div>`;
 
+  const liveCount = liveTotal === null ? users.length : liveTotal;
+  const delCount = deletedTotal === null ? deletedUsers.length : deletedTotal;
   const usersCard = `<div class="card">
-    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${users.length} حساب${userQuery ? ` · بحث: ${escapeHtml(userQuery)}` : ""} · اضغط على أي حساب تفتح صفحته وتعدّل منه</span></div>
+    <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${liveCount} حساب شغال${delCount ? ` · ${delCount} محذوف` : ""}${userQuery ? ` · بحث: ${escapeHtml(userQuery)}` : ""} · اضغط على أي حساب تفتح صفحته وتعدّل منه</span></div>
+    <div class="utabs">
+      <a class="utab ${userTab === "deleted" ? "" : "on"}" href="/admin/users">المستخدمون <b>${liveCount}</b></a>
+      <a class="utab ${userTab === "deleted" ? "on" : ""}" href="/admin/users?tab=deleted">المحذوفة <b>${delCount}</b></a>
+    </div>
+    ${
+      userTab === "deleted"
+        ? `<p class="small muted" style="margin:0 0 12px">الحسابات دي مقفولة ومتشالة من القايمة الأساسية، ولسه في فترة السماح. «استرجاع الحساب» بيرجّعها فورًا قبل تاريخ المسح النهائي.</p>
     <form method="get" action="/admin/users" class="usearch" onsubmit="return false">
+      <input type="hidden" name="tab" value="deleted">
+      <input id="uSearch" name="q" value="${escapeHtml(userQuery)}" placeholder="ابحث بالاسم أو البريد — بتفلتر وانت بتكتب" aria-label="بحث في الحسابات المحذوفة" autocomplete="off">
+    </form>
+    <p id="uEmpty" class="small muted center" style="display:none;margin:14px 0">مفيش حساب مطابق للبحث.</p>
+    ${deletedRows}`
+        : `<form method="get" action="/admin/users" class="usearch" onsubmit="return false">
       <input id="uSearch" name="q" value="${escapeHtml(userQuery)}" placeholder="ابحث بالاسم أو البريد — بتفلتر وانت بتكتب" aria-label="بحث في المستخدمين" autocomplete="off">
     </form>
     <p id="uEmpty" class="small muted center" style="display:none;margin:14px 0">مفيش حساب مطابق للبحث.</p>
     <div class="uhead">
       <span>الحساب</span><span>النوع</span><span>الحالة</span><span class="num">الرصيد</span><span class="num">آخر استخدام</span><span></span>
     </div>
-    ${userRows}
+    ${userRows}`
+    }
   </div>
   <script>
   (function () {
@@ -1049,7 +1110,10 @@ export function adminPage({
       ${target.role === "admin" ? "" : `<div class="card" style="border-color:#f0b4ae">
         <div class="sec-title"><h2>حذف الحساب</h2><span class="badge bad">حذف مؤجل · ${escapeHtml(String(graceDays))} يوم</span></div>
         ${target.status === "deleted"
-          ? `<p class="small">الحساب ده مقفول ومحذوف من القايمة، وبيتمسح نهائي في <b>${escapeHtml(String(target.purge_after || "").slice(0, 10) || "—")}</b>. لحد التاريخ ده تقدر ترجّعه بالزرار اللي فوق.</p>`
+          ? `<p class="small">الحساب ده مقفول ومتشال من قايمة المستخدمين، وبيتمسح نهائي في <b>${escapeHtml(String(target.purge_after || "").slice(0, 10) || "—")}</b>. لحد التاريخ ده تقدر ترجّعه في أي وقت.</p>
+        <form method="post" action="/admin/users/${escapeHtml(target.id)}/restore" style="margin-top:10px">
+          <button class="btn-ok" type="submit">استرجاع الحساب</button>
+        </form>`
           : `<p class="small">الحساب بيتقفل فورًا (مش هيقدر يدخل ولا يستخدم مفاتيحه)، وبيتشال من القايمة، وبيتمسح نهائي بعد <b>${escapeHtml(String(graceDays))}</b> يوم. تقدر ترجّعه في أي وقت قبل كده.</p>
         ${Number(target.balance_micros) > 0 ? `<div class="flash err" style="margin:8px 0">الحساب فيه رصيد <b>${escapeHtml(fmtEgpAuto(target.balance_micros))}</b> — لو اتشال نهائي الرصيد ده بيضيع ومش بيرجع.</div>` : ""}
         <form method="post" action="/admin/users/${escapeHtml(target.id)}/delete" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">

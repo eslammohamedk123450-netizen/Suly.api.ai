@@ -138,9 +138,14 @@ export default {
     }
     // الحذف المؤجل: أي حساب خلصت فترة سماحه بيتمسح نهائي في الكرون اليومي.
     try {
-      const { purgeDueAccounts } = await import("./lib/account.js");
+      const { purgeDueAccounts, remindUnverified, purgeUnverified } = await import("./lib/account.js");
       const purged = await purgeDueAccounts(env);
       if (purged) console.log("purged-accounts", purged);
+      // تنظيف اللي سجّلوا وعمرهم ما أكّدوا الإيميل: تذكير قبل الحذف بيوم، وحذف بعد المدة.
+      const rem = await remindUnverified(env);
+      if (rem.candidates) console.log("unverified-reminders", rem.candidates, "sent", rem.sent, "failed", rem.failed);
+      const purgedUnverified = await purgeUnverified(env);
+      if (purgedUnverified) console.log("purged-unverified", purgedUnverified);
     } catch (err) {
       console.error("purge-failed", err && err.stack ? err.stack : err);
     }

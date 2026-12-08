@@ -77,7 +77,22 @@ ok("صفحة المستخدم بتقول محذوف + تاريخ المسح", /�
 ok("كارت الحذف فيه تأكيد بالبريد (قبل الحذف)", preDeleteHasConfirm);
 r = await req("/admin/log", { cookie: adminCookie }).catch(() => ({ text: "" }));
 
+// 4ب) المحذوف بيتشال من القايمة الأساسية ويظهر في تبويب «المحذوفة»
+r = await req("/admin/users", { cookie: adminCookie });
+ok("المحذوف مش في القايمة الأساسية", !r.text.includes(userEmail), `status=${r.status}`);
+ok("القايمة الأساسية فيها تبويب المحذوفة", r.text.includes("tab=deleted") && r.text.includes("المحذوفة"));
+r = await req("/admin/users?tab=deleted", { cookie: adminCookie });
+ok("تبويب المحذوفة بيعرض الحساب", r.text.includes(userEmail), `status=${r.status}`);
+ok("تبويب المحذوفة فيه تاريخ المسح", /مسح نهائي/.test(r.text));
+ok("تبويب المحذوفة فيه زرار استرجاع", r.text.includes(`/users/${userId}/restore`) && /استرجاع الحساب/.test(r.text));
+r = await req(`/admin/users/${userId}`, { cookie: adminCookie });
+ok("كارت الحذف فيه زرار استرجاع (مش كلام عن زرار فوق)", r.text.includes(`/users/${userId}/restore`) && !/بالزرار اللي فوق/.test(r.text));
+
 // 5) استرجاع
+r = await req(`/admin/users/${userId}/restore`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({ back: "deleted" }) });
+ok("الاسترجاع من تبويب المحذوفة بيرجع للتبويب", r.status === 303 && /tab=deleted/.test(r.location) && /ok=/.test(r.location), `loc=${r.location}`);
+r = await req("/admin/users", { cookie: adminCookie });
+ok("بعد الاسترجاع رجع للقايمة الأساسية", r.text.includes(userEmail));
 r = await req(`/admin/users/${userId}/restore`, { method: "POST", cookie: adminCookie, body: new URLSearchParams({}) });
 ok("POST restore 303", r.status === 303 && /ok=/.test(r.location), `status=${r.status} loc=${r.location}`);
 r = await req("/login", { method: "POST", body: new URLSearchParams({ email: userEmail, password }) });

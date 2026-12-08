@@ -951,8 +951,11 @@ export async function handleWeb(request, env, url) {
          FROM users u ORDER BY u.created_at ASC`,
       [today]
     );
+    // الحسابات المحذوفة ليها قسم لوحده، والقايمة الأساسية فيها الحسابات الشغالة بس.
+    const liveUsers = users.filter((u) => u.status !== "deleted");
+    const deletedUsers = users.filter((u) => u.status === "deleted");
     const totals = {
-      users: users.length,
+      users: liveUsers.length,
       requests: users.reduce((a, u) => a + (u.request_count || 0), 0),
       spend: users.reduce((a, u) => a + (u.total_spend || 0), 0),
       balances: users.reduce((a, u) => a + (u.balance_micros || 0), 0),
@@ -962,14 +965,15 @@ export async function handleWeb(request, env, url) {
     const ownerRow = await one(env, "SELECT id FROM users WHERE role = 'admin' ORDER BY created_at ASC LIMIT 1");
     const ownerId = ownerRow ? ownerRow.id : "";
 
-    // بحث في قائمة المستخدمين بالاسم أو البريد.
+    // بحث في قائمة المستخدمين بالاسم أو البريد (بيشتغل في القايمة وفي المحذوفة).
     const userQuery = String(url.searchParams.get("q") || "").trim();
-    const usersFiltered = userQuery
-      ? users.filter((u) => {
-          const q = userQuery.toLowerCase();
-          return String(u.name || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q);
-        })
-      : users;
+    const matchUser = (u) => {
+      const q = userQuery.toLowerCase();
+      return String(u.name || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q);
+    };
+    const userTab = String(url.searchParams.get("tab") || "") === "deleted" ? "deleted" : "live";
+    const usersFiltered = userQuery ? liveUsers.filter(matchUser) : liveUsers;
+    const deletedFiltered = userQuery ? deletedUsers.filter(matchUser) : deletedUsers;
 
     let familyList = [], modelList = [], providerList = [], providerKeys = {}, providerHealth = {}, invites = [], topups = [], log = [];
     let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0, targetKeyList = [];
@@ -1122,7 +1126,7 @@ export async function handleWeb(request, env, url) {
 
     return html(
       adminUi.adminPage({
-        admin, section, users: usersFiltered, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
+        admin, section, users: usersFiltered, deletedUsers: deletedFiltered, userTab, liveTotal: liveUsers.length, deletedTotal: deletedUsers.length, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
@@ -1310,6 +1314,26 @@ export async function handleWeb(request, env, url) {
     if (response) return response;
     const done = await applySchema(env);
     return redirect("/admin/settings?ok=" + encodeURIComponent(`تم تحديث قاعدة البيانات (${done.length} خطوة).`));
+  }
+
+  // تشغيل تنظيف الحسابات غير الموثّقة على الطلب (نفس اللي الكرون اليومي بيعمله).
+  if (path === "/admin/maintenance/unverified" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const { remindUnverified, purgeUnverified, UNVERIFIED } = await import("../lib/account.js");
+    const rem = await remindUnverified(env);
+    const deleted = await purgeUnverified(env);
+    const out = {
+      after_days: UNVERIFIED.deleteAfterDays,
+      remind_before_days: UNVERIFIED.remindBeforeDays,
+      candidates: rem.candidates,
+      reminders_sent: rem.sent,
+      reminders_failed: rem.failed,
+      deleted,
+    };
+    return new Response(JSON.stringify(out), {
+      headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    });
   }
 
   if (path === "/admin/families" && method === "POST") {
@@ -1661,6 +1685,9 @@ export async function handleWeb(request, env, url) {
         await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
           newId("log_"), admin.id, "restore", target.id, "", now,
         ]);
+        if (String(form.get("back") || "") === "deleted") {
+          return redirect("/admin/users?tab=deleted&ok=" + encodeURIComponent(`تم استرجاع ${target.email} — رجع لقايمة المستخدمين.`));
+        }
         return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم استرجاع ${target.email}`));
       }
     }
