@@ -1902,7 +1902,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
       </div>`
     : "";
 
-  const amountBtns = presets.map((egp) => `<button class="amt" type="button" data-amt="${egp}"><b>${egp}</b><small>ج.م</small></button>`).join("");
+  const amountBtns = presets.map((egp) => `<button class="amt" type="button" data-amt="${egp}" aria-label="${egp} جنيه"><b>${egp}</b></button>`).join("");
   const minTxt = Number(TOPUP_MIN_EGP).toFixed(2);
   const maxTxt = String(TOPUP_MAX_EGP).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + ".00";
 
@@ -1964,6 +1964,10 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .tbox .tsub{font-size:13px;color:var(--muted);margin:0 0 4px;line-height:1.6}
   .tbox textarea{width:100%;min-height:62px;padding:10px 12px;border-radius:11px;border:1px solid var(--line2);background:var(--bg2);font:inherit;font-size:14px;color:var(--text);resize:vertical;box-sizing:border-box}
   .tbox .amt-row{margin-top:8px}
+  .tbox .qchips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+  .tbox .qchips .amt{min-width:0;height:40px;padding:0;justify-content:center}
+  .tbox .qchips .amt b{font-size:14px;font-weight:800}
+  .tbox .tstep{margin:14px 0 6px}
   .paynum{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px}
   .paynum .plab{grid-column:1 / -1;font-size:12.5px;color:var(--muted)}
   .paynum .pval{grid-column:1;font-size:19px;font-weight:800;letter-spacing:1px;direction:ltr;text-align:left;unicode-bidi:isolate}
@@ -2018,7 +2022,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
       <form method="post" action="/billing/topup/submit" id="tform">
         <div class="tstep">المبلغ (ج.م)</div>
         <input id="amtInput" name="amount" inputmode="decimal" autocomplete="off" placeholder="مثال: 100" dir="ltr" aria-label="المبلغ بالجنيه" required>
-        <div class="amt-row">${amountBtns}</div>
+        <div class="amt-row qchips">${amountBtns}</div>
         <p class="small muted" style="margin:8px 0 0">أقل مبلغ للشحن: ${minTxt} ج.م — أقصى مبلغ: ${maxTxt} ج.م</p>
 
         <div class="tstep">وسيلة الدفع</div>
