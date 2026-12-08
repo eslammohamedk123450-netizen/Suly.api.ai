@@ -10,7 +10,19 @@ const DEFAULT_GRACE_DAYS = 30;
 export const UNVERIFIED = {
   deleteAfterDays: 7, // بعد كام يوم من التسجيل بيتمسح لو لسه مش موثّق
   remindBeforeDays: 1, // قبل الحذف بكام يوم يتبعت تذكير (إيميل تأكيد جديد بكود شغّال)
+  // الحسابات المسجّلة في أو قبل اليوم ده مستثناة نهائي (سولي طلب يسيب اللي موجودين زي ما هما).
+  exemptThrough: "2026-12-08", // بتوقيت القاهرة
 };
+
+/** أول لحظة مش مستثناة: أي حساب اتسجل قبلها بيتساب زي ما هو، مفيش تذكير ولا حذف. */
+export async function exemptCutoff(env) {
+  try {
+    const row = await one(env, "SELECT value FROM settings WHERE key = 'unverified_exempt_before'");
+    const v = String(row?.value || "").trim();
+    if (v && !Number.isNaN(Date.parse(v))) return new Date(Date.parse(v)).toISOString();
+  } catch {}
+  return new Date(Date.parse(UNVERIFIED.exemptThrough + "T00:00:00+02:00") + 86400000).toISOString();
+}
 
 /** فترة السماح بالأيام قبل المسح النهائي (٣٠ افتراضيًا، وقابلة للتغيير من إعدادات الأدمن). */
 export async function graceDays(env) {
@@ -81,6 +93,7 @@ const daysAgo = (days) => new Date(Date.now() - days * 86400000).toISOString();
 
 /** حسابات عدّت المدة ولسه مش موثّقة، برصيد صفر وبدون أي طلبات، ومش أدمن/مالك. */
 export async function unverifiedDue(env) {
+  const keep = await exemptCutoff(env);
   return await all(
     env,
     `SELECT u.id, u.email, u.created_at FROM users u
@@ -89,15 +102,17 @@ export async function unverifiedDue(env) {
         AND u.status <> 'deleted'
         AND COALESCE(u.balance_micros, 0) = 0
         AND u.created_at <= ?
+        AND u.created_at >= ?
         AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.user_id = u.id)
       ORDER BY u.created_at ASC LIMIT 200`,
-    [daysAgo(UNVERIFIED.deleteAfterDays)]
+    [daysAgo(UNVERIFIED.deleteAfterDays), keep]
   );
 }
 
 /** اللي المفروض ياخدوا تذكير النهارده: عدّوا (المدة − يوم) ولسه ما اتبعتلهمش تذكير. */
 export async function unverifiedToRemind(env) {
   const cutoff = daysAgo(UNVERIFIED.deleteAfterDays - UNVERIFIED.remindBeforeDays);
+  const keep = await exemptCutoff(env);
   return await all(
     env,
     `SELECT u.id, u.email, u.name FROM users u
@@ -107,9 +122,10 @@ export async function unverifiedToRemind(env) {
         AND u.verify_reminder_at IS NULL
         AND u.created_at <= ?
         AND u.created_at > ?
+        AND u.created_at >= ?
         AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.user_id = u.id)
       ORDER BY u.created_at ASC LIMIT 200`,
-    [cutoff, daysAgo(UNVERIFIED.deleteAfterDays)]
+    [cutoff, daysAgo(UNVERIFIED.deleteAfterDays), keep]
   );
 }
 

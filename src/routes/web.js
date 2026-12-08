@@ -10,7 +10,7 @@ import { listProviders, listProviderKeys, addProvider, addProviderKey, setProvid
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
 import { applySchema } from "../lib/schema.js";
-import { graceDays as accountGraceDays, UNVERIFIED } from "../lib/account.js";
+import { graceDays as accountGraceDays, UNVERIFIED, exemptCutoff } from "../lib/account.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
@@ -972,6 +972,9 @@ export async function handleWeb(request, env, url) {
       return String(u.name || "").toLowerCase().includes(q) || String(u.email || "").toLowerCase().includes(q);
     };
     const userTab = String(url.searchParams.get("tab") || "") === "deleted" ? "deleted" : "live";
+    const unverifiedExempt = await exemptCutoff(env);
+    // آخر يوم مستثنى (للعرض): اللحظة اللي قبل بداية القاعدة بيوم واحد.
+    const unverifiedExemptDay = new Date(Date.parse(unverifiedExempt) - 1).toISOString().slice(0, 10);
     const usersFiltered = userQuery ? liveUsers.filter(matchUser) : liveUsers;
     const deletedFiltered = userQuery ? deletedUsers.filter(matchUser) : deletedUsers;
 
@@ -1126,7 +1129,7 @@ export async function handleWeb(request, env, url) {
 
     return html(
       adminUi.adminPage({
-        admin, section, users: usersFiltered, deletedUsers: deletedFiltered, userTab, liveTotal: liveUsers.length, deletedTotal: deletedUsers.length, unverifiedDays: UNVERIFIED.deleteAfterDays, unverifiedRemind: UNVERIFIED.remindBeforeDays, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
+        admin, section, users: usersFiltered, deletedUsers: deletedFiltered, userTab, liveTotal: liveUsers.length, deletedTotal: deletedUsers.length, unverifiedDays: UNVERIFIED.deleteAfterDays, unverifiedRemind: UNVERIFIED.remindBeforeDays, unverifiedExemptDay, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
@@ -1320,12 +1323,14 @@ export async function handleWeb(request, env, url) {
   if (path === "/admin/maintenance/unverified" && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const { remindUnverified, purgeUnverified, UNVERIFIED } = await import("../lib/account.js");
+    const { remindUnverified, purgeUnverified, UNVERIFIED, exemptCutoff } = await import("../lib/account.js");
+    const exemptBefore = await exemptCutoff(env);
     const rem = await remindUnverified(env);
     const deleted = await purgeUnverified(env);
     const out = {
       after_days: UNVERIFIED.deleteAfterDays,
       remind_before_days: UNVERIFIED.remindBeforeDays,
+      exempt_before: exemptBefore,
       candidates: rem.candidates,
       reminders_sent: rem.sent,
       reminders_failed: rem.failed,

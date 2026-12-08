@@ -29,8 +29,8 @@ ADMIN="$(cat /tmp/.demo_cookie)"
 echo "== apply schema from the app =="
 curl -s -o /tmp/schema.out -w "%{http_code}\n" -X POST -H "cookie: $ADMIN" http://127.0.0.1:8787/ctrl-test-local-2026/schema
 
-# حساب قديم غير موثّق، رصيد صفر، بدون طلبات → لازم يتمسح
-q "INSERT INTO users (id,email,name,password_hash,role,status,balance_micros,daily_cap_micros,created_at,updated_at) VALUES ('usr_old','old-unverified@suly.test','Old','x','user','active',0,0,'$d10','$d10')" "old"
+# حساب قديم غير موثّق، رصيد صفر، بدون طلبات، ومسجّل قبل اليوم → مستثنى في الوضع الافتراضي
+q "INSERT INTO users (id,email,name,password_hash,role,status,balance_micros,daily_cap_micros,created_at,updated_at) VALUES ('usr_prelaunch','prelaunch-unverified@suly.test','Old','x','user','active',0,0,'$d10','$d10')" "prelaunch"
 # حساب جديد لسه اتسجل → لازم يفضل
 q "INSERT INTO users (id,email,name,password_hash,role,status,balance_micros,daily_cap_micros,created_at,updated_at) VALUES ('usr_fresh','fresh-unverified@suly.test','Fresh','x','user','active',0,0,'$NOW','$NOW')" "fresh"
 # قديم وعليه رصيد → لازم يفضل
@@ -45,8 +45,14 @@ q "INSERT INTO users (id,email,name,password_hash,role,status,balance_micros,dai
 
 export ADMIN_COOKIE="$ADMIN"
 export ADMIN_BASE="/ctrl-test-local-2026"
-node test/unverified.mjs
-RC=$?
+echo "== phase 1: القاعدة الافتراضية (استثناء المسجّلين قبل ٩ ديسمبر) =="
+PHASE=default node test/unverified.mjs
+RC1=$?
+echo "== phase 2: نقل الاستثناء لتاريخ قديم فالقاعدة تشتغل على الحسابات القديمة =="
+q "INSERT OR REPLACE INTO settings (key,value) VALUES ('unverified_exempt_before','2026-01-01T00:00:00.000Z')" "exempt override"
+PHASE=open node test/unverified.mjs
+RC2=$?
+RC=$(( RC1 + RC2 ))
 echo "== admin_log =="
 npx wrangler d1 execute DB --local --json --command "SELECT action, target_id, detail FROM admin_log ORDER BY created_at DESC LIMIT 5" 2>/dev/null | tail -c 700
 echo

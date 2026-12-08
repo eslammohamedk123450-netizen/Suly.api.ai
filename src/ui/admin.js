@@ -453,6 +453,7 @@ export function adminPage({
   users = [],
   unverifiedDays = 7,
   unverifiedRemind = 1,
+  unverifiedExemptDay = "",
   deletedUsers = [],
   userTab = "live",
   liveTotal = null,
@@ -989,6 +990,7 @@ export function adminPage({
   const cleanupCard = `<div class="card">
     <div class="sec-title"><h2>تنظيف الحسابات غير الموثّقة</h2><span class="small muted">بيشتغل تلقائي كل يوم</span></div>
     <p class="small muted">بيمسح الحسابات اللي عدّت <b>${escapeHtml(String(unverifiedDays))}</b> يوم من غير تأكيد بريد، ورصيدها صفر ومفيش عليها أي طلبات. قبل الحذف بـ<b>${escapeHtml(String(unverifiedRemind))}</b> يوم بيتبعت إيميل تأكيد جديد بكود شغّال. حسابات الأدمن والمالك مش بتتمسح، وكل حذف بيتسجل في السجل.</p>
+    <p class="small muted">الحسابات المسجّلة في أو قبل <b>${escapeHtml(unverifiedExemptDay || "—")}</b> مستثناة تمامًا: مفيش عليها تذكير ولا حذف. القاعدة بتشتغل على الحسابات الجديدة اللي بتتسجل بعد التاريخ ده بس.</p>
     <form method="post" action="/admin/maintenance/unverified"><button class="btn btn-sm" type="submit">شغّل التنظيف دلوقتي</button></form>
   </div>`;
 
