@@ -1843,10 +1843,19 @@ function whenCell(iso) {
   return `<span dir="ltr" style="white-space:nowrap">${escapeHtml(d)}</span><br><span dir="ltr" style="white-space:nowrap">${escapeHtml(t)}</span>`;
 }
 
+// رقم المحفظة للنسخ: أرقام إنجليزي بس، بدون مسافات أو شرطات أو أرقام عربية.
+function plainDigits(v) {
+  return String(v == null ? "" : v)
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[^\d+]/g, "");
+}
+
 export function billingPage({ user, todaySpend = 0, packages = [], pending = null, history = [], payInfo = {}, flash = "" }) {
   const wanted = [100, 200, 500, 1000, 2000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
   const presets = wanted.length ? wanted : packages.map((p) => p.egp);
   const walletReady = Boolean(payInfo.pay_wallet_number);
+  const walletDigits = plainDigits(payInfo.pay_wallet_number);
   // الشروط اللي بتخص الفلوس — لينك مباشر جنب الشحن.
   const payPolicyLink = `<p class="small muted" style="margin:10px 0 0">قبل ما تشحن، اقرأ <a href="/refunds">سياسة الشحن والاسترداد</a> و<a href="/terms">شروط الاستخدام</a>.</p>`;
 
@@ -1935,6 +1944,13 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .paypick .pico svg{width:17px;height:17px}
   .paypick b{display:block;font-size:14px}
   .paypick small{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .paynum{display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:10px 12px;border:1px dashed var(--accent-line);border-radius:12px;background:var(--panel)}
+  .paynum .plab{font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .paynum .pval{flex:1 1 auto;min-width:0;font-size:16px;font-weight:700;letter-spacing:.5px;direction:ltr;text-align:left;unicode-bidi:isolate;color:var(--text)}
+  .paynum .copybtn{flex:0 0 auto;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s ease,border-color .15s ease}
+  .paynum .copybtn:hover{filter:brightness(.95)}
+  .paynum .copybtn.on{background:#1F9D55;border-color:#1F9D55}
+  @media (max-width:420px){.paynum{flex-wrap:wrap;gap:8px}.paynum .pval{font-size:15px;flex:1 1 100%;order:3}.paynum .copybtn{height:32px;padding:0 12px}}
   .amt-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
   .amt-grid .amt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;height:54px;
     border:1px solid var(--line2);background:var(--bg2);border-radius:12px;cursor:pointer;font:inherit;color:var(--text)}
@@ -1991,8 +2007,13 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         <label class="paypick">
           <input type="radio" name="method" value="wallet" checked>
           <span class="pico">${ICON_WALLET}</span>
-          <span><b>فودافون كاش</b><small>${walletReady ? escapeHtml(payInfo.pay_wallet_number) + (payInfo.pay_wallet_name ? " — " + escapeHtml(payInfo.pay_wallet_name) : "") : "بيانات المحفظة هتظهر بعد التأكيد"}</small></span>
+          <span><b>فودافون كاش</b><small>${walletReady ? escapeHtml(payInfo.pay_wallet_name || "المحفظة") : "بيانات المحفظة هتظهر بعد التأكيد"}</small></span>
         </label>
+        ${walletReady ? `<div class="paynum">
+          <span class="plab">رقم المحفظة</span>
+          <span class="pval mono" dir="ltr">${escapeHtml(walletDigits)}</span>
+          <button type="button" class="copybtn" id="copyWallet" data-copy="${escapeHtml(walletDigits)}" aria-label="انسخ رقم المحفظة">نسخ</button>
+        </div>` : ""}
 
         ${payPolicyLink}
         <div class="tstep">٢ · اختر قيمة الشحن</div>
@@ -2027,6 +2048,35 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
     if (!modal || !form) return;
     function open() { modal.classList.add('on'); modal.setAttribute('aria-hidden', 'false'); }
     function close() { modal.classList.remove('on'); modal.setAttribute('aria-hidden', 'true'); }
+    var copyBtn = document.getElementById('copyWallet');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var val = copyBtn.getAttribute('data-copy') || '';
+        var done = function () {
+          copyBtn.textContent = 'اتنسخ ✓';
+          copyBtn.classList.add('on');
+          setTimeout(function () { copyBtn.textContent = 'نسخ'; copyBtn.classList.remove('on'); }, 1600);
+        };
+        var fallback = function () {
+          var t = document.createElement('textarea');
+          t.value = val;
+          t.setAttribute('readonly', '');
+          t.style.position = 'fixed';
+          t.style.opacity = '0';
+          document.body.appendChild(t);
+          t.select();
+          try { document.execCommand('copy'); done(); } catch (err) {}
+          document.body.removeChild(t);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(val).then(done).catch(fallback);
+        } else {
+          fallback();
+        }
+      });
+    }
     if (openBtn) openBtn.addEventListener('click', open);
     if (closeBtn) closeBtn.addEventListener('click', close);
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
