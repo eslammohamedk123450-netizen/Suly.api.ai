@@ -48,7 +48,7 @@ export function landing({ models }) {
     const priced = Number.isFinite(inP) && inP > 0;
     const num = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const cell = priced ? `${num(inP)} / ${num(outP)}` : "قريبًا";
-    return `<tr><td>${escapeHtml(m.label)}</td><td class="mono small" dir="ltr">${escapeHtml(m.name)}</td><td class="mono" dir="ltr">${cell}</td></tr>`;
+    return `<tr><td>${escapeHtml(m.label)}<div class="mono small" dir="ltr" style="color:#5F6571">${escapeHtml(m.name)}</div></td><td class="mono" dir="ltr">${cell}</td></tr>`;
   };
   const faqItems = FAQ.slice(0, 6)
     .map(
@@ -83,7 +83,7 @@ export function landing({ models }) {
     <div class="sec-title"><h2>الأسعار لكل مليون توكن</h2><a href="/billing" class="small">الشحن والرصيد</a></div>
     <div class="card">
       <table>
-        <thead><tr><th>الموديل</th><th>الكود</th><th>إدخال / إخراج (ج.م)</th></tr></thead>
+        <thead><tr><th>الموديل</th><th>إدخال / إخراج (ج.م لكل مليون توكن)</th></tr></thead>
         <tbody>${models.map(priceRow).join("")}</tbody>
       </table>
       <p class="small muted" style="margin:12px 0 0">السعر بالجنيه المصري لكل مليون توكن، بيتخصم من الرصيد بعد كل طلب ناجح. الموديلات اللي مش متسعّرة مش بتشتغل لحد ما يتحدد سعرها.</p>
