@@ -36,7 +36,7 @@ for (const [k, mail] of Object.entries(emails)) {
   check(`الحساب موجود قبل التنظيف: ${k}`, before.html.includes(mail));
 }
 
-const res = await fetch(HOST + BASE + "/maintenance/unverified", { method: "POST", headers: { cookie: COOKIE } });
+const res = await fetch(HOST + BASE + "/maintenance/unverified?format=json", { method: "POST", headers: { cookie: COOKIE } });
 const text = await res.text();
 check("endpoint التنظيف بيرد 200", res.status === 200, "status " + res.status + " " + text.slice(0, 200));
 let out = {};

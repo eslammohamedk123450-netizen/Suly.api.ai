@@ -10,7 +10,7 @@ import { listProviders, listProviderKeys, addProvider, addProviderKey, setProvid
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
 import { applySchema } from "../lib/schema.js";
-import { graceDays as accountGraceDays } from "../lib/account.js";
+import { graceDays as accountGraceDays, UNVERIFIED } from "../lib/account.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
@@ -1126,7 +1126,7 @@ export async function handleWeb(request, env, url) {
 
     return html(
       adminUi.adminPage({
-        admin, section, users: usersFiltered, deletedUsers: deletedFiltered, userTab, liveTotal: liveUsers.length, deletedTotal: deletedUsers.length, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
+        admin, section, users: usersFiltered, deletedUsers: deletedFiltered, userTab, liveTotal: liveUsers.length, deletedTotal: deletedUsers.length, unverifiedDays: UNVERIFIED.deleteAfterDays, unverifiedRemind: UNVERIFIED.remindBeforeDays, userQuery, ownerId, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
@@ -1331,6 +1331,14 @@ export async function handleWeb(request, env, url) {
       reminders_failed: rem.failed,
       deleted,
     };
+    if (url.searchParams.get("format") !== "json") {
+      return redirect(
+        "/admin/settings?ok=" +
+          encodeURIComponent(
+            `تنظيف الحسابات غير الموثّقة: اتمسح ${deleted} حساب، واتجرّب إرسال ${rem.candidates} تذكير (نجح ${rem.sent}).`
+          )
+      );
+    }
     return new Response(JSON.stringify(out), {
       headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
     });

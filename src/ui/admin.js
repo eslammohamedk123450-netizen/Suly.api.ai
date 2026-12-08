@@ -451,6 +451,8 @@ export function adminPage({
   providers = [],
   providerKeys = {},
   users = [],
+  unverifiedDays = 7,
+  unverifiedRemind = 1,
   deletedUsers = [],
   userTab = "live",
   liveTotal = null,
@@ -984,6 +986,12 @@ export function adminPage({
     <form method="post" action="/admin/schema"><button class="btn btn-sm" type="submit">تحديث قاعدة البيانات</button></form>
   </div>`;
 
+  const cleanupCard = `<div class="card">
+    <div class="sec-title"><h2>تنظيف الحسابات غير الموثّقة</h2><span class="small muted">بيشتغل تلقائي كل يوم</span></div>
+    <p class="small muted">بيمسح الحسابات اللي عدّت <b>${escapeHtml(String(unverifiedDays))}</b> يوم من غير تأكيد بريد، ورصيدها صفر ومفيش عليها أي طلبات. قبل الحذف بـ<b>${escapeHtml(String(unverifiedRemind))}</b> يوم بيتبعت إيميل تأكيد جديد بكود شغّال. حسابات الأدمن والمالك مش بتتمسح، وكل حذف بيتسجل في السجل.</p>
+    <form method="post" action="/admin/maintenance/unverified"><button class="btn btn-sm" type="submit">شغّل التنظيف دلوقتي</button></form>
+  </div>`;
+
   const statsGrid = `<div class="grid c4">
     <div class="card stat"><div class="label">المستخدمين</div><div class="value">${totals.users}</div></div>
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.requests}</div></div>
@@ -1353,7 +1361,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${googleCard}${freeCapCard}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${googleCard}${freeCapCard}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}${cleanupCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
     notifications: `${H("الإشعارات", "لكل المستخدمين أو لمستخدم واحد")}${notifPreviewCard}${notifCompose}${notifRecent}`,
   };
