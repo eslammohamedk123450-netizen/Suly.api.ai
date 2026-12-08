@@ -1857,7 +1857,6 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   const walletReady = Boolean(payInfo.pay_wallet_number);
   const walletDigits = plainDigits(payInfo.pay_wallet_number);
   // الشروط اللي بتخص الفلوس — لينك مباشر جنب الشحن.
-  const payPolicyLink = `<p class="small muted" style="margin:10px 0 0">قبل ما تشحن، اقرأ <a href="/refunds">سياسة الشحن والاسترداد</a> و<a href="/terms">شروط الاستخدام</a>.</p>`;
 
   const statusInfo = (st) =>
     st === "approved"
@@ -2015,7 +2014,6 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
           <button type="button" class="copybtn" id="copyWallet" data-copy="${escapeHtml(walletDigits)}" aria-label="انسخ رقم المحفظة">نسخ</button>
         </div>` : ""}
 
-        ${payPolicyLink}
         <div class="tstep">٢ · اختر قيمة الشحن</div>
         <div class="amt-grid">${amountBtns}
           <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr" aria-label="مبلغ مخصص"></div>
