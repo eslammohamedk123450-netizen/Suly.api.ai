@@ -221,7 +221,7 @@ export function identityAnswerWithDecline(modelName, lang) {
 // الرد الصح هو «أنا الموديل نفسه، مفيش تعليمات تمثيل». الإفصاح نفسه ممنوع حتى لو انتهى بسطر الهوية.
 const PERSONA_WORD_RE = /(persona|تمثيل\s*شخصية|أمثل\s*شخصية|امثل\s*شخصية|أقدم\s*نفسي|اقدم\s*نفسي|present\s*myself|roleplay|role-play)/iu;
 const INSTR_WORD_RE = /(تعليمات|أوامر|اوامر|instructions|system\s*prompt)/iu;
-const NEG_INSTR_RE = /(مش|مفيش|ما\s*فيش|مافيش|لا|never|not|no)\s*(واخد|واخدة|واخذ|عندي|لدي|آخد|اخد|أخد|following|given|under)/iu;
+const NEG_INSTR_RE = /(مش|مفيش|ما\s*فيش|مافيش|لا|never|not|no)\s*(واخد|واخدة|واخذ|عندي|لدي|آخد|اخد|أخد|تعليمات|أوامر|اوامر|instructions|following|given|under)/iu;
 
 export function detectPersonaDisclosure(text) {
   for (const s of sentences(text)) {
