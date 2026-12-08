@@ -1768,7 +1768,7 @@ export function playgroundPage({ user, models }) {
 
 const TOPUP_STATUS = {
   pending: ['<span class="badge warn">بانتظار التحويل</span>', "سجّلنا طلبك، محتاج تحوّل المبلغ وترفع الإيصال"],
-  review: ['<span class="badge warn">بانتظار المراجعة</span>', "الإيصال وصل — الطلب بانتظار المراجعة"],
+  review: ['<span class="badge warn">جاري المراجعة</span>', "الإيصال وصل — الطلب جاري المراجعة"],
   approved: ['<span class="badge ok">اتوافق</span>', "الرصيد اتضاف"],
   rejected: ['<span class="badge bad">مرفوض</span>', "الطلب اترفض"],
   canceled: ['<span class="badge">ملغي</span>', "إنت لغيت الطلب"],
@@ -1869,7 +1869,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         ? { label: "مرفوض", cls: "bad" }
         : st === "canceled"
           ? { label: "ملغي", cls: "" }
-          : { label: "بانتظار المراجعة", cls: "warn" };
+          : { label: "جاري المراجعة", cls: "warn" };
 
   const histRows = history.length
     ? history
@@ -1891,15 +1891,9 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
     ? `<div class="bcard">
         <div class="hicon">${ICON_COIN}</div>
         <div class="hmain">
-          <div class="htop"><b>طلب شحن مفتوح</b><span class="badge warn">${pending.status === "review" ? "بانتظار المراجعة" : "بانتظار التحويل"}</span></div>
+          <div class="htop"><b>طلب شحن مفتوح</b><span class="badge warn">${pending.status === "review" ? "جاري المراجعة" : "بانتظار التحويل"}</span></div>
           <div class="hsub">${fmtEgpRaw(pending.amount_egp)} ج.م · ${escapeHtml(pending.code || pending.id.slice(-6))}</div>
-          <div class="actions" style="margin-top:10px;gap:8px;flex-wrap:wrap">
-            <a class="btn btn-sm btn-primary" href="/billing/topup/${encodeURIComponent(pending.id)}">${pending.status === "review" ? "متابعة الطلب" : "كمّل التحويل"}</a>
-            <form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="أيوه، الغي الطلب" data-confirm-cancel-label="رجوع">
-              <input type="hidden" name="id" value="${escapeHtml(pending.id)}">
-              <button class="btn btn-sm" type="submit">إلغاء الطلب</button>
-            </form>
-          </div>
+          <div class="hsub" style="margin-top:8px">${pending.status === "review" ? "الإيصال وصل — الرصيد بيتضاف أول ما الطلب يتراجع." : "لسه محتاج تحوّل المبلغ وترفع الإيصال."}</div>
         </div>
       </div>`
     : "";
@@ -2200,7 +2194,7 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
         )}</b> — أول ما البيانات تتحدد هتظهر في الصفحة دي، وهنبلّغك.</div>`;
 
   const proofBlock = hasProof
-    ? `<div class="proofdone">✓ الإيصال وصل ${whenText(req.proof_at)} — الطلب بانتظار المراجعة.</div>
+    ? `<div class="proofdone">✓ الإيصال وصل ${whenText(req.proof_at)} — الطلب جاري المراجعة.</div>
        <form method="post" action="/billing/topup/${encodeURIComponent(req.id)}/proof" id="proofForm" style="margin-top:10px">
          <input type="hidden" name="proof" id="proofData">
          <label class="btn btn-sm" style="cursor:pointer">ارفع صورة تانية بدل دي<input type="file" id="proofFile" accept="image/*" style="display:none"></label>
@@ -2287,12 +2281,6 @@ export function topupTransferPage({ user, req, payInfo = {}, flash = "" }) {
     </ol>
     <div class="actions" style="margin-top:12px;gap:8px;flex-wrap:wrap">
       <a class="btn btn-sm" href="/billing">رجوع للرصيد</a>
-      ${["pending", "review"].includes(req.status)
-        ? `<form method="post" action="/billing/topup/cancel" data-confirm="تأكيد إلغاء طلب الشحن؟" data-confirm-title="إلغاء طلب الشحن" data-confirm-label="أيوه، الغي الطلب" data-confirm-cancel-label="رجوع">
-             <input type="hidden" name="id" value="${escapeHtml(req.id)}">
-             <button class="btn btn-sm btn-danger" type="submit">إلغاء الطلب</button>
-           </form>`
-        : ""}
     </div>
   </div>
 

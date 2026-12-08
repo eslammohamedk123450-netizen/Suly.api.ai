@@ -676,7 +676,7 @@ export async function handleWeb(request, env, url) {
     const out = await attachProof(env, user.id, id, { mime, data: raw });
     return redirect(
       `/billing/topup/${encodeURIComponent(id)}?` +
-        (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب بقى بانتظار المراجعة.") : "err=" + encodeURIComponent(out.error))
+        (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب جاري المراجعة.") : "err=" + encodeURIComponent(out.error))
     );
   }
 
