@@ -351,6 +351,7 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
 export function adminPage({
   admin,
   freeCap = 300,
+  googleVerify = "",
   assistant = null,
   targets = {},
   keys = [],
@@ -773,6 +774,17 @@ export function adminPage({
     </form>
   </div>`;
 
+  const googleCard = `<div class="card" style="margin-bottom:14px">
+    <div class="sec-title"><h2>فهرسة جوجل — Search Console</h2><span class="badge ${googleVerify ? "ok" : ""}">${googleVerify ? "متظبط" : "مش متظبط"}</span></div>
+    <p class="small">أي كود تحقق تحطه هنا، الملف بيخدم من جذر الموقع على طول: <span class="mono" dir="ltr">/google&lt;الكود&gt;.html</span> وبيرجّع سطر <span class="mono" dir="ltr">google-site-verification</span> الصح — من غير نشر جديد.</p>
+    <form method="post" action="/admin/settings/google" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
+      <div><label>كود التحقق (الكود بس، أو السطر كامل زي ما جوجل بتديه)</label><input name="code" value="${escapeHtml(googleVerify)}" dir="ltr" style="min-width:340px" placeholder="abc123..."></div>
+      <button class="btn btn-primary" type="submit">حفظ الكود</button>
+    </form>
+    ${googleVerify ? `<p class="small" style="margin-top:8px">الملف الحالي: <a href="/google${escapeHtml(googleVerify)}.html" target="_blank" class="mono" dir="ltr">/google${escapeHtml(googleVerify)}.html</a></p>` : ""}
+    <p class="small muted" style="margin-top:8px">ملفات الفهرسة الشغالة: <a href="/robots.txt" target="_blank" dir="ltr">robots.txt</a> · <a href="/sitemap.xml" target="_blank" dir="ltr">sitemap.xml</a> · <a href="/llms.txt" target="_blank" dir="ltr">llms.txt</a> · <a href="/llms-full.txt" target="_blank" dir="ltr">llms-full.txt</a></p>
+  </div>`;
+
   const schemaCard = `<div class="card">
     <div class="sec-title"><h2>قاعدة البيانات</h2><span class="small muted">تحديث الهيكل والبيانات الأولية</span></div>
     <p class="small muted">لو ظهرت رسالة إن جدول ناقص، اضغط الزرار ده مرة واحدة.</p>
@@ -1077,7 +1089,7 @@ export function adminPage({
     topups: `${H("طلبات الشحن", `${pending.length} منتظر`)}${topupsCard}`,
     usage: `${H("الاستخدامات", "آخر ٦٠ طلب")}${usageFilters}<div class="card">${logCard.replace(/^<div class="card"[^>]*>/, "").replace(/<\/div>$/, "")}</div>`,
     codes: `${H("الأكواد", "")}${signupCard}${invitesCard}`,
-    settings: `${H("الإعدادات", "")}${freeCapCard}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
+    settings: `${H("الإعدادات", "")}${googleCard}${freeCapCard}${identityCard}${payCard}${mailerCard}${rateCard}${assistantCard}${schemaCard}`,
     backups: `${H("النسخ الاحتياطية", "نسخة يومية من كل الجداول")}${backupsCard}`,
     notifications: `${H("الإشعارات", "لكل المستخدمين أو لمستخدم واحد")}${notifPreviewCard}${notifCompose}${notifRecent}`,
   };

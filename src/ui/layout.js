@@ -4,6 +4,7 @@ import { helpCss, helpBubble } from "./help.js";
 import { brandCss, brandHead, brandIcons, brandMark } from "./brand.js";
 import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
 import { fmtWhenSeconds } from "../lib/money.js";
+import { pageSeo, organizationLd, websiteLd, SITE } from "../lib/seo.js";
 
 // روابط الصفحات القانونية في الفوتر (نفس ترتيب الصفحات المعتمد).
 const LEGAL_FOOTER_LINKS = [
@@ -390,9 +391,44 @@ function wrapTables(html) {
   return parts.join("");
 }
 
-export function shell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
+export function shell({ title, user = null, active = "", body, showNav = true, brand = true, description = "", path = "", seo = null }) {
   if (user && showNav) return appShell({ title, user, active, body, brand, sections: NAV_SECTIONS });
-  return pageShell({ title, user: null, active, body, showNav, description });
+  return pageShell({ title, user: null, active, body, showNav, description, path, seo });
+}
+
+// رؤوس الفهرسة: canonical + hreflang + Open Graph + JSON-LD للصفحات العامة بس.
+function jsonLd(obj) {
+  return `<script type="application/ld+json">${JSON.stringify(obj).replace(/</g, "\\u003c")}</script>`;
+}
+
+function seoHead({ path, title, description, seo }) {
+  const info = { ...(pageSeo(path) || {}), ...(seo || {}) };
+  const canonical = SITE + path;
+  const desc = [description || info.descAr || "", info.descEn || ""].filter(Boolean).join(" · ");
+  const fullTitle = `${title} — ${APP_NAME}`;
+  const blocks = [organizationLd(), websiteLd()];
+  if (info && info.jsonLd) blocks.push(...[].concat(info.jsonLd));
+  return [
+    `<link rel="canonical" href="${canonical}">`,
+    `<link rel="alternate" hreflang="ar" href="${canonical}">`,
+    `<link rel="alternate" hreflang="en" href="${canonical}">`,
+    `<link rel="alternate" hreflang="x-default" href="${canonical}">`,
+    `<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large,max-video-preview:-1">`,
+    `<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">`,
+    desc ? `<meta name="description" content="${escapeHtml(desc)}">` : "",
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escapeHtml(APP_NAME)}">`,
+    `<meta property="og:title" content="${escapeHtml(fullTitle)}">`,
+    desc ? `<meta property="og:description" content="${escapeHtml(desc)}">` : "",
+    `<meta property="og:url" content="${canonical}">`,
+    `<meta property="og:image" content="${SITE}/apple-touch-icon.png">`,
+    `<meta property="og:locale" content="ar_EG">`,
+    `<meta property="og:locale:alternate" content="en_US">`,
+    `<meta name="twitter:card" content="summary_large_image">`,
+    `<meta name="twitter:title" content="${escapeHtml(fullTitle)}">`,
+    desc ? `<meta name="twitter:description" content="${escapeHtml(desc)}">` : "",
+    ...blocks.map(jsonLd),
+  ].filter(Boolean).join("\n");
 }
 
 // قوائم التطبيق مقسّمة أقسام بعناوين صغيرة (نفس ترتيب مرجع gateai عند سولي).
@@ -601,7 +637,7 @@ ${helpBubble()}
 </body></html>`;
 }
 
-function pageShell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
+function pageShell({ title, user = null, active = "", body, showNav = true, brand = true, description = "", path = "", seo = null }) {
   const navItems = user
     ? [
         ["/dashboard", "لوحتي", "dashboard"],
@@ -627,7 +663,7 @@ function pageShell({ title, user = null, active = "", body, showNav = true, bran
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)} — ${escapeHtml(APP_NAME)}</title>
-${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}
+${path ? seoHead({ path, title, description, seo }) : `<meta name="robots" content="noindex,nofollow">${description ? `<meta name="description" content="${escapeHtml(description)}">` : ""}`}
 <meta name="theme-color" content="${brand ? "#F6F8FE" : "#070B16"}">
 ${brandIcons()}
 <style>${CSS}${helpCss()}${brand ? brandCss() : ""}${CONFIRM_CSS}</style>

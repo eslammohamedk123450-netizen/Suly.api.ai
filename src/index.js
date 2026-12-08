@@ -11,6 +11,8 @@ import { refreshEgpRate } from "./lib/money.js";
 import { adminPath } from "./lib/adminpath.js";
 import { handleCode, warmCodes, codesEnabled } from "./lib/codes.js";
 import { fontsCss, fontFile } from "./lib/fonts.js";
+import { robotsTxt, sitemapXml, llmsTxt, llmsFullTxt, googleVerifyFile } from "./lib/seo.js";
+import { listModels, isFreeNow, freeUntilLabel } from "./lib/models.js";
 
 function errorPage(ref, path) {
   return `<!doctype html>
@@ -158,6 +160,31 @@ export default {
         const file = await fontFile(url.searchParams.get("u"));
         if (file) return harden(file);
         return new Response("", { status: 404 });
+      }
+      // ملفات الفهرسة والظهور في محركات البحث ومساعدات الذكاء الاصطناعي — نص، من غير حساب.
+      if (request.method === "GET" || request.method === "HEAD") {
+        const cacheLong = { "cache-control": "public, max-age=600" };
+        if (url.pathname === "/robots.txt") {
+          return harden(new Response(robotsTxt(), { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...cacheLong } }));
+        }
+        if (url.pathname === "/sitemap.xml") {
+          return harden(new Response(sitemapXml(), { status: 200, headers: { "content-type": "application/xml; charset=utf-8", ...cacheLong } }));
+        }
+        if (/^\/google[A-Za-z0-9_-]+\.html$/.test(url.pathname)) {
+          const body = await googleVerifyFile(env, url.pathname);
+          if (body) return harden(new Response(body + "\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60" } }));
+          return harden(new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
+        }
+        if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
+          let models = [];
+          try {
+            models = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
+          } catch {
+            models = [];
+          }
+          const body = url.pathname === "/llms.txt" ? llmsTxt(models) : llmsFullTxt(models);
+          return harden(new Response(body, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...cacheLong } }));
+        }
       }
       // توليد كود البوت: same-origin، السيرفر هو اللي بيكلّم جوجل.
       if (url.pathname === "/api/code" && request.method === "GET") {

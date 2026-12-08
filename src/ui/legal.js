@@ -136,5 +136,5 @@ export function legalPage(key, user = null) {
     <h1>${escapeHtml(page.title)}</h1>
     ${out.join("\n    ")}
   </div>`;
-  return shell({ title: page.title, user, body, showNav: !!user, description: page.description });
+  return shell({ title: page.title, user, body, showNav: !!user, description: page.description, path: page.path });
 }

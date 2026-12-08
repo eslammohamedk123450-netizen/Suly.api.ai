@@ -7,6 +7,7 @@ import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 import { MD_JS, MD_CSS } from "../lib/markdown.js";
 import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
+import { modelsLd, faqLd } from "../lib/seo.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -41,6 +42,21 @@ export function landing({ models }) {
   const freeLine = freeOne
     ? `<div class="flash ok" style="margin:14px 0 0">${escapeHtml(freeOne.label)} مجانية مؤقتًا للتطوير${freeOne.freeLabel ? ` لحد ${escapeHtml(freeOne.freeLabel)}` : ""} — اعمل حساب، خد مفتاحك على طول، وابدأ.</div>`
     : "";
+  const priceRow = (m) => {
+    const inP = Number(m.price_in_egp);
+    const outP = Number(m.price_out_egp);
+    const priced = Number.isFinite(inP) && inP > 0;
+    const cell = priced ? `${fmtEgpNumber(inP)} / ${fmtEgpNumber(outP)}` : "قريبًا";
+    return `<tr><td>${escapeHtml(m.label)}</td><td class="mono small" dir="ltr">${escapeHtml(m.name)}</td><td class="mono" dir="ltr">${cell}</td></tr>`;
+  };
+  const faqItems = FAQ.slice(0, 6)
+    .map(
+      (f) => `<details class="card" style="margin:0 0 10px">
+      <summary style="cursor:pointer;font-weight:700">${escapeHtml(f.q)}</summary>
+      <p class="small muted" style="margin:10px 0 0">${escapeHtml(f.a)}</p>
+    </details>`
+    )
+    .join("");
   const body = `
   <section class="hero">
     <span class="pill">بوابة موديلات — ${escapeHtml(BRAND)}</span>
@@ -52,11 +68,48 @@ export function landing({ models }) {
       <a class="btn" href="/docs">شوف التوثيق</a>
     </div>
   </section>
+  <section class="card" style="margin-top:26px">
+    <h2>إيه هي Suly AI؟</h2>
+    <p>Suly AI بوابة موديلات ذكاء اصطناعي مصرية من ${escapeHtml(BRAND)}. بتوفّر لك موديلات Onyx وApex وNova بمفتاح واحد وعنوان واحد، بشكل طلب متوافق مع OpenAI — يعني نفس المكتبات والأدوات اللي بتستخدمها بتشتغل من غير تغيير، بس العنوان بيبقى <span class="mono" dir="ltr">https://api.suly.cloud/v1</span>.</p>
+    <p>الأسعار بالجنيه المصري لكل مليون توكن (إدخال وإخراج منفصلين)، والشحن من محفظة إلكترونية بعد مراجعة الإيصال. مفيش كارت أجنبي، ومفيش مفاجآت في الفاتورة: كل طلب ناجح بيتخصم بسعره المعلن، والاستهلاك بيظهر لحظة بلحظة في صفحة الاستخدام.</p>
+    <p class="small muted" dir="ltr" style="text-align:left">Suly AI is an Egyptian AI model gateway by ${escapeHtml(BRAND)}. It serves the Onyx, Apex and Nova model families through an OpenAI-compatible API, priced in Egyptian pounds (EGP) per 1M tokens, with wallet top-ups instead of foreign cards.</p>
+  </section>
   <section style="margin-top:26px">
     <div class="sec-title"><h2>الموديلات المتاحة</h2><a href="/docs" class="small">التوثيق الكامل</a></div>
     <div class="grid c2">${cards}</div>
+  </section>
+  <section style="margin-top:26px">
+    <div class="sec-title"><h2>الأسعار لكل مليون توكن</h2><a href="/billing" class="small">الشحن والرصيد</a></div>
+    <div class="card">
+      <table>
+        <thead><tr><th>الموديل</th><th>الكود</th><th>إدخال / إخراج (ج.م)</th></tr></thead>
+        <tbody>${models.map(priceRow).join("")}</tbody>
+      </table>
+      <p class="small muted" style="margin:12px 0 0">السعر بالجنيه المصري لكل مليون توكن، بيتخصم من الرصيد بعد كل طلب ناجح. الموديلات اللي مش متسعّرة مش بتشتغل لحد ما يتحدد سعرها.</p>
+    </div>
+  </section>
+  <section style="margin-top:26px">
+    <div class="sec-title"><h2>إزاي أستخدم موديل عربي؟</h2><a href="/guide" class="small">دليل الربط</a></div>
+    <div class="card">
+      <p style="margin:0 0 10px">اتنين وأربعين حرف عربي بيتحسبوا تقريبًا ١٢ توكن. اطلب من الموديل يرد بالعربي في رسالة النظام، واستخدم موديل سريع زي Onyx 3.0 في الشغل اليومي، وApex لما تحتاج تحليل أو كتابة طويلة.</p>
+      <ol class="small" style="margin:0;padding-inline-start:20px;line-height:2">
+        <li>اعمل حساب على <a href="/signup">/signup</a> وفعّل الإيميل.</li>
+        <li>اعمل مفتاح من <a href="/keys">صفحة المفاتيح</a> (بيظهر مرة واحدة، بيبدأ بـ <span class="mono" dir="ltr">sk-suly-</span>).</li>
+        <li>ابعت أول طلب على <span class="mono" dir="ltr">POST /v1/chat/completions</span> بالمفتاح في الهيدر — الأمثلة في <a href="/docs">التوثيق</a>.</li>
+      </ol>
+    </div>
+  </section>
+  <section style="margin-top:26px">
+    <div class="sec-title"><h2>أسئلة شائعة</h2><a href="/support" class="small">كل الأسئلة</a></div>
+    ${faqItems}
   </section>`;
-  return shell({ title: "الرئيسية", body });
+  return shell({
+    title: "بوابة موديلات ذكاء اصطناعي مصرية",
+    body,
+    path: "/",
+    description: "Suly AI بوابة موديلات ذكاء اصطناعي مصرية من سولي تكنولوجي: موديلات Onyx وApex وNova عبر واجهة متوافقة مع OpenAI، بأسعار وشحن بالجنيه المصري.",
+    seo: { jsonLd: [faqLd(), ...modelsLd(models)] },
+  });
 }
 
 export function setupPage({ error = "" } = {}) {
@@ -647,7 +700,7 @@ Model ID: ${models[0]?.name || "suly-onyx"}`;
     </tbody></table>
     <p class="small muted" style="margin-top:10px">الأخطاء بترجع بنفس شكل OpenAI: <span class="mono">{"error": {"message": "...", "type": "...", "code": "..."}}</span></p>
   </div>`;
-  return shell({ title: "التوثيق", user, active: "docs", body });
+  return shell({ title: "التوثيق", user, active: "docs", body, path: "/docs" });
 }
 
 export function adminPage({ admin, users, invites, totals, flash = "", newInvite = null, open = false, topups = [], topupHistory = [] }) {
@@ -2485,7 +2538,7 @@ export function supportPage({ user = null, flash = "" } = {}) {
     });
   })();
   </script>`;
-  return shell({ title: "الدعم", user, active: "support", body });
+  return shell({ title: "الدعم والأسئلة الشائعة", user, active: "support", body, path: "/support" });
 }
 
 export function helpIndexPage({ user = null } = {}) {
@@ -2505,7 +2558,7 @@ export function helpIndexPage({ user = null } = {}) {
     <div class="sec-title"><h2>محتاج تكلم حد؟</h2><a class="btn btn-sm btn-primary" href="/support">صفحة الدعم</a></div>
     <p class="small muted">بريد الدعم: <span class="mono">${escapeHtml(SUPPORT_EMAIL)}</span></p>
   </div>`;
-  return shell({ title: "المساعدة", user, active: "help", body });
+  return shell({ title: "المساعدة", user, active: "help", body, path: "/help" });
 }
 
 function articleFooter(currentSlug) {
@@ -2714,7 +2767,7 @@ export function helpArticlePage({ slug, user = null, models = [], baseUrl = "" }
   <p class="small" style="margin-bottom:4px"><a href="/help">المساعدة</a> / ${escapeHtml(meta.title)}</p>
   <h1>${escapeHtml(meta.title)}</h1>
   ${content}`;
-  return shell({ title: meta.title, user, active: "help", body });
+  return shell({ title: meta.title, user, active: "help", body, path: `/help/${meta.slug}` });
 }
 
 // صفحة «دليل الربط والتكامل» — كل اللي محتاجه المستخدم عشان يوصّل مفتاحه بأي أداة.
@@ -3090,5 +3143,5 @@ console.log(resp.choices[0].message.content);`;
     }
   })();
   </script>`;
-  return shell({ title: "دليل الربط", user, active: "guide", body });
+  return shell({ title: "دليل الربط خطوة بخطوة", user, active: "guide", body, path: "/guide" });
 }

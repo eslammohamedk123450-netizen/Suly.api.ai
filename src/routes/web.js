@@ -969,11 +969,17 @@ export async function handleWeb(request, env, url) {
         topups = await all(env, "SELECT t.*, u.email FROM topup_requests t LEFT JOIN users u ON u.id = t.user_id ORDER BY (t.status = 'pending') DESC, t.created_at DESC LIMIT 30");
       } catch (e) { topups = []; }
     }
-    let assistant = null, identity = null, identityBlocks = [], freeCap = 300;
+    let assistant = null, identity = null, identityBlocks = [], freeCap = 300, googleVerify = "";
     if (section === "settings") {
       assistant = await assistantOptions(env);
       identity = await getIdentity(env);
       freeCap = await freeDailyCap(env);
+      try {
+        const gv = await one(env, "SELECT value FROM settings WHERE key = 'google_site_verification'");
+        googleVerify = String(gv?.value || "");
+      } catch (e) {
+        googleVerify = "";
+      }
       try {
         identityBlocks = await all(env, "SELECT * FROM identity_blocks ORDER BY created_at DESC LIMIT 20");
       } catch (e) {
@@ -1064,7 +1070,7 @@ export async function handleWeb(request, env, url) {
         payInfo: await getPayInfo(env),
         series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
-        assistant, identity, identityBlocks, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
+        assistant, identity, identityBlocks, freeCap, googleVerify, targets: targetMap, keys: keyChoices, costs: costList,
         moneyToken,
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
         notifList,
@@ -1138,6 +1144,26 @@ export async function handleWeb(request, env, url) {
     }
     await run(env, "INSERT INTO settings (key, value) VALUES ('free_daily_cap', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(n)]);
     return redirect("/admin/settings?ok=" + encodeURIComponent(`اتحفظ سقف الموديل المجاني: ${n} طلب في اليوم`));
+  }
+
+  if (path === "/admin/settings/google" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const raw = String(form.get("code") || "").trim();
+    const code = raw
+      .replace(/^google-site-verification=/i, "")
+      .replace(/^google/i, "")
+      .replace(/\.html$/i, "")
+      .replace(/[^A-Za-z0-9_-]/g, "");
+    if (raw && !code) {
+      return redirect("/admin/settings?err=" + encodeURIComponent("الكود مش مقروء. الزق الكود بس (حروف وأرقام وشرطات)."));
+    }
+    await run(env, "INSERT INTO settings (key, value) VALUES ('google_site_verification', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [code]);
+    return redirect(
+      "/admin/settings?ok=" +
+        encodeURIComponent(code ? `اتحفظ كود تحقق جوجل: /google${code}.html` : "اتمسح كود تحقق جوجل.")
+    );
   }
 
   if (path === "/admin/settings/rate" && method === "POST") {
