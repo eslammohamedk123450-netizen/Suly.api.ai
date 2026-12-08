@@ -89,10 +89,25 @@ export function scoreModel(id) {
   return cheap;
 }
 
-/** المزوّد والموديل اللي المساعدة بتستخدمهم: إعداد الأدمن الأول، وبعده اختيار تلقائي. */
-export async function assistantTarget(env) {
+/**
+ * كل الأهداف اللي المساعدة ممكن تستخدمها بترتيب المحاولة:
+ * ١) الموديل اللي الأدمن اختاره، ٢) موديلات مجانية شغالة على أي مزوّد، ٣) أرخص موديل مناسب على كل مزوّد.
+ * الهدف من الترتيب ده إن سولينا تفضل ترد لو المزوّد الأساسي وقع.
+ */
+export async function assistantTargets(env) {
   const providers = await listProviders(env);
-  if (!providers.length) return null;
+  if (!providers.length) return [];
+  const lists = await getProviderModelLists(env);
+  const out = [];
+  const seen = new Set();
+  const add = (provider, key, model, source) => {
+    if (!provider || !key || !model) return;
+    const id = `${provider.id}|${model}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push({ provider, key, model, source });
+  };
+
   let setting = "";
   try {
     const row = await one(env, "SELECT value FROM settings WHERE key = 'assistant_model'");
@@ -105,24 +120,34 @@ export async function assistantTarget(env) {
     const pid = idx > 0 ? setting.slice(0, idx) : "";
     const mid = idx > 0 ? setting.slice(idx + 1) : "";
     const provider = providers.find((p) => p.id === pid);
-    if (provider && mid) {
-      const key = await activeProviderKey(env, provider.id);
-      if (key) return { provider, key, model: mid, source: "setting" };
-    }
+    if (provider && mid) add(provider, await activeProviderKey(env, provider.id), mid, "setting");
   }
-  const lists = await getProviderModelLists(env);
+
+  const freePicks = [];
+  const cheapPicks = [];
   for (const provider of providers) {
     const models = lists[provider.id]?.models || [];
     if (!models.length) continue;
     const key = await activeProviderKey(env, provider.id);
     if (!key) continue;
-    const ranked = [...models].sort((a, b) => scoreModel(b) - scoreModel(a) || String(a).localeCompare(String(b)));
-    const best = ranked[0];
-    if (!best || scoreModel(best) < 0) continue;
-    return { provider, key, model: best, source: "auto" };
+    const usable = models.filter((m) => scoreModel(m) >= 0);
+    const free = usable.filter((m) => /:free$/i.test(m)).sort((a, b) => scoreModel(b) - scoreModel(a));
+    const paid = usable.filter((m) => !/:free$/i.test(m)).sort((a, b) => scoreModel(b) - scoreModel(a) || String(a).localeCompare(String(b)));
+    for (const m of free.slice(0, 2)) freePicks.push({ provider, key, model: m, source: "free" });
+    if (paid[0]) cheapPicks.push({ provider, key, model: paid[0], source: "auto" });
   }
-  return null;
+  for (const c of [...freePicks, ...cheapPicks]) add(c.provider, c.key, c.model, c.source);
+  return out;
 }
+
+/** الهدف المعروض في لوحة التحكم (أول واحد في القائمة). */
+export async function assistantTarget(env) {
+  const list = await assistantTargets(env);
+  return list.length ? list[0] : null;
+}
+
+/** الأسئلة الجاهزة اللي بتتعرض للمستخدم لما الموديلات تكون واقفة — كلها بتترد من الكاش. */
+export const ASSISTANT_SUGGESTIONS = ["إزاي أعمل مفتاح API؟", "إزاي أزوّد رصيدي؟", "إيه الفرق بين Onyx و Apex؟", "إزاي أربط الخدمة؟"];
 
 /** خيارات اختيار الموديل في لوحة التحكم. */
 export async function assistantOptions(env) {
@@ -298,6 +323,18 @@ const CANNED = [
     answer: "صفحة التجربة فيها شات بسيط بيستخدم أول مفتاح شغال عندك، فالاستهلاك بيتسجل على حسابك زي أي طلب API.",
   },
   {
+    id: "connect",
+    link: "/guide",
+    all: [/ربط|اربط|اوصل|دمج|integr|connect|هحط المفتاح|كودي|تطبيقي|ابليكيشن|ابلكيشن|مشروعي|هستخدم المفتاح/],
+    answer: "الربط خطوتين: خُد مفتاحك من صفحة مفاتيحي، وحُط العنوان api.suly.cloud/v1 ومسار /v1/chat/completions في الكود، والمصادقة بهيدر Authorization: Bearer وبعده مفتاحك. دليل الربط فيه أمثلة curl وPython وJavaScript جاهزة.",
+  },
+  {
+    id: "limits",
+    link: "/support",
+    all: [/429|401|402|500|503|خطا|error|كود خطا|حد الطلبات|rate limit|سقف المفتاح/],
+    answer: "في حد للطلبات في الدقيقة، وحد يومي اختياري على الحساب، وسقف اختياري لكل مفتاح. لو عدّيت أي حد الطلب بيرجع 429 مع مهلة إعادة المحاولة. معاني كل الأكواد موجودة في صفحة الدعم.",
+  },
+  {
     id: "dailycap",
     link: "/billing",
     any: [/حد يومي|الحد اليومي/],
@@ -344,19 +381,7 @@ export function quickAnswer(question, role = "guest", opts = {}) {
   return null;
 }
 
-/** بيرجع { ok:true, text, link, model, provider } أو { ok:false, reason, detail }. */
-export async function askAssistant(env, { question, history = [], role = "guest" } = {}) {
-  const target = await assistantTarget(env);
-  if (!target) return { ok: false, reason: "not_configured" };
-  const routes = allowedRoutes(role);
-  const messages = [{ role: "system", content: systemPrompt(role, routes) }];
-  for (const m of (Array.isArray(history) ? history : []).slice(-6)) {
-    const content = String(m?.content ?? "").slice(0, 600).trim();
-    if (!content) continue;
-    messages.push({ role: m?.role === "assistant" ? "assistant" : "user", content });
-  }
-  messages.push({ role: "user", content: String(question || "").slice(0, 600) });
-
+async function askOnce(target, messages, routes, timeoutMs) {
   const base = String(target.provider.base_url || "").replace(/\/+$/, "");
   let res;
   try {
@@ -364,7 +389,7 @@ export async function askAssistant(env, { question, history = [], role = "guest"
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${target.key}` },
       body: JSON.stringify({ model: target.model, messages, max_tokens: 320, temperature: 0.3 }),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (err) {
     return { ok: false, reason: "upstream", detail: String(err?.name || "network") };
@@ -376,14 +401,41 @@ export async function askAssistant(env, { question, history = [], role = "guest"
   const raw = data?.choices?.[0]?.message?.content ?? "";
   const parsed = parseReply(raw, routes);
   if (!parsed.text) return { ok: false, reason: "empty" };
-  const { text, link } = parsed;
   return {
     ok: true,
-    text,
-    link,
+    text: parsed.text,
+    link: parsed.link,
     raw,
-    model: target.model,
-    provider: target.provider.name,
     usage: { prompt: data?.usage?.prompt_tokens ?? 0, completion: data?.usage?.completion_tokens ?? 0 },
   };
+}
+
+/**
+ * بيرجع { ok:true, text, link, model, provider, source } أو { ok:false, reason, detail, tried }.
+ * بيجرّب الهدف الأساسي الأول، ولو رجع خطأ مزوّد بيكمّل على موديل مجاني شغال بدل ما يسقط خالص.
+ */
+export async function askAssistant(env, { question, history = [], role = "guest" } = {}) {
+  const targets = (await assistantTargets(env)).slice(0, 3);
+  if (!targets.length) return { ok: false, reason: "not_configured" };
+  const routes = allowedRoutes(role);
+  const messages = [{ role: "system", content: systemPrompt(role, routes) }];
+  for (const m of (Array.isArray(history) ? history : []).slice(-6)) {
+    const content = String(m?.content ?? "").slice(0, 600).trim();
+    if (!content) continue;
+    messages.push({ role: m?.role === "assistant" ? "assistant" : "user", content });
+  }
+  messages.push({ role: "user", content: String(question || "").slice(0, 600) });
+
+  let last = null;
+  for (let i = 0; i < targets.length; i++) {
+    const target = targets[i];
+    // المحاولة الأولى بتاخد وقت أطول، والاحتياطي أسرع عشان المستخدم ما يستناش كتير.
+    const out = await askOnce(target, messages, routes, i === 0 ? 20000 : 12000);
+    if (out.ok) {
+      return { ...out, model: target.model, provider: target.provider.name, source: target.source, tried: i + 1 };
+    }
+    last = out;
+    console.log("solina-target-fail", target.provider.name, target.model, out.detail || out.reason);
+  }
+  return { ok: false, reason: last?.reason || "upstream", detail: last?.detail || "", tried: targets.length };
 }

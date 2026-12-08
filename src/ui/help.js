@@ -303,6 +303,23 @@ ${MD_JS}
     return d;
   }
 
+  function chipsRow(container, qs) {
+    var row = document.createElement('div');
+    row.className = 'help-chips';
+    for (var i = 0; i < qs.length; i++) {
+      (function (q) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'help-chip';
+        b.textContent = q;
+        b.addEventListener('click', function () { send(q); });
+        row.appendChild(b);
+      })(qs[i]);
+    }
+    container.appendChild(row);
+    scrollDown();
+  }
+
   function greeting() {
     if (started) return;
     started = true;
@@ -380,6 +397,9 @@ ${MD_JS}
           history.push({ role: 'assistant', content: String(data.answer).slice(0, 600) });
           history = history.slice(-6);
           historyTs = Date.now();
+        } else if (data && data.suggestions && data.suggestions.length) {
+          var bd = bubble('bot err', data.message || 'سولينا مشغولة شوية دلوقتي — جرّب تاني بعد لحظة.');
+          chipsRow(bd, data.suggestions);
         } else {
           fail((data && data.message) || 'مش قادر أجاوب دلوقتي. جرّب تاني بعد لحظة.');
         }

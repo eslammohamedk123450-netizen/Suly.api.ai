@@ -26,7 +26,7 @@ import { mailerStatus, sendMail } from "../lib/mailer.js";
 import { verifyEmail } from "../ui/emails.js";
 import { createBackup, listBackups, backupJson, latestBackup, BACKUP_KEEP } from "../lib/backups.js";
 import { issueMoneyToken, consumeMoneyToken } from "../lib/formtoken.js";
-import { askAssistant, assistantOptions, quickAnswer } from "../lib/assistant.js";
+import { askAssistant, assistantOptions, quickAnswer, ASSISTANT_SUGGESTIONS } from "../lib/assistant.js";
 import { codegenPage } from "../ui/codegen.js";
 import { codesPausedPage } from "../ui/codespaused.js";
 import { codesEnabled } from "../lib/codes.js";
@@ -838,12 +838,12 @@ export async function handleWeb(request, env, url) {
     const out = await askAssistant(env, { question, history, role });
     if (!out.ok) {
       console.log("assistant-fail", out.reason, out.detail || "");
-      const messages = {
-        not_configured: "سولينا مش متوصّلة بمزوّد دلوقتي، فمش هقدر أجاوب.",
-        upstream: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
-        empty: "مش قادر أجيب رد دلوقتي. جرّب تاني بعد لحظة.",
-      };
-      return json({ ok: false, message: messages[out.reason] || messages.upstream });
+      // مفيش موديل شغال: بنقول إن المساعد مشغول ونقترح أسئلة بتترد من الكاش على طول — من غير أي تفاصيل تقنية.
+      const message =
+        out.reason === "not_configured"
+          ? "سولينا مش جاهزة للحظة دي — جرّب تاني بعد شوية."
+          : "سولينا مشغولة شوية دلوقتي — جرّب تاني بعد لحظة. وفي الوقت ده أقدر أجاوبك على طول في الأسئلة دي:";
+      return json({ ok: false, message, suggestions: ASSISTANT_SUGGESTIONS, busy: true });
     }
     return json({ ok: true, answer: out.text, link: out.link || null, source: "model", memory: history.length });
   }
