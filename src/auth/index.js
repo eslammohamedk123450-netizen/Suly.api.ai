@@ -396,7 +396,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const keyRows = disabledKeys.length
       ? `<ul>${disabledKeys
-          .map((k) => `<li><b>${esc(k.label || "مفتاح")}</b> — <span dir="ltr">${esc(k.key_prefix)}…</span> <span style="color:#666">(اتعمل ${esc(String(k.created_at || "").slice(0, 10))})</span></li>`)
+          .map((k) => `<li><b>${esc(k.label || "مفتاح")}</b> — <span dir="ltr">${esc(String(k.key_prefix || "").slice(0, 3))}•••</span> <span style="color:#666">(اتعمل ${esc(String(k.created_at || "").slice(0, 10))})</span></li>`)
           .join("")}</ul>`
       : "";
     const keysNote = disabledKeys.length

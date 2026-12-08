@@ -35,6 +35,7 @@ async function authenticate(env, request, url = null) {
     [hash]
   );
   if (!row) return { error: apiError(401, "مفتاح الـ API غير صحيح.", "authentication_error", "invalid_api_key") };
+  if (row.key_status === "paused") return { error: apiError(403, "المفتاح ده موقوف مؤقتًا. رجّعه من صفحة المفاتيح أو استخدم مفتاح تاني.", "permission_error", "api_key_paused") };
   if (row.key_status !== "active") return { error: apiError(401, "المفتاح ده متوقف. ولّد مفتاح جديد من لوحتك.", "authentication_error", "api_key_disabled") };
   if (row.key_expires && Date.parse(row.key_expires) <= Date.now()) {
     return { error: apiError(401, "المفتاح ده انتهت مدته. اعمل مفتاح جديد من صفحة المفاتيح.", "authentication_error", "api_key_expired") };
@@ -448,6 +449,9 @@ export async function runChatCompletion(env, user, keyId, body) {
   if (keyId) {
     const keyRow = await one(env, "SELECT status, cap_micros, expires_at FROM api_keys WHERE id = ?", [keyId]);
     if (keyRow) {
+      if (keyRow.status === "paused") {
+        return errorBody(403, "المفتاح ده موقوف مؤقتًا. رجّعه من صفحة المفاتيح أو استخدم مفتاح تاني.", "permission_error", "api_key_paused");
+      }
       if (keyRow.status !== "active") {
         return errorBody(401, "المفتاح ده متوقف.", "authentication_error", "api_key_disabled");
       }

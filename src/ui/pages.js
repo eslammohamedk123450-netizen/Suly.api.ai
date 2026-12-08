@@ -771,11 +771,20 @@ export function errorPage({ title, message, user = null }) {
 
 export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl = "" }) {
   const activeKeys = keys.filter((k) => k.status === "active");
-  const masked = (k) => (k.key_last4 ? `${k.key_prefix}...${k.key_last4}` : `${k.key_prefix}••••`);
+  // المفتاح بيتعرض أول ٣ حروف وآخر ٣ بس. الكامل بيظهر مرة واحدة وقت الإنشاء.
+  const masked = (k) => {
+    const p = String(k.key_prefix || "");
+    const l4 = String(k.key_last4 || "");
+    const head = p.length >= 3 ? p.slice(0, 3) : "sk-";
+    const tail = l4.length >= 3 ? l4.slice(-3) : "•••";
+    return `${head}•••${tail}`;
+  };
   const egpOf = (micros) => ((Number(micros) || 0) / 1e6 * egpRate()).toFixed(2);
 
   const KEY_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="M17 6l2.5 2.5"/><path d="M14.5 8.5 17 11"/></svg>`;
   const PENCIL = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>`;
+  const PAUSE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14"/><path d="M15 5v14"/></svg>`;
+  const PLAY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5 19 12 7 19.5z"/></svg>`;
   const TRASH = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>`;
 
   const rows = keys.length
@@ -787,8 +796,11 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
           const requests = Number(k.request_count || 0);
           const pct = cap > 0 ? Math.min(100, Math.round((spend / cap) * 100)) : 0;
           const expired = k.expires_at ? Date.parse(k.expires_at) <= Date.now() : false;
-          const badge = !active
-            ? `<span class="badge bad">موقوف</span>`
+          const paused = k.status === "paused";
+          const badge = paused
+            ? `<span class="badge warn">موقوف مؤقتًا</span>`
+            : !active
+            ? `<span class="badge bad">متوقف</span>`
             : expired
               ? `<span class="badge bad">منتهي</span>`
               : `<span class="badge ok">نشط</span>`;
@@ -808,8 +820,12 @@ export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl =
               ${
                 active
                   ? `<button class="kbtn" type="button" data-edit="${escapeHtml(k.id)}" data-cap="${cap > 0 ? egpOf(cap) : ""}" data-exp="${k.expires_at ? escapeHtml(String(k.expires_at).slice(0, 10)) : ""}">${PENCIL}<span>تعديل</span></button>
+              <form method="post" action="/keys/pause" data-confirm="إيقاف المفتاح مؤقتًا؟ الطلبات اللي بتستخدمه هتترفض لحد ما ترجّعه، والمفتاح نفسه وسجله بيفضلوا زي ما هما." data-confirm-title="إيقاف مؤقت" data-confirm-label="إيقاف مؤقت"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn" type="submit">${PAUSE}<span>إيقاف مؤقت</span></button></form>
               <form method="post" action="/keys/delete" data-confirm="تأكيد حذف المفتاح ده؟ الطلبات اللي استخدمته هتفضل في السجل." data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
-                  : `<form method="post" action="/keys/delete" data-confirm="حذف المفتاح من القائمة؟" data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+                  : paused
+                    ? `<form method="post" action="/keys/resume"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn" type="submit">${PLAY}<span>تشغيل</span></button></form>
+              <form method="post" action="/keys/delete" data-confirm="حذف المفتاح من القائمة؟" data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
+                    : `<form method="post" action="/keys/delete" data-confirm="حذف المفتاح من القائمة؟" data-confirm-title="حذف المفتاح" data-confirm-label="حذف"><input type="hidden" name="id" value="${escapeHtml(k.id)}"><button class="kbtn danger" type="submit">${TRASH}<span>حذف</span></button></form>`
               }
             </div>
           </div>`;
