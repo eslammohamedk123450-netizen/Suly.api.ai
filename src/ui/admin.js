@@ -97,6 +97,26 @@ const ADMIN_CSS = `<style>
   .mtabbar{gap:4px}
   .msticky{padding:8px 0 0}
 }
+/* الموبايل: كل مستخدم بيبقى كارت مقروء لوحده، والأزرار تحت بعضها بترتيب واضح، ومفيش حاجة تحت أيقونة سولينا. */
+@media(max-width:640px){
+  body{padding-bottom:92px}
+  table.utable{display:block;width:100%;border-collapse:separate}
+  table.utable thead{display:none}
+  table.utable tbody{display:block}
+  table.utable tr{display:block;border:1px solid var(--line);border-radius:12px;background:var(--panel);
+    padding:10px 12px;margin:0 0 10px}
+  table.utable td{display:block;width:auto;border:0;padding:1px 0;font-size:12.5px;text-align:right}
+  table.utable td.num{text-align:right}
+  table.utable td[data-label]::before{content:attr(data-label) " · ";color:var(--muted);font-size:11px;font-weight:400}
+  table.utable td[data-label="الحساب"]{font-size:13.5px;font-weight:700;padding-bottom:5px}
+  table.utable td[data-label="الحساب"]::before{content:""}
+  table.utable td.uacts{padding-top:8px;margin-top:6px;border-top:1px solid var(--line)}
+  table.utable td.uacts .actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-start}
+  table.utable td.uacts .actions form{display:flex;gap:4px;align-items:center;margin:0}
+  table.utable td.uacts .actions input{height:32px;width:62px;min-width:0;font-size:12px;padding:0 6px;border-radius:8px}
+  table.utable td.uacts .actions button,
+  table.utable td.uacts .actions .btn{height:32px;min-height:0;padding:0 10px;font-size:12px;border-radius:8px;line-height:1}
+}
 </style>`;
 
 const IC = {
@@ -515,15 +535,15 @@ export function adminPage({
     ? users
         .map(
           (u) => `<tr>
-          <td><a href="/admin/users/${escapeHtml(u.id)}" style="color:inherit"><div>${escapeHtml(u.name || "—")} ${u.role === "admin" ? '<span class="badge warn">أدمن</span>' : ""}</div><div class="small muted mono">${escapeHtml(u.email)}</div></a></td>
-          <td>${u.status === "deleted"
+          <td data-label="الحساب"><a href="/admin/users/${escapeHtml(u.id)}" style="color:inherit"><div>${escapeHtml(u.name || "—")} ${u.role === "admin" ? '<span class="badge warn">أدمن</span>' : ""}</div><div class="small muted mono">${escapeHtml(u.email)}</div></a></td>
+          <td data-label="الحالة">${u.status === "deleted"
             ? `<span class="badge bad">محذوف</span><div class="small muted">${u.purge_after ? "مسح نهائي " + escapeHtml(String(u.purge_after).slice(0, 10)) : ""}</div>`
             : u.status === "active" ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">موقوف</span>'}</td>
-          <td class="num">${fmtEgpAuto(u.balance_micros)}</td>
-          <td class="num">${fmtEgpAuto(u.today_spend || 0)}</td>
-          <td class="num">${u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—"}</td>
-          <td class="num">${u.request_count || 0} · ${fmtEgpAuto(u.total_spend || 0)}</td>
-          <td>
+          <td class="num" data-label="الرصيد">${fmtEgpAuto(u.balance_micros)}</td>
+          <td class="num" data-label="النهارده">${fmtEgpAuto(u.today_spend || 0)}</td>
+          <td class="num" data-label="الحد اليومي">${u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—"}</td>
+          <td class="num" data-label="طلبات · إجمالي">${u.request_count || 0} · ${fmtEgpAuto(u.total_spend || 0)}</td>
+          <td class="uacts">
             <div class="actions">
               <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/balance">
                 <input name="amount" placeholder="١٠٠" dir="ltr" required>
@@ -746,7 +766,7 @@ export function adminPage({
 
   const usersCard = `<div class="card">
     <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">الرصيد بالجنيه المصري — الحد اليومي ٠ = بدون حد</span></div>
-    <div style="overflow-x:auto"><table>
+    <div style="overflow-x:auto"><table class="utable">
       <thead><tr><th>المستخدم</th><th>الحالة</th><th class="num">الرصيد</th><th class="num">النهارده</th><th class="num">الحد اليومي</th><th class="num">طلبات · إجمالي</th><th></th></tr></thead>
       <tbody>${userRows}</tbody>
     </table></div>
