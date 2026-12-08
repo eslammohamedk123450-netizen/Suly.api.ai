@@ -42,9 +42,9 @@ export const TOPUP_PACKAGES = [
   { id: "egp-1000", egp: 1000 },
 ];
 
-// حدود مبلغ الشحن بالجنيه المصري.
-export const TOPUP_MIN_EGP = 10;
-export const TOPUP_MAX_EGP = 50000;
+// حدود مبلغ الشحن بالجنيه المصري — مكان واحد بس، وكل الرسائل والسطر في المودال بيقروا من هنا.
+export const TOPUP_MIN_EGP = 5;
+export const TOPUP_MAX_EGP = 30000;
 
 // طرق التحويل اليدوي. المفاتيح بتتطابق مع إعدادات الأدمن (payinfo).
 export const PAY_METHODS = [
