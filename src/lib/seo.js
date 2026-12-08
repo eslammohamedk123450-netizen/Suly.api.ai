@@ -66,16 +66,6 @@ export function freeNowLine(models = []) {
     .join(", ");
 }
 
-/** سؤال «أرخص موديل» بأرقام حية، بيتحط في الأسئلة الشائعة وفي FAQPage. */
-export function cheapestFaq(models = []) {
-  const c = cheapestModel(models);
-  if (!c) return null;
-  return {
-    q: "إيه أرخص موديل؟",
-    a: `أرخص موديل عندنا ${c.label || c.name}: ${egpNum(c.price_in_egp)} ج.م لكل مليون توكن إدخال و${egpNum(c.price_out_egp)} ج.م إخراج. وبعده باقي الموديلات بأسعارها في جدول الأسعار في الصفحة الرئيسية.`,
-    href: "/#prices",
-  };
-}
 
 /* ===== robots.txt ===== */
 
@@ -177,13 +167,11 @@ export function websiteLd() {
   };
 }
 
-export function faqLd(models = []) {
-  const cheap = cheapestFaq(models);
-  const list = cheap ? [...FAQ, cheap] : FAQ;
+export function faqLd() {
   return {
     "@context": "https://schema.org",
     "@type": "FAQPage",
-    mainEntity: list.slice(0, 14).map((f) => ({
+    mainEntity: FAQ.slice(0, 14).map((f) => ({
       "@type": "Question",
       name: f.q,
       acceptedAnswer: { "@type": "Answer", text: String(f.a || "").replace(/\s+/g, " ").trim() },

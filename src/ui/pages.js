@@ -7,7 +7,7 @@ import { methodLabel } from "../lib/topups.js";
 import { FAQ, ERRORS, ARTICLES, SUPPORT_EMAIL, SUPPORT_SUBJECT, mailtoUrl, articleBySlug } from "./help.js";
 import { MD_JS, MD_CSS } from "../lib/markdown.js";
 import { NOTIF_KINDS, notifTarget } from "../lib/notif.js";
-import { modelsLd, faqLd, cheapestFaq } from "../lib/seo.js";
+import { modelsLd, faqLd } from "../lib/seo.js";
 
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="3.2"/><path d="M10.6 13.6 20 4.2"/><path d="M16.6 7.6l2.4 2.4"/><path d="M14 10.2l2.4 2.4"/></svg>',
@@ -51,7 +51,7 @@ export function landing({ models }) {
     return `<tr><td>${escapeHtml(m.label)}<br><span class="mono small" dir="ltr" style="color:#5F6571">${escapeHtml(m.name)}</span></td><td class="mono" dir="ltr">${cell}</td></tr>`;
   };
   const faqById = Object.fromEntries(FAQ.map((f) => [f.id, f]));
-  const landingFaq = [faqById["pay-egp"], faqById["no-sub"], cheapestFaq(models), faqById["key"], faqById["topup"], faqById["errors"]].filter(Boolean);
+  const landingFaq = [faqById["pay-egp"], faqById["no-sub"], faqById["cheapest"], faqById["key"], faqById["topup"], faqById["errors"]].filter(Boolean);
   const faqItems = landingFaq
     .map(
       (f) => `<details class="card" style="margin:0 0 10px">
@@ -116,7 +116,7 @@ export function landing({ models }) {
     body,
     path: "/",
     description: "Suly AI بوابة موديلات ذكاء اصطناعي مصرية من سولي تكنولوجي: موديلات Onyx وApex وNova عبر واجهة متوافقة مع OpenAI، بأسعار وشحن بالجنيه المصري.",
-    seo: { jsonLd: [faqLd(models), ...modelsLd(models)] },
+    seo: { jsonLd: [faqLd(), ...modelsLd(models)] },
   });
 }
 
