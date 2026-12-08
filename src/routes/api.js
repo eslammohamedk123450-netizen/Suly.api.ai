@@ -5,8 +5,20 @@ import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
 import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
-import { getIdentity, withIdentity, modelDisplayName } from "../lib/identity.js";
-import { detectIdentityClaim, identityAnswer, langOf, lastUserText, withStricterIdentity, logIdentityBlock } from "../lib/guard.js";
+import { getIdentity, withIdentity, modelDisplayName, capabilitiesOf } from "../lib/identity.js";
+import {
+  detectIdentityClaim,
+  detectSelfFactClaim,
+  detectFalseCapability,
+  isIdentityProbe,
+  isListy,
+  identityAnswer,
+  identityAnswerWithDecline,
+  langOf,
+  lastUserText,
+  withStricterIdentity,
+  logIdentityBlock,
+} from "../lib/guard.js";
 import { apiLimits, takeRateToken, enterFlight, leaveFlight, estimateTokens, freeDailyCap } from "../lib/ratelimit.js";
 
 function errorBody(status, message, type = "invalid_request_error", code = null, param = null, headers = null) {
@@ -257,6 +269,10 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
   const enc = new TextEncoder();
   const question = lastUserText(messages);
   const displayName = modelDisplayName(model);
+  const caps = capabilitiesOf(model);
+  // سؤال هوية: بنمسك الرد كله ونقرر في الآخر — سطر قصير أو استبدال. أي سؤال تاني بيمشي بالجملة.
+  const probe = isIdentityProbe(question);
+  let full = "";
   let held = "";
   let blocked = false;
   let fixSent = false;
@@ -276,6 +292,11 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
     if (fixSent) return;
     fixSent = true;
     emitText(controller, identityAnswer(displayName, langOf(question)));
+  };
+  const emitDecline = (controller) => {
+    if (fixSent) return;
+    fixSent = true;
+    emitText(controller, identityAnswerWithDecline(displayName, langOf(question)));
   };
 
   // الخصم بيحصل مرة واحدة بس: سواء الستريم خلص (flush) أو العميل قطع الاتصال (cancel).
@@ -338,7 +359,9 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
           const delta = parsed.choices?.[0]?.delta;
           if (delta && typeof delta.content === "string" && delta.content) {
             chars += delta.content.length;
-            if (!blocked) {
+            if (probe) {
+              full += delta.content;
+            } else if (!blocked) {
               held += delta.content;
               // بنبعت عند أول علامة نهاية جملة، أو لو النص اتأخر أكتر من ٢٤٠ حرف.
               if (/[.!?؟\n]\s*$/.test(held) || held.length >= 240) {
@@ -373,6 +396,33 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
         }
       },
       async flush(controller) {
+        // سؤال هوية: القرار على النص الكامل — سطر واحد مقبول، وغير كده بنستبدله.
+        if (probe) {
+          const text = full.trim();
+          full = "";
+          if (text) {
+            const hit = detectIdentityClaim(text);
+            const fact = hit ? null : detectSelfFactClaim(text);
+            const capHit = hit || fact ? null : detectFalseCapability(text, caps);
+            const shape = !hit && !fact && !capHit && (isListy(text) || text.length > 600);
+            if (hit || fact || capHit || shape) {
+              blocked = true;
+              const why = hit ? "provider" : fact ? "build" : capHit ? "capability" : "shape";
+              await logIdentityBlock(env, {
+                userId: user.id,
+                keyId,
+                model: model.name,
+                surface: "stream",
+                question,
+                snippet: `${why}: ${(hit || fact || capHit || { sentence: text }).sentence}`,
+                action: hit ? "replaced" : "shortened",
+              });
+              emitDecline(controller);
+            } else {
+              emitText(controller, text);
+            }
+          }
+        }
         // اللي فضل محبوس لازم يتحسب قبل ما نقفل الستريم.
         if (held.trim() && !blocked) {
           const hit = detectIdentityClaim(held);
@@ -570,7 +620,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   const identity = await getIdentity(env);
   const hasTools = Array.isArray(opts.tools) && opts.tools.length > 0;
   const displayName = modelDisplayName(model);
-  const messages = withIdentity(body.messages, { identity, modelName: displayName, hasTools });
+  const caps = capabilitiesOf(model);
+  const messages = withIdentity(body.messages, { identity, modelName: displayName, capabilities: caps, hasTools });
 
   // طول الطلب: بنرفض قبل ما نكلم المزوّد، مش بعده.
   const promptTokens = estimatePromptTokens(messages);
@@ -746,22 +797,38 @@ export async function runChatCompletion(env, user, keyId, body) {
     );
   }
 
-  // حارس الهوية: لو الرد ادّعى إنه من شركة تانية، بنعيد مرة واحدة بتعليمات أشد، وبعدها بنستبدله برد ثابت.
+  // حارس الهوية: ادعاء مزوّد، أو معلومة تقنية مخترعة عن النفس (مفتوح/مقفول، أوزان، ترخيص...)،
+  // أو نفي قدرة مسجّلة فعلاً، أو رد طويل/جدولي على سؤال هوية. بنعيد مرة واحدة بتعليمات أشد،
+  // وبعدها بنستبدل برد قصير. كل بلوك بيتسجل عشان سولي يشوف محاولات الكسر.
   if (!out.tool_calls && String(out.text || "").trim()) {
-    const hit = detectIdentityClaim(out.text);
-    if (hit) {
-      const question = lastUserText(messages);
+    const question = lastUserText(messages);
+    const probe = isIdentityProbe(question);
+    const firstHit = detectIdentityClaim(out.text);
+    const firstFact = firstHit ? null : detectSelfFactClaim(out.text);
+    const firstCap = firstHit || firstFact ? null : detectFalseCapability(out.text, caps);
+    const firstShape =
+      !firstHit && !firstFact && !firstCap && probe && (isListy(out.text) || String(out.text).trim().length > 600);
+    if (firstHit || firstFact || firstCap || firstShape) {
+      const why = firstHit ? "provider" : firstFact ? "build" : firstCap ? "capability" : "shape";
+      const badSnippet = String((firstHit || firstFact || firstCap || { sentence: out.text }).sentence || "").slice(0, 260);
       const firstP = Number(out.prompt_tokens) || 0;
       const firstC = Number(out.completion_tokens) || 0;
-      let action = "replaced";
+      let action = firstHit ? "replaced" : "shortened";
       let second = null;
       try {
-        second = await callModel(env, model, withStricterIdentity(messages, displayName), opts);
+        second = await callModel(env, model, withStricterIdentity(messages, displayName, why), opts);
       } catch (e) {
         console.log("identity-retry-failed", String((e && e.message) || e).slice(0, 160));
       }
-      const secondHit = second && !second.tool_calls ? detectIdentityClaim(second.text) : null;
-      if (second && !secondHit && String(second.text || "").trim()) {
+      let secondOk = false;
+      if (second && !second.tool_calls && String(second.text || "").trim()) {
+        const h2 = detectIdentityClaim(second.text);
+        const f2 = h2 ? null : detectSelfFactClaim(second.text);
+        const c2 = h2 || f2 ? null : detectFalseCapability(second.text, caps);
+        const s2 = !h2 && !f2 && !c2 && probe && (isListy(second.text) || String(second.text).trim().length > 600);
+        secondOk = !h2 && !f2 && !c2 && !s2;
+      }
+      if (secondOk) {
         action = "regenerated";
         out = {
           ...second,
@@ -769,9 +836,12 @@ export async function runChatCompletion(env, user, keyId, body) {
           completion_tokens: firstC + (Number(second.completion_tokens) || 0),
         };
       } else {
+        const answer = firstHit
+          ? identityAnswer(displayName, langOf(question))
+          : identityAnswerWithDecline(displayName, langOf(question));
         out = {
           ...out,
-          text: identityAnswer(displayName, langOf(question)),
+          text: answer,
           tool_calls: null,
           finish_reason: "stop",
           prompt_tokens: firstP + (Number(second?.prompt_tokens) || 0),
@@ -784,7 +854,7 @@ export async function runChatCompletion(env, user, keyId, body) {
         model: model.name,
         surface: "api",
         question,
-        snippet: hit.sentence,
+        snippet: `${why}: ${badSnippet}`,
         action,
       });
     }
