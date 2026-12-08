@@ -191,7 +191,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   </style>
   ${flash}
   <div class="dash">
-  <div class="dtopbar"><h1>لوحة التحكم</h1></div>
+  <div class="dtopbar"><h1>لوحتي</h1></div>
   ${newKey ? `<div class="flash ok">المفتاح الجديد ظاهر تحت مرة واحدة بس. انسخه دلوقتي — مش هنقدر نعرضه تاني.</div>` : ""}
 
   <div class="dtiles">
@@ -356,7 +356,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
     <a class="btn btn-sm" href="/admin">افتح لوحة التحكم</a>
   </div>` : ""}
   </div>`;
-  return shell({ title: "لوحة التحكم", user, active: "dashboard", body, brand: true });
+  return shell({ title: "لوحتي", user, active: "dashboard", body, brand: true });
 }
 
 export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "", page = 1, totalPages = 1, totalRequests = 0, pageSize = 50 }) {

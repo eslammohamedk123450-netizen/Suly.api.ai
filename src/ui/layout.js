@@ -399,7 +399,7 @@ export function shell({ title, user = null, active = "", body, showNav = true, b
 // لوحة التحكم (الأدمن) بتتحط أول عنصر في «ابدأ» وبتظهر للأدمن بس.
 const NAV_SECTIONS = [
   ["ابدأ", [
-    ["/dashboard", "لوحة التحكم", "dashboard", "dashboard"],
+    ["/dashboard", "لوحتي", "dashboard", "dashboard"],
     ["/keys", "المفاتيح", "keys", "keys"],
     ["/guide", "دليل الربط", "guide", "model"],
     ["/docs", "التوثيق", "docs", "docs"],
@@ -604,7 +604,7 @@ ${helpBubble()}
 function pageShell({ title, user = null, active = "", body, showNav = true, brand = true, description = "" }) {
   const navItems = user
     ? [
-        ["/dashboard", "لوحة التحكم", "dashboard"],
+        ["/dashboard", "لوحتي", "dashboard"],
         ["/usage", "الاستخدام", "usage"],
         ["/docs", "التوثيق", "docs"],
         ["/support", "الدعم", "support"],
