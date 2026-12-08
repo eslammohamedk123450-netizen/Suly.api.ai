@@ -70,7 +70,7 @@ async function authenticate(env, request, url = null) {
     // عشان مكتبات OpenAI/Anthropic ماتعيدش المحاولة في لوب.
     return { error: apiError(429, "المفتاح ده وصل لسقف استهلاكه. ارفع السقف من صفحة المفاتيح أو اعمل مفتاح جديد.", "insufficient_quota", "key_cap_reached") };
   }
-  if (row.status !== "active") return { error: apiError(403, "الحساب موقوف. كلم الإدارة.", "permission_error", "account_disabled") };
+  if (row.status !== "active") return { error: apiError(403, "الحساب موقوف. كلم الدعم.", "permission_error", "account_disabled") };
   // الحساب غير المتأكد مسموح له بالموديل المجاني بس (الفحص في مسار المحادثة).
   // حد الطلبات لكل مفتاح (دلو توكنز في الدقيقة) — 429 مع Retry-After.
   const lim = apiLimits(env);
@@ -562,7 +562,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     }
   }
   if (!freeNow && user.balance_micros <= 0) {
-    return errorBody(402, "الرصيد خلص. اطلب من الإدارة تضيف رصيد.", "insufficient_quota", "insufficient_balance");
+    return errorBody(402, "الرصيد خلص. اشحن رصيدك من صفحة الرصيد والشحن.", "insufficient_quota", "insufficient_balance");
   }
   const lim = apiLimits(env);
   // سقف المفتاح ومدته بيتفرضوا هنا كمان مش في الصفحة بس

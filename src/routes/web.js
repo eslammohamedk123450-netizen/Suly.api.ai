@@ -369,7 +369,7 @@ export async function handleWeb(request, env, url) {
     const token = String(form.get("setup_token") || "");
     if (env.SETUP_TOKEN && token !== env.SETUP_TOKEN) return html(pages.setupPage({ error: "رمز الإعداد غلط." }), 403);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return html(pages.setupPage({ error: "بريد إلكتروني غير صالح." }), 400);
-    if (password.length < 10) return html(pages.setupPage({ error: "كلمة المرور لازم ١٠ أحرف على الأقل لحساب الإدارة." }), 400);
+    if (password.length < 10) return html(pages.setupPage({ error: "كلمة المرور لازم ١٠ أحرف على الأقل." }), 400);
     const id = newId("usr_");
     const now = nowIso();
     await run(
@@ -630,7 +630,7 @@ export async function handleWeb(request, env, url) {
     const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
     const out = await attachProof(env, user.id, result.id, { mime, data: raw });
     if (!out.ok) return redirect("/billing?err=" + encodeURIComponent(out.error));
-    return redirect("/billing?ok=" + encodeURIComponent("وصل طلبك وصورة التحويل. الإدارة هتراجعه وتضيف الرصيد."));
+    return redirect("/billing?ok=" + encodeURIComponent("وصل طلبك وصورة التحويل، والرصيد بيتضاف بعد المراجعة."));
   }
 
   if (path === "/billing/topup" && method === "POST") {
@@ -673,7 +673,7 @@ export async function handleWeb(request, env, url) {
     const out = await attachProof(env, user.id, id, { mime, data: raw });
     return redirect(
       `/billing/topup/${encodeURIComponent(id)}?` +
-        (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب بقى بانتظار مراجعة الإدارة.") : "err=" + encodeURIComponent(out.error))
+        (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب بقى بانتظار المراجعة.") : "err=" + encodeURIComponent(out.error))
     );
   }
 

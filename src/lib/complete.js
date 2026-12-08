@@ -24,7 +24,7 @@ export async function recordRequest(env, { userId, keyId = null, model, promptTo
 
 /** يرجع { ok:true, text, prompt_tokens, completion_tokens, cost, balance } أو { ok:false, status, message }. */
 export async function completeForUser(env, user, model, messages, { keyId = null } = {}) {
-  if (user.balance_micros <= 0) return { ok: false, status: 402, message: "الرصيد خلص. كلم الإدارة تضيف رصيد." };
+  if (user.balance_micros <= 0) return { ok: false, status: 402, message: "الرصيد خلص. اشحن رصيدك من صفحة الرصيد والشحن." };
   const spentToday = await userTodaySpend(env, user.id);
   if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
     return { ok: false, status: 429, message: "وصلت للحد اليومي. جرّب تاني بكرة." };
