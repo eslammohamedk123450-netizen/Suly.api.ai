@@ -1121,14 +1121,11 @@ export async function handleWeb(request, env, url) {
     });
   }
 
+  // سلسلة سولينا ثابتة في الكود (مجاني ثم Nova) — المسار ده مبقاش بيحفظ أي اختيار.
   if (path === "/admin/settings/assistant" && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
-    const form = await readForm(request);
-    const value = String(form.assistant_model || "").trim();
-    if (value && !/^prv_[A-Za-z0-9]+\|.+$/.test(value)) return redirect("/admin/settings?err=" + encodeURIComponent("اختيار غير صالح."));
-    await run(env, "INSERT INTO settings (key, value) VALUES ('assistant_model', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [value]);
-    return redirect("/admin/settings?ok=" + encodeURIComponent(value ? "اتحفظ موديل المساعد." : "المساعد هيختار الموديل لوحده."));
+    return redirect("/admin/settings?ok=" + encodeURIComponent("سلسلة سولينا ثابتة في كود المساعد: موديلات مجانية ثم Nova."));
   }
 
   if (path === "/admin/settings/freecap" && method === "POST") {

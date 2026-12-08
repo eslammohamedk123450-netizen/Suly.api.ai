@@ -90,54 +90,36 @@ export function scoreModel(id) {
 }
 
 /**
- * كل الأهداف اللي المساعدة ممكن تستخدمها بترتيب المحاولة:
- * ١) الموديل اللي الأدمن اختاره، ٢) موديلات مجانية شغالة على أي مزوّد، ٣) أرخص موديل مناسب على كل مزوّد.
- * الهدف من الترتيب ده إن سولينا تفضل ترد لو المزوّد الأساسي وقع.
+ * سياسة سولينا الثابتة في الكود (مش إعداد من اللوحة): موديلات مجانية الأول، وبعدها Nova.
+ * مفيش أي موديل مدفوع أو غالي في السلسلة — لا أساسي ولا احتياطي.
+ * المجاني = أي موديل اسمه بينتهي بـ :free على أي مزوّد (تكلفته صفر).
+ * Nova = موديلات بيكت اللي موديل Nova شغال عليها.
  */
+const FREE_MODEL = /:free$/i;
+const NOVA_PROVIDER = /packet|بيكت|nova/i;
+
 export async function assistantTargets(env) {
   const providers = await listProviders(env);
   if (!providers.length) return [];
   const lists = await getProviderModelLists(env);
-  const out = [];
-  const seen = new Set();
-  const add = (provider, key, model, source) => {
-    if (!provider || !key || !model) return;
-    const id = `${provider.id}|${model}`;
-    if (seen.has(id)) return;
-    seen.add(id);
-    out.push({ provider, key, model, source });
-  };
-
-  let setting = "";
-  try {
-    const row = await one(env, "SELECT value FROM settings WHERE key = 'assistant_model'");
-    setting = String(row?.value || "");
-  } catch {
-    setting = "";
-  }
-  if (setting) {
-    const idx = setting.indexOf("|");
-    const pid = idx > 0 ? setting.slice(0, idx) : "";
-    const mid = idx > 0 ? setting.slice(idx + 1) : "";
-    const provider = providers.find((p) => p.id === pid);
-    if (provider && mid) add(provider, await activeProviderKey(env, provider.id), mid, "setting");
-  }
-
+  const byScore = (a, b) => scoreModel(b) - scoreModel(a) || String(a).localeCompare(String(b));
   const freePicks = [];
-  const cheapPicks = [];
+  const novaPicks = [];
   for (const provider of providers) {
     const models = lists[provider.id]?.models || [];
     if (!models.length) continue;
     const key = await activeProviderKey(env, provider.id);
     if (!key) continue;
     const usable = models.filter((m) => scoreModel(m) >= 0);
-    const free = usable.filter((m) => /:free$/i.test(m)).sort((a, b) => scoreModel(b) - scoreModel(a));
-    const paid = usable.filter((m) => !/:free$/i.test(m)).sort((a, b) => scoreModel(b) - scoreModel(a) || String(a).localeCompare(String(b)));
-    for (const m of free.slice(0, 2)) freePicks.push({ provider, key, model: m, source: "free" });
-    if (paid[0]) cheapPicks.push({ provider, key, model: paid[0], source: "auto" });
+    for (const m of usable.filter((m) => FREE_MODEL.test(m)).sort(byScore).slice(0, 3)) {
+      freePicks.push({ provider, key, model: m, source: "free" });
+    }
+    if (NOVA_PROVIDER.test(`${provider.name || ""} ${provider.base_url || ""}`)) {
+      const nova = usable.filter((m) => !FREE_MODEL.test(m)).sort(byScore);
+      if (nova[0]) novaPicks.push({ provider, key, model: nova[0], source: "nova" });
+    }
   }
-  for (const c of [...freePicks, ...cheapPicks]) add(c.provider, c.key, c.model, c.source);
-  return out;
+  return [...freePicks, ...novaPicks];
 }
 
 /** الهدف المعروض في لوحة التحكم (أول واحد في القائمة). */
@@ -149,27 +131,16 @@ export async function assistantTarget(env) {
 /** الأسئلة الجاهزة اللي بتتعرض للمستخدم لما الموديلات تكون واقفة — كلها بتترد من الكاش. */
 export const ASSISTANT_SUGGESTIONS = ["إزاي أعمل مفتاح API؟", "إزاي أزوّد رصيدي؟", "إيه الفرق بين Onyx و Apex؟", "إزاي أربط الخدمة؟"];
 
-/** خيارات اختيار الموديل في لوحة التحكم. */
+/** سلسلة سولينا للعرض في لوحة التحكم (ثابتة، مش قابلة للتغيير). */
 export async function assistantOptions(env) {
-  const providers = await listProviders(env);
-  const lists = await getProviderModelLists(env);
-  const options = [];
-  for (const p of providers) {
-    for (const m of lists[p.id]?.models || []) options.push({ value: `${p.id}|${m}`, label: `${p.name} — ${m}` });
-  }
-  let current = "";
-  try {
-    const row = await one(env, "SELECT value FROM settings WHERE key = 'assistant_model'");
-    current = String(row?.value || "");
-  } catch {
-    current = "";
-  }
-  const target = await assistantTarget(env);
+  const targets = await assistantTargets(env);
   return {
-    options,
-    current,
-    auto: target ? `${target.provider.name} — ${target.model}` : "",
-    providers: providers.length,
+    fixed: true,
+    chain: targets.map((t) => ({ provider: t.provider.name, model: t.model, source: t.source })),
+    auto: targets.length ? `${targets[0].provider.name} — ${targets[0].model}` : "",
+    options: [],
+    current: "",
+    providers: (await listProviders(env)).length,
   };
 }
 

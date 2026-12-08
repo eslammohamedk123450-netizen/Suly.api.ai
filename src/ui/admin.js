@@ -953,15 +953,12 @@ export function adminPage({
   const assistantCard = assistant
     ? `<div class="card" style="margin-bottom:14px">
         <div class="sec-title" style="display:flex;align-items:center;gap:10px"><img class="help-ava" src="${SOLINA_AVATAR}" alt=""><h2>سولينا — مساعدة المنصة</h2><span class="small muted">الموديل اللي بيرد على أسئلة الزوار والمستخدمين</span></div>
-        <p class="small">سولينا بتشتغل بمفتاح أحد المزوّدين، وبيختار أرخص موديل قادر من قائمة النماذج اللي اتجابت من المزوّد. تقدر تثبّت موديل معيّن من هنا.</p>
-        <p class="small">الشغّال دلوقتي: <span class="mono">${escapeHtml(assistant.auto || "مفيش مزوّد جاهز")}</span>${assistant.current ? ' <span class="badge">محدد يدويًا</span>' : ' <span class="badge">تلقائي</span>'}</p>
-        <form method="post" action="/admin/settings/assistant" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
-          <select name="assistant_model" style="max-width:440px">
-            <option value="">تلقائي (الأرخص القادر)</option>
-            ${assistant.options.map((o) => `<option value="${escapeHtml(o.value)}"${o.value === assistant.current ? " selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
-          </select>
-          <button class="btn btn-primary" type="submit">حفظ</button>
-        </form>
+        <p class="small">سولينا بتشتغل على موديلات مجانية بس، وبعدها Nova — السلسلة دي ثابتة في كود المساعد ومش بتتغير من اللوحة، ومفيش أي موديل مدفوع فيها.</p>
+        <p class="small">السلسلة الحالية: ${assistant.chain && assistant.chain.length
+          ? assistant.chain
+              .map((c) => `<span class="mono" dir="ltr">${escapeHtml(c.provider)} · ${escapeHtml(c.model)}</span> <span class="badge ${c.source === "free" ? "ok" : "warn"}">${c.source === "free" ? "مجاني" : "Nova"}</span>`)
+              .join(" ← ")
+          : '<span class="muted">مفيش مزوّد جاهز</span>'}</p>
       </div>`
     : "";
 
