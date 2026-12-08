@@ -177,14 +177,24 @@ export default {
       if (originBlocked(request, url)) return harden(originRejected());
       const authResponse = await handleAuth(request, env, url, ctx);
       if (authResponse) return harden(await withAdminBase(authResponse, env));
-      if (url.pathname === "/healthz") {
-        const out = { ok: true, app: APP_NAME, brand: BRAND };
+      if (url.pathname === "/health" || url.pathname === "/healthz") {
+        const out = { ok: true, app: APP_NAME, brand: BRAND, time: new Date().toISOString() };
+        // /health بيفحص القاعدة بس — مفيش أي لمس لأي مزوّد ولا استهلاك توكنز.
+        if (url.pathname === "/health") {
+          try {
+            await env.DB.prepare("SELECT 1 AS ok").first();
+            out.db = "ok";
+          } catch {
+            out.ok = false;
+            out.db = "error";
+          }
+        }
         // حالة البريد بتظهر بس للي معاه رمز الإعداد.
         if (env.SETUP_TOKEN && url.searchParams.get("token") === env.SETUP_TOKEN) {
           const st = mailerStatus(env);
           out.mail = { ready: st.ready, provider: st.provider, from: st.from, replyTo: st.replyTo };
         }
-        return harden(json(out));
+        return harden(json(out, out.ok ? 200 : 503, { "cache-control": "no-store" }));
       }
       return harden(await withAdminBase(await handleWeb(request, env, url), env));
     } catch (err) {

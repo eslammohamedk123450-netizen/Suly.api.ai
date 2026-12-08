@@ -120,6 +120,17 @@ const COSTS_DDL = [
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_model_costs ON model_costs(provider_id, upstream)",
 ];
 
+// فحص صحة المزوّدين: كل فحص بيتسجل عشان نعرف المزوّد وقع إمتى (GET بس، من غير أي توكنز).
+const HEALTH_DDL = [
+  `CREATE TABLE IF NOT EXISTS provider_checks (
+     id TEXT PRIMARY KEY, provider_id TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0,
+     http_status INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '',
+     models_count INTEGER NOT NULL DEFAULT 0, balance TEXT NOT NULL DEFAULT '',
+     balance_url TEXT NOT NULL DEFAULT '', balance_field TEXT NOT NULL DEFAULT '',
+     ms INTEGER NOT NULL DEFAULT 0, checked_at TEXT NOT NULL)`,
+  "CREATE INDEX IF NOT EXISTS idx_provider_checks ON provider_checks(provider_id, checked_at DESC)",
+];
+
 // إشعارات المستخدمين (الجرس في «لوحتي»).
 const NOTIF_DDL = [
   `CREATE TABLE IF NOT EXISTS notifications (
@@ -198,6 +209,7 @@ export async function applySchema(env) {
   for (const sql of DISCOVERY_DDL) await safe(sql);
   for (const sql of TARGETS_DDL) await safe(sql);
   for (const sql of COSTS_DDL) await safe(sql);
+  for (const sql of HEALTH_DDL) await safe(sql);
   for (const sql of NOTIF_DDL) await safe(sql);
   for (const sql of SECURITY_DDL) await safe(sql);
   for (const sql of CHARGE_DDL) await safe(sql);

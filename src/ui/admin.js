@@ -386,6 +386,7 @@ export function adminPage({
   filterUser = "",
   filterModel = "",
   providerModels = {},
+  providerHealth = {},
   payInfo = {},
   identity = { on: true, template: "" },
   identityBlocks = [],
@@ -443,8 +444,29 @@ export function adminPage({
                 )
                 .join("")
             : `<tr><td colspan="5" class="muted center">مفيش مفاتيح. أضف مفتاح عشان المزوّد يشتغل.</td></tr>`;
+          const h = providerHealth[p.id];
+          const latest = h && h.latest ? h.latest : null;
+          const okNow = latest ? Number(latest.ok) === 1 : null;
+          const healthLine = latest
+            ? `<div class="small" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 8px">
+                 <span class="badge ${okNow ? "ok" : "bad"}">${okNow ? "شغال" : `واقع${latest.code ? " · " + escapeHtml(latest.code) : ""}`}</span>
+                 <span class="muted">${okNow ? "شغال" : "واقع"} من ${escapeHtml(fmtWhenSeconds(h.since))} · آخر فحص ${escapeHtml(fmtWhenSeconds(latest.checked_at))} · ${latest.models_count} موديل · ${latest.ms}ms</span>
+                 ${latest.balance ? `<span class="badge warn">رصيد المزوّد ${escapeHtml(latest.balance)}</span>` : ""}
+                 ${!okNow && latest.error ? `<span class="small" style="color:#b42318">${escapeHtml(String(latest.error).slice(0, 90))}</span>` : ""}
+                 ${h.runtimeError ? `<span class="small muted">آخر خطأ في طلب حقيقي: <span class="mono" dir="ltr">${escapeHtml(h.runtimeError.upstream)}</span> ${escapeHtml(String(h.runtimeError.last_error).slice(0, 60))}</span>` : ""}
+               </div>`
+            : `<div class="small muted" style="margin:0 0 8px">لسه ما اتفحصش — اضغط «افحص المزوّد».</div>`;
+          const healthBtn = `<form method="post" action="/admin/providers/${escapeHtml(p.id)}/check" style="display:inline;margin:0 0 8px"><button class="btn btn-sm" type="submit">افحص المزوّد</button></form>`;
+          const healthHistory = h && h.history.length
+            ? `<details style="margin:0 0 8px"><summary class="small muted" style="cursor:pointer">سجل الفحوص (${h.history.length})</summary><div class="small mono" dir="ltr" style="margin-top:6px;line-height:1.8">${h.history
+                .map((r) => `${escapeHtml(fmtWhenSeconds(r.checked_at))} · ${Number(r.ok) === 1 ? "OK" : escapeHtml(r.code || "ERR")} · HTTP ${r.http_status || "-"} · ${r.models_count} models · ${r.ms}ms${r.balance ? " · " + escapeHtml(r.balance) : ""}`)
+                .join("<br>")}</div></details>`
+            : "";
           return `<div class="modelcard" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px;background:var(--panel)">
             <div class="sec-title" style="margin:0 0 8px"><span style="font-weight:700">${escapeHtml(p.name)}</span><span class="mono small muted">${escapeHtml(p.base_url)}</span></div>
+            ${healthLine}
+            ${healthBtn}
+            ${healthHistory}
             <div class="small muted" style="margin:0 0 6px">مفاتيح الـ API بتاعة المزوّد ده:</div>
             <table style="margin-bottom:10px"><thead><tr><th>المفتاح</th><th>الاسم</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead><tbody>${rows}</tbody></table>
             <form method="post" action="/admin/providers/${escapeHtml(p.id)}/keys" class="row">
@@ -654,6 +676,10 @@ export function adminPage({
 
   const providersCard = `<div class="card">
     <div class="sec-title"><h2>المزوّدون والمفاتيح</h2><span class="small muted">المفاتيح متشفّرة ومش بتظهر تاني بعد الحفظ</span></div>
+    <form method="post" action="/admin/providers/check" style="margin:0 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button class="btn btn-primary btn-sm" type="submit">فحص كل المزوّدين</button>
+      <span class="small muted">GET على قائمة الموديلات والرصيد بس — من غير أي توليد، صفر توكنز</span>
+    </form>
     ${providerBlocks}
     <form method="post" action="/admin/providers" style="margin-top:6px">
       <div class="row">

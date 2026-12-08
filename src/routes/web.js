@@ -8,6 +8,7 @@ import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } f
 import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
+import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
 import { applySchema } from "../lib/schema.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
@@ -875,6 +876,37 @@ export async function handleWeb(request, env, url) {
   }
 
   // ---------- الأدمن ----------
+  // فحص المزوّدين كـJSON للأدمن: ?run=1 بينفّذ الفحص (GET على قائمة الموديلات + الرصيد، من غير أي توكنز).
+  if (path === "/admin/health/providers" && method === "GET") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const run = url.searchParams.get("run") === "1";
+    if (run) await checkAllProviders(env);
+    const map = await providerHealthMap(env);
+    const providers = (await listProviders(env)).map((p) => {
+      const h = map[p.id] || null;
+      const latest = h && h.latest ? h.latest : null;
+      return {
+        id: p.id,
+        name: p.name,
+        base_url: p.base_url,
+        ok: latest ? Number(latest.ok) === 1 : null,
+        code: latest ? latest.code : "",
+        error: latest ? latest.error : "",
+        http_status: latest ? latest.http_status : 0,
+        models_count: latest ? latest.models_count : 0,
+        balance: latest ? latest.balance : "",
+        checked_at: latest ? latest.checked_at : "",
+        state_since: h ? h.since : "",
+        runtime_error: h && h.runtimeError ? { upstream: h.runtimeError.upstream, error: h.runtimeError.last_error, at: h.runtimeError.last_error_at } : null,
+        history: h
+          ? h.history.map((r) => ({ ok: Number(r.ok) === 1, code: r.code, http_status: r.http_status, models_count: r.models_count, balance: r.balance, ms: r.ms, checked_at: r.checked_at }))
+          : [],
+      };
+    });
+    return json({ ok: true, ran: run, tokens_used: 0, providers }, 200, { "cache-control": "no-store" });
+  }
+
   const ADMIN_GETS = ["/admin", "/admin/users", "/admin/models", "/admin/providers", "/admin/topups", "/admin/usage", "/admin/codes", "/admin/settings", "/admin/backups", "/admin/notifications"];
   const adminUserMatch = path.match(/^\/admin\/users\/([^/]+)$/);
   if (method === "GET" && (ADMIN_GETS.includes(path) || adminUserMatch)) {
@@ -901,7 +933,7 @@ export async function handleWeb(request, env, url) {
       balances: users.reduce((a, u) => a + (u.balance_micros || 0), 0),
     };
 
-    let familyList = [], modelList = [], providerList = [], providerKeys = {}, invites = [], topups = [], log = [];
+    let familyList = [], modelList = [], providerList = [], providerKeys = {}, providerHealth = {}, invites = [], topups = [], log = [];
     let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0, targetKeyList = [];
     const filterUser = url.searchParams.get("user") || "";
     const filterModel = url.searchParams.get("model") || "";
@@ -926,6 +958,7 @@ export async function handleWeb(request, env, url) {
       providerList = await listProviders(env);
       for (const p of providerList) providerKeys[p.id] = await listProviderKeys(env, p.id);
       modelList = await listModels(env, { includeDisabled: true });
+      providerHealth = await providerHealthMap(env);
     }
     if (section === "codes") {
       invites = await all(env, "SELECT * FROM invite_codes ORDER BY created_at DESC LIMIT 30");
@@ -1029,7 +1062,7 @@ export async function handleWeb(request, env, url) {
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
-        series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists,
+        series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, identity, identityBlocks, freeCap, targets: targetMap, keys: keyChoices, costs: costList,
         moneyToken,
@@ -1291,6 +1324,29 @@ export async function handleWeb(request, env, url) {
       description: String(form.get("description") || "").trim().slice(0, 200),
     });
     return redirect("/admin/models?" + (out.ok ? "ok=" : "err=") + encodeURIComponent(out.ok ? `تمت إضافة الموديل ${out.name}` : out.error));
+  }
+
+  if (path === "/admin/providers/check" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const res = await checkAllProviders(env);
+    const good = res.filter((r) => r.ok).length;
+    const bad = [...new Set(res.filter((r) => !r.ok).map((r) => r.code || "error"))];
+    const msg = `فحص ${res.length} مزوّد: ${good} شغال${bad.length ? ` · ${res.length - good} واقع (${bad.join(", ")})` : ""}`;
+    return redirect("/admin/providers?" + (bad.length ? "err=" : "ok=") + encodeURIComponent(msg));
+  }
+
+  const pCheck = path.match(/^\/admin\/providers\/([^/]+)\/check$/);
+  if (pCheck && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const provider = await providerById(env, dec(pCheck[1]));
+    if (!provider) return redirect("/admin/providers?err=" + encodeURIComponent("المزوّد غير موجود."));
+    const rec = await checkProviderHealth(env, provider);
+    const msg = rec.ok
+      ? `${provider.name}: شغال · ${rec.models_count} موديل${rec.balance ? ` · رصيد ${rec.balance}` : ""}`
+      : `${provider.name}: واقع — ${rec.code}${rec.error ? `: ${rec.error}` : ""}`;
+    return redirect("/admin/providers?" + (rec.ok ? "ok=" : "err=") + encodeURIComponent(msg));
   }
 
   if (path === "/admin/providers" && method === "POST") {
