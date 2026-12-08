@@ -8,6 +8,7 @@ import { pageSeo, organizationLd, websiteLd, SITE } from "../lib/seo.js";
 
 // روابط الصفحات القانونية في الفوتر (نفس ترتيب الصفحات المعتمد).
 const LEGAL_FOOTER_LINKS = [
+  { href: "https://suly.cloud/", label: "شركة سولي تكنولوجي — suly.cloud", external: true },
   { href: "/terms", label: "شروط الاستخدام" },
   { href: "/privacy", label: "سياسة الخصوصية" },
   { href: "/refunds", label: "سياسة الشحن والاسترداد" },
@@ -618,7 +619,7 @@ ${brand ? brandHead() : ""}
   <main><div class="wrap">${wrapTables(body)}</div></main>
   <footer class="footer"><div class="wrap footer-legal">
     <span>${escapeHtml(BRAND)}</span>
-    <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}">${escapeHtml(l.label)}</a>`).join("")}</nav>
+    <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}"${l.external ? ' target="_blank" rel="noopener"' : ""}>${escapeHtml(l.label)}</a>`).join("")}</nav>
     <span>${escapeHtml(APP_NAME)}</span>
   </div></footer>
 </div>
@@ -677,7 +678,7 @@ ${brand ? brandHead() : ""}
 <main><div class="wrap">${wrapTables(body)}</div></main>
 <footer class="footer"><div class="wrap footer-legal">
   <span>${escapeHtml(BRAND)}</span>
-  <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}">${escapeHtml(l.label)}</a>`).join("")}</nav>
+  <nav class="footer-links">${LEGAL_FOOTER_LINKS.map((l) => `<a href="${l.href}"${l.external ? ' target="_blank" rel="noopener"' : ""}>${escapeHtml(l.label)}</a>`).join("")}</nav>
   <span>${escapeHtml(APP_NAME)}</span>
 </div></footer>
 ${confirmDialog()}

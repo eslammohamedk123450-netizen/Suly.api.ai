@@ -163,6 +163,7 @@ export function organizationLd() {
     description: "Suly Technologies builds Suly AI, an Egyptian AI model gateway offering Onyx, Apex and Nova models through an OpenAI-compatible API billed in Egyptian pounds.",
     areaServed: { "@type": "Country", name: "Egypt" },
     knowsLanguage: ["ar", "en"],
+    sameAs: ["https://suly.cloud/", "https://suly.cloud/en/"],
   };
 }
 
