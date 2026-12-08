@@ -9,7 +9,6 @@ APP_NAME = "Suly AI"
 BRAND = "Suly Technology"
 CODES_ENABLED = "0"
 ROUTING_WEIGHTS = "{\"gemini\":15,\"packet\":65,\"default\":20}"
-SESSION_SECRET = "preview-only-$(date +%s)-$(head -c 12 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')"
 
 [[d1_databases]]
 binding = "DB"
