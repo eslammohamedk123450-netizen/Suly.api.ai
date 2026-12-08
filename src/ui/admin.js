@@ -1,4 +1,5 @@
 // لوحة التحكم — الموديلات وعائلاتها وأسعارها، المزوّدون ومفاتيحهم، المستخدمون، طلبات الشحن، السجل، والتسجيل.
+import { maskKey } from "../lib/keys.js";
 import { SOLINA_AVATAR } from "./avatar.js";
 import { adminShell } from "./layout.js";
 import { FAMILY_ICON } from "./pages.js";
@@ -756,11 +757,7 @@ export function adminPage({
   </form>`;
 
   // مفاتيح المستخدم في لوحة الإدارة: إيقاف مؤقت/تشغيل بدون حذف وبدون تغيير المفتاح نفسه.
-  const maskK = (k) => {
-    const p = String(k.key_prefix || "");
-    const l4 = String(k.key_last4 || "");
-    return `${p.length >= 3 ? p.slice(0, 3) : "sk-"}•••${l4.length >= 3 ? l4.slice(-3) : "•••"}`;
-  };
+  const maskK = (k) => maskKey(k);
   const keyState = (k) => {
     if (k.status === "paused") return '<span class="badge warn">موقوف مؤقتًا</span>';
     if (k.status === "active") return (k.expires_at && Date.parse(k.expires_at) <= Date.now()) ? '<span class="badge bad">منتهي</span>' : '<span class="badge ok">نشط</span>';

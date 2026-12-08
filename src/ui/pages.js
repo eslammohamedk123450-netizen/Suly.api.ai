@@ -1,4 +1,5 @@
 import { shell, flashFromUrl, codeBlock } from "./layout.js";
+import { maskKey } from "../lib/keys.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtUsd, fmtUsdAuto, fmtEgp, fmtEgpNumber, fmtEgpAuto, fmtEgpRaw, fmtWhen, fmtWhenSeconds, fmtDay, fmtTokens, egpRate } from "../lib/money.js";
 import { APP_NAME, BRAND, PAY_METHODS, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
@@ -773,14 +774,8 @@ export function errorPage({ title, message, user = null }) {
 
 export function keysPage({ user, keys = [], newKey = null, flash = "", baseUrl = "" }) {
   const activeKeys = keys.filter((k) => k.status === "active");
-  // المفتاح بيتعرض أول ٣ حروف وآخر ٣ بس. الكامل بيظهر مرة واحدة وقت الإنشاء.
-  const masked = (k) => {
-    const p = String(k.key_prefix || "");
-    const l4 = String(k.key_last4 || "");
-    const head = p.length >= 3 ? p.slice(0, 3) : "sk-";
-    const tail = l4.length >= 3 ? l4.slice(-3) : "•••";
-    return `${head}•••${tail}`;
-  };
+  // المفتاح بيتعرض sk-suly- + أول حرفين + قناع + آخر ٣. الكامل بيظهر مرة واحدة وقت الإنشاء.
+  const masked = (k) => maskKey(k);
   const egpOf = (micros) => ((Number(micros) || 0) / 1e6 * egpRate()).toFixed(2);
 
   const KEY_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2 20 3"/><path d="M17 6l2.5 2.5"/><path d="M14.5 8.5 17 11"/></svg>`;

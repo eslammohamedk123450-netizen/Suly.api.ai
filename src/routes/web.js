@@ -281,14 +281,8 @@ function expiryFromValidity(validity, customDate, current) {
   return current || null;
 }
 
-// إظهار المفتاح: أول ٣ حروف وآخر ٣ بس. المفتاح الكامل بيظهر مرة واحدة وقت الإنشاء.
-export function maskKey(row) {
-  const p = String((row && row.key_prefix) || "");
-  const l4 = String((row && row.key_last4) || "");
-  const head = p.length >= 3 ? p.slice(0, 3) : "sk-";
-  const tail = l4.length >= 3 ? l4.slice(-3) : "•••";
-  return `${head}•••${tail}`;
-}
+// إظهار المفتاح: sk-suly- + أول حرفين + قناع + آخر ٣ (المنطق في lib/keys.js).
+export { maskKey } from "../lib/keys.js";
 
 async function renderKeys(env, request, url, { newKey = null, flash = "" } = {}) {
   const { user } = await requireUser(env, request);

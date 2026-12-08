@@ -1,5 +1,6 @@
 // كل حاجة الدخول والتسجيل هنا. عشان استبدال النظام (مثلاً Supabase) يبقى في مكان واحد.
 import { one, all, run, newId, nowIso } from "../lib/db.js";
+import { maskKey } from "../lib/keys.js";
 import { hashPassword, verifyPassword, signSession, verifySession, generateApiKey, sha256Hex } from "../lib/auth.js";
 import { html, redirect, parseCookies, setCookie, clearCookie, readForm } from "../lib/http.js";
 import { errorPage } from "../ui/pages.js";
@@ -397,7 +398,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     try {
       disabledKeys = await all(
         env,
-        "SELECT label, key_prefix, created_at FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at",
+        "SELECT label, key_prefix, key_last4, created_at FROM api_keys WHERE user_id = ? AND status = 'active' ORDER BY created_at",
         [user.id]
       );
     } catch {}
@@ -407,7 +408,7 @@ export async function handleAuth(request, env, url, ctx = null) {
     const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     const keyRows = disabledKeys.length
       ? `<ul>${disabledKeys
-          .map((k) => `<li><b>${esc(k.label || "مفتاح")}</b> — <span dir="ltr">${esc(String(k.key_prefix || "").slice(0, 3))}•••</span> <span style="color:#666">(اتعمل ${esc(String(k.created_at || "").slice(0, 10))})</span></li>`)
+          .map((k) => `<li><b>${esc(k.label || "مفتاح")}</b> — <span dir="ltr">${esc(maskKey(k))}</span> <span style="color:#666">(اتعمل ${esc(String(k.created_at || "").slice(0, 10))})</span></li>`)
           .join("")}</ul>`
       : "";
     const keysNote = disabledKeys.length
