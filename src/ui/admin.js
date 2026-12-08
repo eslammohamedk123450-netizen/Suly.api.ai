@@ -488,7 +488,7 @@ export function adminPage({
         .join("")
     : `<tr><td colspan="7" class="muted center">مفيش مستخدمين.</td></tr>`;
 
-  const pending = topups.filter((t) => t.status === "pending");
+  const pending = topups.filter((t) => t.status === "pending" || t.status === "review");
   const topupRows = topups.length
     ? topups
         .map((t) => {
