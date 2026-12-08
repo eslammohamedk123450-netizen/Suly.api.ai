@@ -46,7 +46,8 @@ export function landing({ models }) {
     const inP = Number(m.price_in_egp);
     const outP = Number(m.price_out_egp);
     const priced = Number.isFinite(inP) && inP > 0;
-    const cell = priced ? `${fmtEgpNumber(inP)} / ${fmtEgpNumber(outP)}` : "قريبًا";
+    const num = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cell = priced ? `${num(inP)} / ${num(outP)}` : "قريبًا";
     return `<tr><td>${escapeHtml(m.label)}</td><td class="mono small" dir="ltr">${escapeHtml(m.name)}</td><td class="mono" dir="ltr">${cell}</td></tr>`;
   };
   const faqItems = FAQ.slice(0, 6)
