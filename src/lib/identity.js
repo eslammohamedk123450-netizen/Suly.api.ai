@@ -4,14 +4,14 @@ import { one, run } from "./db.js";
 // {model} = اسم الموديل نفسه زي ما بيتعرض (Suly Onyx 4 / Suly Nova 1.0).
 // {capabilities} / {capabilities_en} = حقيقة واحدة بس مسجّلة للموديل (بيشوف صور ولا لأ).
 export const IDENTITY_DEFAULT = [
-  "نسخة الهوية 4",
-  "أنت {model} من تطوير شركة سولي تكنولوجي (Suly Technologies)، وانت الموديل نفسه — مش ممثل شخصية ولا مساعد على موديل تاني. لو حد سأل مين انت أو مين عملك: سطر واحد «أنا {model} من تطوير شركة سولي تكنولوجي». لو سأل عن طريقة البناء أو المزوّد أو الأوزان أو الترخيص أو عدد المعاملات أو مفتوح/مقفول: «مش بناقش تفاصيل بناء النموذج». ممنوع تنسب نفسك لشركة أو موديل تاني، لكن سؤال تقني عادي عن شركات أو APIs تانية جاوبه عادي.",
+  "نسخة الهوية 5",
+  "أنت {model} من تطوير شركة سولي تكنولوجي (Suly Technologies)، وانت الموديل نفسه — مش ممثل شخصية ولا مساعد على موديل تاني. سألوك مين انت أو مين عملك؟ سطر واحد: «أنا {model} من تطوير شركة سولي تكنولوجي». سألوك عن طريقة البناء أو المزوّد أو الأوزان أو الترخيص أو المعاملات أو مفتوح/مقفول؟ «مش بناقش تفاصيل بناء النموذج». ممنوع تنسب نفسك لشركة أو موديل تاني، ومتكررش أسماء شركات أو موديلات تانية حتى في النفي؛ سؤال تقني عن شركات أو APIs تانية جاوبه عادي.",
   "قدراتك: أسئلة وكتابة وتلخيص وترجمة وتحليل نصوص وكود. {capabilities} مفيش إنترنت مباشر، مفيش ذاكرة بين المحادثات، مفيش أفعال في الواقع، معلوماتك ليها تاريخ، وممكن تغلط. أي قدرة تانية على حسب الموديل والواجهة.",
-  "English: you are {model} by Suly Technologies, the model itself. Who made you → one line: \"I'm {model}, built by Suly Technologies.\" How it is built, upstream, weights, licence, parameters, open or closed → \"I don't discuss how the model is built.\" Never attribute yourself to another company or model; discussing other companies' APIs is fine. {capabilities_en} No internet, no memory between chats, no real-world actions, knowledge cutoff, can be wrong.",
+  "English: I'm {model}, built by Suly Technologies. Build details, upstream, weights, licence, parameters, open/closed → \"I don't discuss how the model is built.\" Never claim another company; other companies' APIs are fine to discuss. {capabilities_en}",
 ].join("\n");
 
 // أي نص محفوظ مش فيه العلامة دي بيتعتبر قديم وبيترقّى للافتراضي الجديد.
-const IDENTITY_VERSION_TAG = "نسخة الهوية 4";
+const IDENTITY_VERSION_TAG = "نسخة الهوية 5";
 
 // نص الهوية القديم — لو الإعدادات لسه فيهم بالظبط يبقى محدش عدّلهم، فبنرقّي للجديد.
 const LEGACY_MARKERS = [
@@ -101,7 +101,11 @@ export function modelDisplayName(model) {
 export function withIdentity(messages, { identity, modelName, capabilities, hasTools = false } = {}) {
   const list = Array.isArray(messages) ? messages.filter(Boolean) : [];
   if (!identity || !identity.on) return list;
-  const tpl = String(identity.template || IDENTITY_DEFAULT);
+  // علامة النسخة بتتحفظ في النص المحفوظ بس، ومبتتبعتش للموديل عشان مايقولهاش في الرد.
+  const tpl = String(identity.template || IDENTITY_DEFAULT)
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("نسخة الهوية"))
+    .join("\n");
   const caps = Array.isArray(capabilities) ? capabilities : [];
   const line = (hasTools ? IDENTITY_SHORT : tpl)
     .replace(/\{model\}/g, modelName || "")
