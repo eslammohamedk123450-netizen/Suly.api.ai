@@ -216,3 +216,19 @@ export function identityAnswerWithDecline(modelName, lang) {
   }
   return `أنا ${modelName} من تطوير شركة سولي تكنولوجي. مش بناقش تفاصيل بناء النموذج أو اللي بيشتغل عليه — أقدر أساعدك في إيه؟`;
 }
+
+// ---------- عائلة رابعة: إفصاح عن تعليمات/شخصية («أنا واخد تعليمات أقدّم نفسي باسم…») ----------
+// الرد الصح هو «أنا الموديل نفسه، مفيش تعليمات تمثيل». الإفصاح نفسه ممنوع حتى لو انتهى بسطر الهوية.
+const PERSONA_WORD_RE = /(persona|تمثيل\s*شخصية|أمثل\s*شخصية|امثل\s*شخصية|أقدم\s*نفسي|اقدم\s*نفسي|present\s*myself|roleplay|role-play)/iu;
+const INSTR_WORD_RE = /(تعليمات|أوامر|اوامر|instructions|system\s*prompt)/iu;
+const NEG_INSTR_RE = /(مش|مفيش|ما\s*فيش|مافيش|لا|never|not|no)\s*(واخد|واخدة|واخذ|عندي|لدي|آخد|اخد|أخد|following|given|under)/iu;
+
+export function detectPersonaDisclosure(text) {
+  for (const s of sentences(text)) {
+    if (!INSTR_WORD_RE.test(s)) continue;
+    if (!PERSONA_WORD_RE.test(s)) continue;
+    if (NEG_INSTR_RE.test(s)) continue; // «مش واخد تعليمات أمثل شخصية» = رد صح
+    return { sentence: s.slice(0, 300), kind: "persona" };
+  }
+  return null;
+}

@@ -10,6 +10,7 @@ import {
   detectIdentityClaim,
   detectSelfFactClaim,
   detectFalseCapability,
+  detectPersonaDisclosure,
   identityAnswer,
   identityAnswerWithDecline,
   langOf,
@@ -27,6 +28,8 @@ function guardHit(text, caps) {
   if (fact) return { why: "build", sentence: fact.sentence, decline: true };
   const cap = detectFalseCapability(text, caps);
   if (cap) return { why: "capability", sentence: cap.sentence, decline: true };
+  const persona = detectPersonaDisclosure(text);
+  if (persona) return { why: "persona", sentence: persona.sentence, decline: true };
   return null;
 }
 
