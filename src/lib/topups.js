@@ -49,7 +49,7 @@ export async function historyFor(env, userId, limit = 5) {
 }
 
 /** إنشاء طلب شحن: مبلغ حر بين الحد الأدنى والأقصى + طريقة التحويل + رقم المحوّل. */
-export async function createRequest(env, user, { egp, method, sender } = {}) {
+export async function createRequest(env, user, { egp, method, sender, note } = {}) {
   const amount = Number(String(egp || "").replace(/,/g, "").trim());
   if (!Number.isFinite(amount)) return { ok: false, error: "اكتب مبلغ صحيح بالجنيه." };
   if (amount < TOPUP_MIN_EGP) return { ok: false, error: `الحد الأدنى للشحن ${TOPUP_MIN_EGP} ج.م.` };
@@ -69,11 +69,12 @@ export async function createRequest(env, user, { egp, method, sender } = {}) {
 
   const id = newId("top_");
   const rounded = Math.round(amount * 100) / 100;
+  const noteText = String(note || "").trim().slice(0, 300);
   await run(
     env,
-    `INSERT INTO topup_requests (id, user_id, package_id, amount_egp, credit_micros, status, method, sender, code, created_at)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
-    [id, user.id, "custom", rounded, egpToMicros(rounded), methodKey, from, makeCode(), nowIso()]
+    `INSERT INTO topup_requests (id, user_id, package_id, amount_egp, credit_micros, status, method, sender, code, note, created_at)
+     VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)`,
+    [id, user.id, "custom", rounded, egpToMicros(rounded), methodKey, from, makeCode(), noteText, nowIso()]
   );
   return { ok: true, id };
 }

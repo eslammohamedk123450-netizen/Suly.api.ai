@@ -625,6 +625,7 @@ export async function handleWeb(request, env, url) {
       egp: form.get("amount"),
       method: form.get("method") || "wallet",
       sender: form.get("sender"),
+      note: form.get("note"),
     });
     if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
     const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
@@ -641,6 +642,7 @@ export async function handleWeb(request, env, url) {
       egp: form.get("amount"),
       method: form.get("method"),
       sender: form.get("sender"),
+      note: form.get("note"),
     });
     if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
     return redirect(`/billing/topup/${encodeURIComponent(result.id)}?ok=` + encodeURIComponent("تم تسجيل الطلب. حوّل المبلغ وارفع الإيصال."));

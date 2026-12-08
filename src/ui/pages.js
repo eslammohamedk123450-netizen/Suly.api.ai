@@ -20,6 +20,7 @@ const ICON_WALLET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" 
 const ICON_CHART = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19V9M10 19V5M16 19v-6M21 19H3"/></svg>';
 const ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>';
 const ICON_COIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-4"/></svg>';
+const ICON_COPY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></svg>';
 const ICON_BELL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 15V10a6 6 0 1 0-12 0v5l-1.6 2.2h15.2z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/></svg>';
 const ICON_USER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.6"/><path d="M4.6 20a7.4 7.4 0 0 1 14.8 0"/></svg>';
 const ICON_GOOGLE = '<svg viewBox="0 0 24 24" fill="none"><path d="M21.6 12.2c0-.7-.1-1.4-.2-2H12v3.8h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#4285F4"/><path d="M12 22c2.7 0 4.9-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1a5.9 5.9 0 0 1-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#34A853"/><path d="M6.4 14a6 6 0 0 1 0-3.8V7.6H3.1a10 10 0 0 0 0 8.9z" fill="#FBBC05"/><path d="M12 6.1c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.6l3.3 2.6A5.9 5.9 0 0 1 12 6.1z" fill="#EA4335"/></svg>';
@@ -1853,7 +1854,7 @@ function plainDigits(v) {
 }
 
 export function billingPage({ user, todaySpend = 0, packages = [], pending = null, history = [], payInfo = {}, flash = "" }) {
-  const wanted = [100, 200, 500, 1000, 2000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
+  const wanted = [50, 100, 200, 500, 1000].filter((v) => v >= TOPUP_MIN_EGP && v <= TOPUP_MAX_EGP);
   const presets = wanted.length ? wanted : packages.map((p) => p.egp);
   const walletReady = Boolean(payInfo.pay_wallet_number);
   const walletDigits = plainDigits(payInfo.pay_wallet_number);
@@ -1902,6 +1903,8 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
     : "";
 
   const amountBtns = presets.map((egp) => `<button class="amt" type="button" data-amt="${egp}"><b>${egp}</b><small>ج.م</small></button>`).join("");
+  const minTxt = Number(TOPUP_MIN_EGP).toFixed(2);
+  const maxTxt = String(TOPUP_MAX_EGP).replace(/\B(?=(\d{3})+(?!\d))/g, ",") + ".00";
 
   const body = `
   <style>
@@ -1958,6 +1961,15 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .amt-grid .amt small{font-size:11.5px;color:var(--muted)}
   .amt-grid .amt.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
   .amt-grid .amt-custom input{height:54px;text-align:center;font-weight:700}
+  .tbox .tsub{font-size:13px;color:var(--muted);margin:0 0 4px;line-height:1.6}
+  .tbox textarea{width:100%;min-height:62px;padding:10px 12px;border-radius:11px;border:1px solid var(--line2);background:var(--bg2);font:inherit;font-size:14px;color:var(--text);resize:vertical;box-sizing:border-box}
+  .tbox .amt-row{margin-top:8px}
+  .paynum{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 10px}
+  .paynum .plab{grid-column:1 / -1;font-size:12.5px;color:var(--muted)}
+  .paynum .pval{grid-column:1;font-size:19px;font-weight:800;letter-spacing:1px;direction:ltr;text-align:left;unicode-bidi:isolate}
+  .paynum .copybtn{grid-column:2;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px}
+  .paynum .copybtn svg{width:15px;height:15px;flex:0 0 15px}
+  @media(max-width:420px){.paynum .pval{font-size:17px}.paynum .copybtn{height:34px;padding:0 10px}}
   .filebox{display:flex;align-items:center;gap:10px;border:1px dashed var(--line2);border-radius:12px;padding:12px;cursor:pointer;background:var(--bg2)}
   .filebox input{position:absolute;opacity:0;width:1px;height:1px}
   .filebox span{font-size:13.5px;color:var(--muted)}
@@ -2002,29 +2014,39 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   <div class="tmodal" id="tmodal" aria-hidden="true">
     <div class="tbox" role="dialog" aria-modal="true" aria-label="شحن رصيد">
       <div class="thead"><h2>اشحن رصيدك</h2><button type="button" id="tclose" aria-label="إغلاق">✕</button></div>
+      <p class="tsub">اختار المبلغ ووسيلة الدفع، حوّل المبلغ، وبعدين اكتب الرقم اللي حوّلت منه.</p>
       <form method="post" action="/billing/topup/submit" id="tform">
-        <div class="tstep">١ · اختر نوع الدفع</div>
+        <div class="tstep">المبلغ (ج.م)</div>
+        <input id="amtInput" name="amount" inputmode="decimal" autocomplete="off" placeholder="مثال: 100" dir="ltr" aria-label="المبلغ بالجنيه" required>
+        <div class="amt-row">${amountBtns}</div>
+        <p class="small muted" style="margin:8px 0 0">أقل مبلغ للشحن: ${minTxt} ج.م — أقصى مبلغ: ${maxTxt} ج.م</p>
+
+        <div class="tstep">وسيلة الدفع</div>
         <label class="paypick">
           <input type="radio" name="method" value="wallet" checked>
           <span class="pico">${ICON_WALLET}</span>
-          <span><b>فودافون كاش</b><small>${walletReady ? escapeHtml(payInfo.pay_wallet_name || "المحفظة") : "بيانات المحفظة هتظهر بعد التأكيد"}</small></span>
+          <span><b>محفظة إلكترونية</b><small>حوّل وابعت رقم اللي حوّلت منه</small></span>
         </label>
-        ${walletReady ? `<div class="paynum">
-          <span class="plab">رقم المحفظة</span>
+
+        ${
+          walletReady
+            ? `<div class="paynum">
+          <span class="plab">حوّل المبلغ إلى هذا الرقم/الحساب</span>
           <span class="pval mono" dir="ltr">${escapeHtml(walletDigits)}</span>
-          <button type="button" class="copybtn" id="copyWallet" data-copy="${escapeHtml(walletDigits)}" aria-label="انسخ رقم المحفظة">نسخ</button>
-        </div>` : ""}
-
-        <div class="tstep">٢ · اختر قيمة الشحن</div>
-        <div class="amt-grid">${amountBtns}
-          <div class="amt-custom"><input id="amtInput" name="amount" inputmode="numeric" autocomplete="off" placeholder="مبلغ مخصص" dir="ltr" aria-label="مبلغ مخصص"></div>
+          <button type="button" class="copybtn" id="copyWallet" data-copy="${escapeHtml(walletDigits)}" aria-label="انسخ رقم المحفظة">${ICON_COPY}<span id="copyLabel">نسخ</span></button>
         </div>
+        <p class="small muted" style="margin:8px 0 0">حوّل وابعت رقم اللي حوّلت منه.</p>`
+            : `<p class="small muted" style="margin:8px 0 0">بيانات المحفظة هتظهر بعد تأكيد بريدك.</p>`
+        }
 
-        <div class="tstep">٣ · الرقم اللي حوّلت منه</div>
+        <div class="tstep">الرقم الذي حوّلت منه</div>
         <input id="senderInput" name="sender" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="01xxxxxxxxx" dir="ltr" required>
-        <p class="small muted" style="margin:6px 0 0">١١ رقم يبدأ بـ 01 — بنستخدمه لمطابقة التحويل.</p>
+        <p class="small muted" style="margin:6px 0 0">نستخدمه لمطابقة تحويلك والموافقة عليه بسرعة.</p>
 
-        <div class="tstep">٤ · صورة التحويل</div>
+        <div class="tstep">ملاحظة (اختياري)</div>
+        <textarea id="noteInput" name="note" rows="2" maxlength="300" placeholder="أي تفاصيل إضافية"></textarea>
+
+        <div class="tstep">صورة التحويل</div>
         <label class="filebox" id="filebox">
           <input type="file" id="tproof" accept="image/*" required>
           <span id="filelabel">ارفع صورة التحويل — إجباري</span>
@@ -2032,7 +2054,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         <input type="hidden" name="proof" id="tproofdata">
         <img id="tprev" class="tprev" alt="صورة التحويل" hidden>
 
-        <button class="btn btn-primary btn-send" type="submit" id="tsubmit">إرسال الطلب</button>
+        <button class="btn btn-primary btn-send" type="submit" id="tsubmit">إرسال طلب الشحن</button>
         <p class="small muted" style="margin:10px 0 0">الرصيد بيزيد بعد مراجعة الإيصال.</p>
       </form>
     </div>
@@ -2053,10 +2075,11 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         e.preventDefault();
         e.stopPropagation();
         var val = copyBtn.getAttribute('data-copy') || '';
+        var lbl = document.getElementById('copyLabel') || copyBtn;
         var done = function () {
-          copyBtn.textContent = 'اتنسخ ✓';
+          lbl.textContent = 'اتنسخ ✓';
           copyBtn.classList.add('on');
-          setTimeout(function () { copyBtn.textContent = 'نسخ'; copyBtn.classList.remove('on'); }, 1600);
+          setTimeout(function () { lbl.textContent = 'نسخ'; copyBtn.classList.remove('on'); }, 1600);
         };
         var fallback = function () {
           var t = document.createElement('textarea');
@@ -2081,6 +2104,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
     modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
+    var MIN_EGP = ${TOPUP_MIN_EGP}, MAX_EGP = ${TOPUP_MAX_EGP};
     var amt = document.getElementById('amtInput');
     var btns = form.querySelectorAll('.amt');
     for (var i = 0; i < btns.length; i++) {
@@ -2119,8 +2143,12 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
         label.textContent = 'صورة التحويل إجبارية — اختار صورة الأول';
         return;
       }
-      if (!amt.value) {
+      var rawAmt = String(amt.value || '').replace(/,/g, '').trim();
+      var num = Number(rawAmt);
+      var minV = MIN_EGP, maxV = MAX_EGP;
+      if (!rawAmt || !isFinite(num) || num < minV || num > maxV) {
         e.preventDefault();
+        amt.style.borderColor = '#E5484D';
         amt.focus();
         return;
       }

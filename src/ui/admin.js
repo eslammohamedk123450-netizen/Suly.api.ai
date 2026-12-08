@@ -507,7 +507,7 @@ export function adminPage({
           <td class="mono small" dir="ltr">${escapeHtml(t.code || t.id.slice(-6))}</td>
           <td class="small mono">${escapeHtml(t.email || t.user_id)}</td>
           <td class="num">${Number(t.amount_egp || 0).toFixed(2)} ج.م</td>
-          <td class="small">${escapeHtml(methodLabel(t.method) || "—")}<br><span class="mono small muted" dir="ltr">${escapeHtml(t.sender || "")}</span></td>
+          <td class="small">${escapeHtml(methodLabel(t.method) || "—")}<br><span class="mono small muted" dir="ltr">${escapeHtml(t.sender || "")}</span>${t.note ? `<div class="small muted" style="margin-top:4px">${escapeHtml(t.note)}</div>` : ""}</td>
           <td class="mono small">${escapeHtml(fmtWhen(t.created_at))}</td>
           <td style="min-width:150px">${badge}${t.status === "rejected" && t.reject_reason ? `<div class="small muted" style="margin-top:4px;min-width:150px;max-width:230px;line-height:1.6">سبب الرفض: ${escapeHtml(t.reject_reason)}</div>` : ""}</td>
           <td>${t.proof_at

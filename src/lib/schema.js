@@ -147,6 +147,7 @@ const ALTERS = [
   "ALTER TABLE topup_requests ADD COLUMN proof_mime TEXT",
   "ALTER TABLE topup_requests ADD COLUMN proof_bytes INTEGER",
   "ALTER TABLE topup_requests ADD COLUMN reject_reason TEXT",
+  "ALTER TABLE topup_requests ADD COLUMN note TEXT",
   "ALTER TABLE api_keys ADD COLUMN cap_micros INTEGER",
   "ALTER TABLE api_keys ADD COLUMN expires_at TEXT",
   "ALTER TABLE api_keys ADD COLUMN key_last4 TEXT",
