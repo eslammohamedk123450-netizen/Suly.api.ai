@@ -101,8 +101,9 @@ const ADMIN_CSS = `<style>
 @media(max-width:640px){ body{padding-bottom:92px} }
 /* قائمة المستخدمين: عرض مرتب على الديسكتوب، وكارت مقروء لكل حساب على الموبايل. القراءة بس — التعديل من صفحة الحساب. */
 .usearch{display:flex;gap:8px;align-items:center;margin:0 0 14px}
-.usearch input{flex:1 1 auto;min-width:0;height:38px;font-size:13.5px;border-radius:10px}
-.usearch .btn{height:38px;min-height:0;padding:0 14px;font-size:13px;border-radius:10px;line-height:1}
+.usearch input{flex:1 1 auto;min-width:0;height:40px;font-size:13.5px;border-radius:11px;padding:0 14px 0 34px;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23788098' stroke-width='2' stroke-linecap='round'><circle cx='11' cy='11' r='7'/><path d='M20 20l-3.2-3.2'/></svg>");
+  background-repeat:no-repeat;background-position:12px center;background-size:16px}
 .uhead{display:grid;grid-template-columns:minmax(180px,1.6fr) 84px 110px 110px 140px 18px;gap:10px;
   padding:0 14px 8px;font-size:11.5px;color:var(--muted);font-weight:700;align-items:end}
 .uhead .num{text-align:right}
@@ -578,7 +579,9 @@ export function adminPage({
     ? users
         .map((u) => {
           const initial = escapeHtml(String(u.name || u.email || "?").trim().charAt(0).toUpperCase() || "?");
-          return `<a class="urow" href="/admin/users/${escapeHtml(u.id)}">
+          const nLow = String(u.name || "").toLowerCase();
+          const eLow = String(u.email || "").toLowerCase();
+          return `<a class="urow" href="/admin/users/${escapeHtml(u.id)}" data-name="${escapeHtml(nLow)}" data-email="${escapeHtml(eLow)}">
           <span class="uid">
             <span class="uav">${initial}</span>
             <span class="uinfo">
@@ -790,16 +793,56 @@ export function adminPage({
 
   const usersCard = `<div class="card">
     <div class="sec-title"><h2>المستخدمون</h2><span class="small muted">${users.length} حساب${userQuery ? ` · بحث: ${escapeHtml(userQuery)}` : ""} · اضغط على أي حساب تفتح صفحته وتعدّل منه</span></div>
-    <form method="get" action="/admin/users" class="usearch">
-      <input name="q" value="${escapeHtml(userQuery)}" placeholder="ابحث بالاسم أو البريد" aria-label="بحث في المستخدمين">
-      <button class="btn btn-sm btn-primary" type="submit">بحث</button>
-      ${userQuery ? '<a class="btn btn-sm" href="/admin/users">مسح</a>' : ""}
+    <form method="get" action="/admin/users" class="usearch" onsubmit="return false">
+      <input id="uSearch" name="q" value="${escapeHtml(userQuery)}" placeholder="ابحث بالاسم أو البريد — بتفلتر وانت بتكتب" aria-label="بحث في المستخدمين" autocomplete="off">
     </form>
+    <p id="uEmpty" class="small muted center" style="display:none;margin:14px 0">مفيش حساب مطابق للبحث.</p>
     <div class="uhead">
       <span>الحساب</span><span>النوع</span><span>الحالة</span><span class="num">الرصيد</span><span class="num">آخر استخدام</span><span></span>
     </div>
     ${userRows}
-  </div>`;
+  </div>
+  <script>
+  (function () {
+    var box = document.getElementById('uSearch');
+    if (!box) return;
+    var rows = [].slice.call(document.querySelectorAll('a.urow'));
+    if (!rows.length) return;
+    var host = rows[0].parentNode;
+    var empty = document.getElementById('uEmpty');
+    var timer = null;
+    function rank(el, q) {
+      var n = el.getAttribute('data-name') || '';
+      var e = el.getAttribute('data-email') || '';
+      if (n.indexOf(q) === 0 || e.indexOf(q) === 0) return 2; // بيبدأ بالحروف — الأول
+      if (n.indexOf(q) > -1 || e.indexOf(q) > -1) return 1;   // فيه الحروف في النص
+      return 0;
+    }
+    function apply() {
+      var q = box.value.trim().toLowerCase();
+      var shown = 0;
+      var hits = [];
+      rows.forEach(function (el) {
+        var s = q ? rank(el, q) : 1;
+        var on = !q || s > 0;
+        el.style.display = on ? '' : 'none';
+        if (on) { shown++; hits.push({ el: el, s: s }); }
+      });
+      if (q) {
+        hits.sort(function (a, b) { return b.s - a.s; });
+        hits.forEach(function (h) { host.appendChild(h.el); });
+      } else {
+        rows.forEach(function (el) { host.appendChild(el); });
+      }
+      if (empty) empty.style.display = shown ? 'none' : '';
+    }
+    box.addEventListener('input', function () {
+      clearTimeout(timer);
+      timer = setTimeout(apply, 180);
+    });
+    if (box.value.trim()) apply();
+  })();
+  </script>`;
 
   // ملخّص الربح من السطور اللي فيها محوّل معروف — السطور القديمة اللي مالهاش محوّل مسجّل مش بتتحسب.
   const logTotals = (() => {
