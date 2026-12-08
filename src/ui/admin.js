@@ -537,9 +537,10 @@ export function adminPage({
     try { failed = JSON.parse(r.attempts || "[]"); } catch { failed = []; }
     const answered = r.target_label ? `<span class="mono" dir="ltr">${escapeHtml(r.target_label)}</span>` : '<span class="muted">—</span>';
     const fb = failed.length ? `<br><span class="badge warn">جرّب ${failed.length} قبله: ${escapeHtml(failed.map((f) => f.label).join("، "))}</span>` : "";
-    const provCost = Number(r.target_cost_micros) || 0;
+    const provCost = Number(r.target_cost_micros);
+    const known = Number.isFinite(provCost) && provCost >= 0;
     const profit = (Number(r.cost_micros) || 0) - provCost;
-    const money = r.target_cost_micros
+    const money = known
       ? `<br><span class="small muted">تكلفة المزوّد ${fmtEgpAuto(provCost)} · ربح ${fmtEgpAuto(profit)}</span>`
       : "";
     return answered + fb + money;
@@ -688,9 +689,10 @@ export function adminPage({
   const logTotals = (() => {
     let revenue = 0, cost = 0, known = 0;
     for (const r of log || []) {
-      if (!r.target_label) continue;
+      const c = Number(r.target_cost_micros);
+      if (!r.target_label || !Number.isFinite(c) || c < 0) continue;
       revenue += Number(r.cost_micros) || 0;
-      cost += Number(r.target_cost_micros) || 0;
+      cost += c;
       known += 1;
     }
     if (!known) return "";

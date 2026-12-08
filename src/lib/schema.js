@@ -202,6 +202,15 @@ export async function applySchema(env) {
   for (const sql of SECURITY_DDL) await safe(sql);
   for (const sql of CHARGE_DDL) await safe(sql);
 
+  // مرة واحدة: الطلبات القديمة اللي اتسجلت قبل ما نبدأ نسجّل تكلفة المزوّد بتتعلّم -1 (مش معروفة)
+  // عشان ما تتحسبش «تكلفة صفر» وتبان أرباح وهمية في سجل الاستخدام.
+  const costMarker = await one(env, "SELECT value FROM settings WHERE key = 'target_cost_known'");
+  if (!costMarker) {
+    await safe("UPDATE requests SET target_cost_micros = -1 WHERE target_cost_micros = 0");
+    await run(env, "INSERT INTO settings (key, value) VALUES ('target_cost_known', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [nowIso()]);
+    done.push("target_cost_known: الطلبات القديمة اتعلّمت مش معروفة");
+  }
+
   // مرة واحدة: عدّادات المصروف التراكمية بتتبني من سجل الطلبات الموجود.
   const spentMarker = await one(env, "SELECT value FROM settings WHERE key = 'spent_backfill'");
   if (!spentMarker) {
