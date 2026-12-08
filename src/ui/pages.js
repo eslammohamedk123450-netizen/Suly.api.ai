@@ -357,7 +357,7 @@ export function dashboardPage({ user, keys = [], todaySpend, totals, recent = []
   return shell({ title: "لوحة التحكم", user, active: "dashboard", body, brand: true });
 }
 
-export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "" }) {
+export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "", page = 1, totalPages = 1, totalRequests = 0, pageSize = 50 }) {
   const rows = recent.length
     ? recent
         .map(
@@ -388,19 +388,24 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.count}</div></div>
     <div class="card stat"><div class="label">إجمالي التوكنز</div><div class="value">${fmtTokens(totals.tokens)}</div></div>
     <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">${fmtEgpAuto(totals.spend)}</div></div>
-    <div class="card stat"><div class="label">النهارده</div><div class="value">${fmtEgpAuto(todaySpend)}</div>
-      <div class="hint">${user.daily_cap_micros > 0 ? `الحد اليومي ${fmtEgpAuto(user.daily_cap_micros)}` : "مفيش حد يومي مفعّل"}</div></div>
+    <div class="card stat"><div class="label">استهلاك النهاردة</div><div class="value">${fmtEgpAuto(todaySpend)}</div>
+      ${user.daily_cap_micros > 0 ? `<div class="hint">الحد اليومي ${fmtEgpAuto(user.daily_cap_micros)}</div>` : ""}</div>
   </div>
   <div class="card" style="margin-top:18px">
     <h2>حسب الموديل</h2>
     <table><thead><tr><th>الموديل</th><th class="num">طلبات</th><th class="num">توكنز</th><th class="num">التكلفة</th></tr></thead><tbody>${modelRows}</tbody></table>
   </div>
   <div class="card">
-    <div class="sec-title"><h2>آخر ٢٠ طلب</h2><span class="small muted">كل الأوقات بتوقيت القاهرة</span></div>
+    <div class="sec-title"><h2>كل الطلبات</h2><span class="small muted">${totalRequests} طلب · كل الأوقات بتوقيت القاهرة</span></div>
     <div style="overflow-x:auto"><table>
       <thead><tr><th>الوقت</th><th>الموديل</th><th class="num">داخلة</th><th class="num">خارجة</th><th class="num">التكلفة</th><th class="num">الزمن</th><th>الحالة</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
+    ${totalPages > 1 ? `<div class="pager">
+      <a class="btn btn-sm" href="/usage?p=${page - 1}"${page <= 1 ? ' aria-disabled="true"' : ""}>السابق</a>
+      <span class="pinfo">صفحة ${page} من ${totalPages} · ${totalRequests} طلب</span>
+      <a class="btn btn-sm" href="/usage?p=${page + 1}"${page >= totalPages ? ' aria-disabled="true"' : ""}>التالي</a>
+    </div>` : ""}
   </div>`;
   return shell({ title: "الاستخدام", user, active: "usage", body });
 }

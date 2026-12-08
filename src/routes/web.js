@@ -131,13 +131,16 @@ async function userStats(env, userId, day) {
   return { totals, todaySpend: today?.spend || 0 };
 }
 
-async function recentRequests(env, userId, limit = 20) {
+async function recentRequests(env, userId, limit = 20, offset = 0) {
   return await all(
     env,
-    `SELECT * FROM requests WHERE user_id = ? ORDER BY created_at DESC LIMIT ?`,
-    [userId, limit]
+    `SELECT * FROM requests WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+    [userId, limit, offset]
   );
 }
+
+// صفحة من سجل الطلبات. السجل نفسه مش بيتقص منه حاجة، الفتح هنا بس.
+const USAGE_PAGE_SIZE = 25;
 
 function baseUrl(url) {
   return `${url.protocol}//${url.host}`;
@@ -707,14 +710,18 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     const { totals, todaySpend } = await userStats(env, user.id, day);
-    const recent = await recentRequests(env, user.id, 20);
+    const totalRequests = Number(totals?.count || 0);
+    const totalPages = Math.max(1, Math.ceil(totalRequests / USAGE_PAGE_SIZE));
+    const asked = Number(url.searchParams.get("p")) || 1;
+    const page = Math.min(totalPages, Math.max(1, Math.trunc(asked)));
+    const recent = await recentRequests(env, user.id, USAGE_PAGE_SIZE, (page - 1) * USAGE_PAGE_SIZE);
     const byModel = await all(
       env,
       `SELECT model, COUNT(*) AS count, SUM(prompt_tokens + completion_tokens) AS tokens, SUM(cost_micros) AS spend
          FROM requests WHERE user_id = ? GROUP BY model ORDER BY spend DESC`,
       [user.id]
     );
-    return html(pages.usagePage({ user, totals, todaySpend, recent, byModel }));
+    return html(pages.usagePage({ user, totals, todaySpend, recent, byModel, page, totalPages, totalRequests, pageSize: USAGE_PAGE_SIZE }));
   }
 
   // ---------- تجربة النماذج ----------
