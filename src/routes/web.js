@@ -5,7 +5,7 @@ import { currentUser, requireUser, handleAuth, sessionCookie, isVerified, bumpSe
 import { cairoDay, dollarsToMicros, egpToMicros, fmtUsd, fmtEgp, fmtEgpAuto, fmtEgpR, usdMicrosToEgp, egpRate, setEgpRate } from "../lib/money.js";
 import { completeForUser } from "../lib/complete.js";
 import { APP_NAME, EGP_PER_USD, TOPUP_PACKAGES, TOPUP_MIN_EGP, TOPUP_MAX_EGP } from "../config.js";
-import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost } from "../lib/models.js";
+import { listModels, getModel, listFamilies, createFamily, createModel, isPriced, isFreeNow, freeUntilLabel, targetsByModel, addTargets, moveTarget, toggleTarget, deleteTarget, costMap, saveCost, saveTargetPrices } from "../lib/models.js";
 import { listProviders, listProviderKeys, addProvider, addProviderKey, setProviderKeyStatus, deleteProviderKey, providerById } from "../lib/routing.js";
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
@@ -1331,8 +1331,7 @@ export async function handleWeb(request, env, url) {
     return redirect("/admin/models?ok=" + encodeURIComponent(freeUntil ? `تم حفظ: ${name} مجاني لحد ${freeUntil}` : `تم إلغاء مجانية ${name}`));
   }
 
-  const tCost = path.match(/^\/admin\/models\/([^/]+)\/costs$/);
-  if (tCost && method === "POST") {
+  const tCost = path.match(/^\/admin\/models\/([^/]+)\/costs$/);  if (tCost && method === "POST") {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
     const form = await readForm(request);
@@ -1344,6 +1343,24 @@ export async function handleWeb(request, env, url) {
       currency: form.get("currency"),
     });
     return redirect(`/admin/models?${out.ok ? "ok" : "err"}=` + encodeURIComponent(out.ok ? "اتحفظت تكلفة المزوّد." : out.error));
+  }
+
+  // سعر بيع نموذج واحد عند المزوّد (الهدف اللي بيرد فعلًا) — الفاتورة بتتحسب بيه.
+  const tSell = path.match(/^\/admin\/models\/([^/]+)\/targets\/([^/]+)\/price$/);
+  if (tSell && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const out = await saveTargetPrices(env, dec(tSell[1]), dec(tSell[2]), {
+      inPrice: form.get("sell_in_egp"),
+      outPrice: form.get("sell_out_egp"),
+    });
+    const msg = out.ok
+      ? out.cleared
+        ? "اتشال سعر النموذج — رجع لسعر الموديل المنشور."
+        : "اتحفظ سعر البيع."
+      : out.error;
+    return redirect(`/admin/models?${out.ok ? "ok" : "err"}=` + encodeURIComponent(msg));
   }
 
   const tAct = path.match(/^\/admin\/models\/([^/]+)\/targets\/([^/]+)\/(up|down|toggle|delete)$/);

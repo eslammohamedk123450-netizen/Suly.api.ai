@@ -6,7 +6,7 @@ import { FAMILY_ICON } from "./pages.js";
 import { methodLabel } from "../lib/topups.js";
 import { escapeHtml } from "../lib/http.js";
 import { fmtEgpAuto, fmtTokens, fmtWhen, fmtWhenSeconds, fmtDay } from "../lib/money.js";
-import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel, targetAboveSalePrice } from "../lib/models.js";
+import { CAPABILITIES, isPriced, isRouted, isFreeNow, freeUntilLabel, targetAboveSalePrice, targetSellPrices, targetMargin } from "../lib/models.js";
 import { egpRate, DEFAULT_EGP_PER_USD } from "../lib/money.js";
 
 
@@ -183,8 +183,32 @@ function costCell(m, t, c) {
       <select name="currency" style="width:66px"><option value="EGP"${cur === "EGP" ? " selected" : ""}>EGP</option><option value="USD"${cur === "USD" ? " selected" : ""}>USD</option></select>
       <button class="btn btn-sm" type="submit">حفظ</button>
       ${c ? "" : '<span class="small" style="color:#b42318">غير مسجّلة — بتتحسب صفر</span>'}
-      ${targetAboveSalePrice(m, c) ? '<span class="badge bad" title="تكلفة المزوّد أعلى من سعر البيع — الطلبات دي بتخرج بخسارة، والراوتر بيتخطاها لو فيه بديل">أغلى من سعر البيع</span>' : ""}
+      ${targetAboveSalePrice(m, c, t) ? '<span class="badge bad" title="تكلفة المزوّد أعلى من سعر البيع — الطلبات دي بتخرج بخسارة، والراوتر بيتخطاها لو فيه بديل">أغلى من سعر البيع</span>' : ""}
     </form>`;
+}
+
+// سعر بيع النموذج ده للعميل (جنيه لكل مليون توكن) + الهامش اللي بيطلع منه.
+function sellCell(m, t, c) {
+  const stored = (v) => (v === null || v === undefined || v === "" ? "" : String(Number(v)));
+  const eff = targetSellPrices(m, t);
+  const ph = (v) => (v === null ? "غير محدد" : String(Number(v)));
+  return `<form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/price" style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+      <input name="sell_in_egp" value="${escapeHtml(stored(t.sell_in_egp))}" placeholder="${escapeHtml(ph(eff.in))}" inputmode="decimal" style="width:62px" title="سعر بيع الداخل لكل مليون توكن — جنيه">
+      <input name="sell_out_egp" value="${escapeHtml(stored(t.sell_out_egp))}" placeholder="${escapeHtml(ph(eff.out))}" inputmode="decimal" style="width:62px" title="سعر بيع الخارج لكل مليون توكن — جنيه">
+      <button class="btn btn-sm" type="submit">حفظ</button>
+      ${eff.seeded ? '<span class="small muted">بيستخدم سعر الموديل لحد ما تحدد</span>' : ""}
+      ${eff.capped ? '<span class="badge bad" title="سعر البيع محدود بسعر الموديل المنشور">محدود بسعر الموديل</span>' : ""}
+    </form>`;
+}
+
+// هامش الربح لكل نموذج: نسبة اللي بيفضل بعد تكلفة المزوّد.
+function marginBadge(m, t, c) {
+  if (!c) return '<span class="small muted">الهامش مش معروف — سجّل تكلفة المزوّد</span>';
+  const mg = targetMargin(m, t, c);
+  if (mg.free) return '<span class="badge ok" title="النموذج مجاني عند المزوّد: كل اللي العميل بيدفعه ربح">ربح صافي · مجاني عند المزوّد</span>';
+  const pct = (v) => (v === null ? "—" : `${v.toFixed(1)}%`);
+  const loss = (mg.out !== null && mg.out < 0) || (mg.in !== null && mg.in < 0);
+  return `<span class="badge ${loss ? "bad" : "ok"}" title="هامش الخارج / هامش الداخل">${pct(mg.out)} <span class="small muted">إخراج</span> · ${pct(mg.in)} <span class="small muted">إدخال</span></span>`;
 }
 
 function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs = {}) {
@@ -196,6 +220,8 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs =
       <td class="mono small" dir="ltr">${escapeHtml(t.upstream)}</td>
       <td>${Number(t.enabled) === 1 ? '<span class="badge ok">مفعّل</span>' : '<span class="badge bad">موقوف</span>'}</td>
       <td>${costCell(m, t, costs[`${t.provider_id}|${t.upstream}`])}</td>
+      <td>${sellCell(m, t, costs[`${t.provider_id}|${t.upstream}`])}</td>
+      <td>${marginBadge(m, t, costs[`${t.provider_id}|${t.upstream}`])}</td>
       <td class="small ${t.last_error ? "" : "muted"}" style="max-width:230px">${t.last_error ? `<span style="color:#b42318">${escapeHtml(String(t.last_error).slice(0, 70))}</span>` : t.last_ok_at ? `رد آخر مرة ${escapeHtml(fmtWhen(t.last_ok_at))}` : "لسه ما اشتغلش"}</td>
       <td class="actions" style="white-space:nowrap">
         <form method="post" action="/admin/models/${encodeURIComponent(m.name)}/targets/${encodeURIComponent(t.id)}/up" style="display:inline"><button class="btn btn-sm" type="submit" title="فوق">↑</button></form>
@@ -205,7 +231,7 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs =
       </td>
     </tr>`)
         .join("")
-    : `<tr><td colspan="7" class="muted center">مفيش نماذج مربوطة. الموديل ده مش هيشتغل لحد ما تضيف نموذج.</td></tr>`;
+    : `<tr><td colspan="9" class="muted center">مفيش نماذج مربوطة. الموديل ده مش هيشتغل لحد ما تضيف نموذج.</td></tr>`;
 
   const keyOpts = keys.length
     ? keys.map((k) => `<option value="${escapeHtml(k.id)}"${addKeyId === k.id ? " selected" : ""}>${escapeHtml(k.provider_name)} — ${escapeHtml(k.label)} (${escapeHtml(k.key_hint)})</option>`).join("")
@@ -234,9 +260,9 @@ function targetsBlock(m, list, keys, providerModels, addKeyId, addModel, costs =
   return `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px">
     <div class="sec-title" style="margin:0 0 8px;flex-wrap:wrap;gap:8px">
       <span style="font-weight:700">نماذج هذا الموديل</span>
-      <span class="small muted">الترتيب = الأولوية. أول نموذج مفعّل هو الأساسي، ولو فشل بنجرّب اللي بعده لوحده.</span>
+      <span class="small muted">الترتيب = الأولوية. أول نموذج مفعّل هو الأساسي، ولو فشل بنجرّب اللي بعده لوحده. الفاتورة بتتحسب بسعر النموذج اللي رد فعلًا، ومش بتعدّي سعر الموديل اللي فوق.</span>
     </div>
-    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>المفتاح</th><th>الموديل عند المزوّد</th><th>الحالة</th><th>آخر نتيجة</th><th>تكلفة المزوّد (داخلي)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div style="overflow-x:auto"><table><thead><tr><th>#</th><th>المفتاح</th><th>الموديل عند المزوّد</th><th>الحالة</th><th>تكلفة المزوّد (داخلي)</th><th>سعر البيع (جنيه/مليون)</th><th>الهامش</th><th>آخر نتيجة</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
     <form method="get" action="/admin/models" style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap">
       <input type="hidden" name="model" value="${escapeHtml(m.name)}">
       <select name="addkey" style="max-width:420px">${keyOpts}</select>

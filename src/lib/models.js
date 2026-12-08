@@ -249,17 +249,159 @@ export function costEgpPerMillion(costRow) {
   return { in: Number(costRow.in_price || 0) * k, out: Number(costRow.out_price || 0) * k };
 }
 
-/** الهدف أغلى من سعر بيع الموديل؟ (مقارنة لكل مليون توكن) — علامة خطر خسارة. */
-export function targetAboveSalePrice(model, costRow) {
-  const c = costEgpPerMillion(costRow);
-  if (!c || !isPriced(model)) return false;
-  return c.in > Number(model.price_in_egp) + 1e-9 || c.out > Number(model.price_out_egp) + 1e-9;
+// ---------- سعر البيع لكل نموذج عند المزوّد (target) ----------
+// الأدمن بيحدد لكل هدف سعر بيع بالجنيه لكل مليون توكن. الفاتورة بتتحسب بسعر الهدف اللي رد فعلًا،
+// ومحدودة بسعر الموديل المنشور (السقف) — يعني العميل مايتحاسبش أكتر من اللي الموديل بيعلن عنه.
+
+function priceNum(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
+function modelPrice(model, key) {
+  const n = Number(model && model[key]);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+/** أسعار بيع الموديل المنشورة (السقف) — {in, out} أو null لو مش متسعّر. */
+export function publishedPrices(model) {
+  return { in: modelPrice(model, "price_in_egp"), out: modelPrice(model, "price_out_egp") };
+}
+
+/**
+ * سعر بيع الهدف الفعلي {in, out} بالجنيه لكل مليون توكن.
+ * لو الهدف مالوش سعر مسجّل، بنستخدم سعر الموديل المنشور (يعني الفاتورة زي ما هي لحد ما الأدمن يعدّل).
+ * والسقف: سعر الموديل المنشور — مفيش هدف بيتحاسب أغلى من سعر الموديل اللي العميل اختاره.
+ */
+export function targetSellPrices(model, target) {
+  const pub = publishedPrices(model);
+  const hasTarget = priceNum(target && target.sell_in_egp) !== null || priceNum(target && target.sell_out_egp) !== null;
+  let inP = priceNum(target && target.sell_in_egp);
+  let outP = priceNum(target && target.sell_out_egp);
+  if (inP === null) inP = pub.in;
+  if (outP === null) outP = pub.out;
+  let capped = false;
+  if (pub.in !== null && inP !== null && inP > pub.in) {
+    inP = pub.in;
+    capped = true;
+  }
+  if (pub.out !== null && outP !== null && outP > pub.out) {
+    outP = pub.out;
+    capped = true;
+  }
+  return { in: inP, out: outP, seeded: !hasTarget, capped };
+}
+
+/** جنيه لكل مليون → ميكرو دولار (الحساب الداخلي) */
+function egpPricesToMicros(inPrice, outPrice, promptTokens, completionTokens) {
+  const pt = Number(promptTokens) || 0;
+  const ct = Number(completionTokens) || 0;
+  const egp = (pt / 1e6) * (Number(inPrice) || 0) + (ct / 1e6) * (Number(outPrice) || 0);
+  return Math.max(0, Math.round((egp / egpRate()) * 1e6));
+}
+
+/**
+ * المبلغ اللي بيتخصم من العميل: بسعر الهدف اللي رد فعلًا.
+ * لو الهدف مالوش سعر (ولا الموديل)، بنرجع لتكلفة المزوّد زي الأول.
+ */
+export function chargeForTarget(model, target, costRow, promptTokens, completionTokens) {
+  if (isFreeNow(model)) return 0;
+  const p = targetSellPrices(model, target);
+  if (p.in !== null && p.out !== null) return egpPricesToMicros(p.in, p.out, promptTokens, completionTokens);
+  if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
+  return providerCostMicros(costRow, promptTokens, completionTokens);
+}
+
+/**
+ * أقصى سعر ممكن يتخصم على أي طلب للموديل ده — بيستخدم في فحص الميزانية قبل ما نكلم المزوّد،
+ * عشان الفحص يبقى بنفس سعر الخصم (سقف الموديل) وميتخطاش أبدًا.
+ */
+export async function modelChargePrices(env, model) {
+  const pub = publishedPrices(model);
+  let inP = pub.in;
+  let outP = pub.out;
+  let targets = [];
+  try {
+    targets = await enabledTargets(env, model.name);
+  } catch {
+    targets = [];
+  }
+  for (const t of targets) {
+    const p = targetSellPrices(model, t);
+    if (p.in !== null && (inP === null || p.in > inP)) inP = p.in;
+    if (p.out !== null && (outP === null || p.out > outP)) outP = p.out;
+  }
+  return { in: inP, out: outP };
+}
+
+/**
+ * هامش الربح لكل هدف: (سعر البيع − تكلفة المزوّد) ÷ سعر البيع.
+ * free = تكلفة المزوّد صفر (النموذج مجاني عنده) — ربح صافي.
+ */
+export function targetMargin(model, target, costRow) {
+  const sell = targetSellPrices(model, target);
+  const cost = costEgpPerMillion(costRow);
+  const cIn = cost ? Number(cost.in) || 0 : 0;
+  const cOut = cost ? Number(cost.out) || 0 : 0;
+  const pct = (s, c) => (Number.isFinite(s) && s > 0 ? ((s - c) / s) * 100 : null);
+  return { in: pct(sell.in, cIn), out: pct(sell.out, cOut), free: !costRow || (cIn === 0 && cOut === 0) };
+}
+
+/** الهدف أغلى من سعر بيعه؟ (مقارنة لكل مليون توكن) — علامة خطر خسارة. */
+export function targetAboveSalePrice(model, costRow, target = null) {
+  const c = costEgpPerMillion(costRow);
+  if (!c) return false;
+  const sell = targetSellPrices(model, target);
+  if (sell.in === null || sell.out === null) return false;
+  return c.in > sell.in + 1e-9 || c.out > sell.out + 1e-9;
+}
+
+/** القديمة: بتحسب بسعر الموديل من غير ما تعرف الهدف. سايبينها للتوافق. */
 export function chargeMicros(model, costRow, promptTokens, completionTokens) {
   if (isFreeNow(model)) return 0;
   if (isPriced(model)) return costMicros(model, promptTokens, completionTokens) || 0;
   return providerCostMicros(costRow, promptTokens, completionTokens);
+}
+
+/** حفظ سعر بيع هدف واحد. فاضي = يشيل السعر المسجّل ويرجع لسعر الموديل. */
+export async function saveTargetPrices(env, modelName, targetId, { inPrice, outPrice }) {
+  const row = await one(env, "SELECT id FROM model_targets WHERE id = ? AND model_name = ?", [targetId, modelName]);
+  if (!row) return { ok: false, error: "النموذج مش موجود على الموديل ده." };
+  const parse = (v) => {
+    const raw = String(v ?? "").replace(/,/g, "").trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : NaN;
+  };
+  const pin = parse(inPrice);
+  const pout = parse(outPrice);
+  if (Number.isNaN(pin) || Number.isNaN(pout)) return { ok: false, error: "السعر لازم يكون رقم صفر أو أكتر، أو يتساب فاضي." };
+  try {
+    await run(env, "UPDATE model_targets SET sell_in_egp = ?, sell_out_egp = ? WHERE id = ?", [pin, pout, targetId]);
+  } catch (err) {
+    return { ok: false, error: "مقدرناش نحفظ السعر: " + (err && err.message ? err.message : "خطأ") };
+  }
+  return { ok: true, cleared: pin === null && pout === null };
+}
+
+/**
+ * بذر أسعار البيع للأهداف اللي لسه من غير سعر: سعر الموديل المنشور اللي الهدف بيخدمه.
+ * الهدف: مفيش أي تغيير في فواتير المستخدمين لحد ما الأدمن يعدّل بنفسه.
+ */
+export async function seedTargetPrices(env) {
+  try {
+    await run(
+      env,
+      `UPDATE model_targets SET
+         sell_in_egp = COALESCE(sell_in_egp, (SELECT m.price_in_egp FROM models m WHERE m.name = model_targets.model_name)),
+         sell_out_egp = COALESCE(sell_out_egp, (SELECT m.price_out_egp FROM models m WHERE m.name = model_targets.model_name))
+       WHERE sell_in_egp IS NULL OR sell_out_egp IS NULL`
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function targetsByModel(env) {
@@ -289,11 +431,22 @@ export async function addTargets(env, modelName, keyId, upstreams) {
     const dup = await one(env, "SELECT id FROM model_targets WHERE model_name = ? AND key_id = ? AND upstream = ?", [modelName, keyId, up]);
     if (dup) { skipped += 1; continue; }
     max += 1;
+    const targetId = newId("tgt_");
     await run(
       env,
       "INSERT INTO model_targets (id, model_name, provider_id, key_id, upstream, enabled, sort_order, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)",
-      [newId("tgt_"), modelName, key.provider_id, keyId, up, max, nowIso()]
+      [targetId, modelName, key.provider_id, keyId, up, max, nowIso()]
     );
+    // بذر سعر البيع من سعر الموديل المنشور: الهدف الجديد بيدخل بنفس سعر الموديل لحد ما الأدمن يظبطه.
+    try {
+      const mdl = await getModel(env, modelName);
+      const pub = publishedPrices(mdl);
+      if (pub.in !== null && pub.out !== null) {
+        await run(env, "UPDATE model_targets SET sell_in_egp = ?, sell_out_egp = ? WHERE id = ?", [pub.in, pub.out, targetId]);
+      }
+    } catch {
+      // الأعمدة لسه ما اتعملتش — البذر هيتعمل مع تحديث الهيكل
+    }
     added += 1;
   }
   return { ok: true, added, skipped };

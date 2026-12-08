@@ -2,7 +2,7 @@ import { all, one, run, newId, nowIso } from "../lib/db.js";
 import { sha256Hex } from "../lib/auth.js";
 import { json, bearer } from "../lib/http.js";
 import { cairoDay, usdMicrosToEgp, egpRate } from "../lib/money.js";
-import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros, providerCostMicros } from "../lib/models.js";
+import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeMicros, chargeForTarget, modelChargePrices, providerCostMicros } from "../lib/models.js";
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity, modelDisplayName, capabilitiesOf } from "../lib/identity.js";
@@ -103,9 +103,9 @@ async function settleCharge(env, row) {
       "UPDATE users SET balance_micros = balance_micros - ?, spent_micros = COALESCE(spent_micros,0) + ?, updated_at = ? WHERE id = ? AND balance_micros >= ?"
     ).bind(cost, cost, now, row.user_id, cost),
     env.DB.prepare(
-      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", Number(row.target_cost_micros) || 0, row.attempts || ""),
+      `INSERT OR IGNORE INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).bind(row.id, row.user_id, row.key_id || null, row.day, row.model, row.prompt_tokens, row.completion_tokens, cost, row.status, row.latency_ms, row.created_at, row.target_label || "", row.target_id || null, Number(row.target_cost_micros) || 0, row.attempts || ""),
   ];
   if (row.key_id) {
     stmts.push(
@@ -119,7 +119,7 @@ async function settleCharge(env, row) {
   return { ok: debited, ledger };
 }
 
-async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetCost = 0, attempts = "" }) {
+async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetId = null, targetCost = 0, attempts = "" }) {
   const row = {
     id: newId("req_"),
     user_id: user.id,
@@ -132,16 +132,17 @@ async function chargeAndRecord(env, { user, keyId = null, model, promptTokens, c
     status,
     latency_ms: Number(latency) || 0,
     target_label: targetLabel || "",
+    target_id: targetId || null,
     target_cost_micros: Number(targetCost) || 0,
     attempts: attempts || "",
     created_at: nowIso(),
   };
   try {
     await env.DB.prepare(
-      `INSERT INTO pending_charges (id, user_id, key_id, model, prompt_tokens, completion_tokens, cost_micros, day, status, latency_ms, target_label, target_cost_micros, attempts, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO pending_charges (id, user_id, key_id, model, prompt_tokens, completion_tokens, cost_micros, day, status, latency_ms, target_label, target_id, target_cost_micros, attempts, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-      .bind(row.id, row.user_id, row.key_id, row.model, row.prompt_tokens, row.completion_tokens, row.cost_micros, row.day, row.status, row.latency_ms, row.target_label, row.target_cost_micros, row.attempts, row.created_at)
+      .bind(row.id, row.user_id, row.key_id, row.model, row.prompt_tokens, row.completion_tokens, row.cost_micros, row.day, row.status, row.latency_ms, row.target_label, row.target_id, row.target_cost_micros, row.attempts, row.created_at)
       .run();
   } catch (err) {
     console.log("charge-intent-failed", String((err && err.message) || err).slice(0, 160));
@@ -204,12 +205,12 @@ async function todaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetCost = 0, attempts = "" }) {
+async function record(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetId = null, targetCost = 0, attempts = "" }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, Number(targetCost) || 0, attempts]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, targetId || null, Number(targetCost) || 0, attempts]
   );
 }
 
@@ -288,7 +289,7 @@ function usageFields(cost, balance) {
  * ستريمنج SSE متوافق مع OpenAI: بنمرر chunks المزوّد زي ما هي، وبنحسب الاستهلاك من الـusage
  * أو من طول النص لو المزوّد مابعتش usage، وبنخصم بعد ما الستريم يخلص.
  */
-export function streamThrough(env, { user, keyId, model, upstream, targetLabel, messages, costRow = null, onSettled = null }) {
+export function streamThrough(env, { user, keyId, model, upstream, target = null, targetLabel, messages, costRow = null, onSettled = null }) {
   const decoder = new TextDecoder();
   let buffer = "";
   let chars = 0;
@@ -332,7 +333,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
     settled = true;
     const promptTokens = usage?.prompt_tokens ?? estimatePromptTokens(messages);
     const completionTokens = usage?.completion_tokens ?? Math.max(1, Math.ceil(chars / 4));
-    const cost = chargeMicros(model, costRow, promptTokens, completionTokens) || 0;
+    const cost = chargeForTarget(model, target, costRow, promptTokens, completionTokens) || 0;
     const targetCost = providerCostMicros(costRow, promptTokens, completionTokens);
     try {
       if (onSettled) {
@@ -350,6 +351,7 @@ export function streamThrough(env, { user, keyId, model, upstream, targetLabel, 
         status: 200,
         latency: Date.now() - started,
         targetLabel,
+        targetId: target?.id || null,
         targetCost,
       });
       return { promptTokens, completionTokens, cost, balance: out.balance };
@@ -670,6 +672,10 @@ export async function runChatCompletion(env, user, keyId, body) {
     }
   }
 
+  // سعر الطلب = سعر الهدف اللي بيرد فعلًا، ومحدود بسعر الموديل المنشور.
+  // فحص الميزانية تحت بيستخدم أقصى سعر ممكن يتخصم للموديل ده، فمفيش طلب بيعدي ويتخصم أكتر من ميزانيته.
+  const chargePrices = await modelChargePrices(env, model);
+
   // سقف المخرجات = أقل ميزانية من الرصيد والحد اليومي وسقف المفتاح.
   // budgetLeft بيفضل متاح بعد البلوك عشان إعادة المحاولة (رد فاضي) ما تتجاوزش نفس الميزانية.
   let budgetLeft = null;
@@ -678,14 +684,14 @@ export async function runChatCompletion(env, user, keyId, body) {
     let budget = freeNow ? Number.MAX_SAFE_INTEGER : Number(user.balance_micros) || 0;
     if (Number(user.daily_cap_micros) > 0) budget = Math.min(budget, Math.max(0, Number(user.daily_cap_micros) - spentToday));
     if (keyBudget !== null) budget = Math.min(budget, keyBudget);
-    const inCost = Math.ceil((promptTokens * (Number(model.price_in_egp) || 0)) / rate);
+    const inCost = Math.ceil((promptTokens * (Number(chargePrices.in) || 0)) / rate);
     const left = budget - inCost;
     budgetLeft = left;
     if (left <= 0) {
       return errorBody(402, "الرصيد مش كافي للطلب ده. اشحن رصيدك أو اختصر الطلب.", "insufficient_quota", "insufficient_balance");
     }
     // بنقارن (المصروف + التكلفة المتوقعة) بالسقف قبل الإرسال، وبنحدد max_tokens باللي فاضل.
-    const affordable = affordableTokens(left, model.price_out_egp, rate);
+    const affordable = affordableTokens(left, chargePrices.out, rate);
     const requested = Number(opts.max_tokens);
     if (Number.isFinite(affordable)) {
       const cap = Math.max(1, affordable);
@@ -698,13 +704,15 @@ export async function runChatCompletion(env, user, keyId, body) {
     }
     // حجز مسبق: أسوأ حالة = تكلفة الطلب + أقصى إخراج مسموح. لو الرصيد مايغطيهاش، بنرفض قبل ما نكلم المزوّد.
     if (!freeNow) {
-      const outCost = Math.ceil((Number(opts.max_tokens || 0) * (Number(model.price_out_egp) || 0)) / rate);
+      const outCost = Math.ceil((Number(opts.max_tokens || 0) * (Number(chargePrices.out) || 0)) / rate);
       if (inCost + outCost > budget) {
         return errorBody(402, "الرصيد مش كافي لتغطية الطلب ده بأقصى رد ممكن. اشحن رصيدك أو قلّل max_tokens.", "insufficient_quota", "insufficient_balance");
       }
     }
   }
 
+  // سعر الطلب = سعر الهدف اللي بيرد فعلًا، ومحدود بسعر الموديل المنشور.
+  // فحص الميزانية فوق بيستخدم أقصى سعر ممكن يتخصم للموديل ده، فمفيش طلب بيعدي ويتخصم أكتر من ميزانيته.
   const started = Date.now();
 
   if (body.stream === true) {
@@ -740,6 +748,7 @@ export async function runChatCompletion(env, user, keyId, body) {
         keyId,
         model,
         upstream: streamOut.res.body,
+        target: streamOut.target || null,
         targetLabel: streamOut.target?.label || "",
         messages,
         costRow: await getCost(env, streamOut.target?.provider_id, streamOut.target?.upstream),
@@ -775,7 +784,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     const ceiling = apiLimits(env).maxOutputTokens;
     const bumped = Math.min(ceiling, Math.max(1024, Math.ceil((Number(opts.max_tokens ?? opts.max_completion_tokens) || 0) * 4)));
     // وميزانية الطلب بتتحسب تاني: لو الزيادة مش متغطية بالرصيد، مفيش إعادة محاولة.
-    const retryOutCost = freeNow ? 0 : Math.ceil((bumped * (Number(model.price_out_egp) || 0)) / egpRate());
+    const retryOutCost = freeNow ? 0 : Math.ceil((bumped * (Number(chargePrices.out) || 0)) / egpRate());
     const retryFits = freeNow || budgetLeft === null || retryOutCost <= budgetLeft;
     if (retryFits) {
       try {
@@ -863,7 +872,7 @@ export async function runChatCompletion(env, user, keyId, body) {
 
   const latency = Date.now() - started;
   const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
-  const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
+  const cost = chargeForTarget(model, out.target || null, costRow, out.prompt_tokens, out.completion_tokens) || 0;
 
   leaveFlight(flightKey);
   const charged = await chargeAndRecord(env, {
@@ -876,6 +885,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     status: 200,
     latency,
     targetLabel: out.target?.label || "",
+    targetId: out.target?.id || null,
     targetCost: providerCostMicros(costRow, out.prompt_tokens, out.completion_tokens),
     attempts: JSON.stringify(out.attempts || []),
   });

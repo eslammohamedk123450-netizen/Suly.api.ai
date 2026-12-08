@@ -2,6 +2,7 @@
 // بيتنفذ من زرار في لوحة التحكم، عشان مانحتاجش صلاحيات D1 من برّه.
 import { all, one, run } from "./db.js";
 import { nowIso } from "./db.js";
+import { seedTargetPrices } from "./models.js";
 
 const DDL = [
   `CREATE TABLE IF NOT EXISTS families (
@@ -107,8 +108,18 @@ const TARGETS_DDL = [
   `CREATE TABLE IF NOT EXISTS model_targets (
      id TEXT PRIMARY KEY, model_name TEXT NOT NULL, provider_id TEXT NOT NULL, key_id TEXT NOT NULL,
      upstream TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, sort_order INTEGER NOT NULL DEFAULT 0,
+     sell_in_egp REAL, sell_out_egp REAL,
      last_ok_at TEXT, last_error TEXT, last_error_at TEXT, created_at TEXT NOT NULL)`,
   "CREATE INDEX IF NOT EXISTS idx_model_targets ON model_targets(model_name, sort_order)",
+];
+
+// سعر بيع كل نموذج عند المزوّد (target) + تسجيل الهدف اللي رد فعلًا في كل طلب.
+const TARGET_PRICE_ALTERS = [
+  "ALTER TABLE model_targets ADD COLUMN sell_in_egp REAL",
+  "ALTER TABLE model_targets ADD COLUMN sell_out_egp REAL",
+  "ALTER TABLE requests ADD COLUMN target_id TEXT",
+  "ALTER TABLE pending_charges ADD COLUMN target_id TEXT",
+  "CREATE INDEX IF NOT EXISTS idx_requests_target ON requests(target_id)",
 ];
 
 // تكلفة المزوّد لكل نموذج مربوط — داخلية للأدمن بس، مش سعر بيع ومش بتظهر للمستخدم.
@@ -213,6 +224,11 @@ export async function applySchema(env) {
   for (const sql of NOTIF_DDL) await safe(sql);
   for (const sql of SECURITY_DDL) await safe(sql);
   for (const sql of CHARGE_DDL) await safe(sql);
+  for (const sql of TARGET_PRICE_ALTERS) await safe(sql);
+
+  // بذر أسعار البيع: كل هدف لسه من غير سعر بياخد سعر الموديل المنشور اللي بيخدمه،
+  // فمفيش فاتورة مستخدم بتتغير لحد ما الأدمن يعدّل بنفسه.
+  if (await seedTargetPrices(env)) done.push("targets: أسعار البيع اتبذرت من سعر الموديل");
 
   // مرة واحدة: الطلبات القديمة اللي اتسجلت قبل ما نبدأ نسجّل تكلفة المزوّد بتتعلّم -1 (مش معروفة)
   // عشان ما تتحسبش «تكلفة صفر» وتبان أرباح وهمية في سجل الاستخدام.

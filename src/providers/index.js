@@ -395,7 +395,7 @@ async function runChain(env, targets, runner) {
     try {
       const out = await runner(t, { attemptTimeout: Math.max(MIN_ATTEMPT_MS, Math.min(isLast ? FINAL_ATTEMPT_MS : SHORT_ATTEMPT_MS, left)) });
       if (t.id) await markTarget(env, t.id, { ok: true });
-      return { ...out, target: { id: t.id, label, upstream: t.upstream, provider_id: t.provider_id }, attempts };
+      return { ...out, target: { id: t.id, label, upstream: t.upstream, provider_id: t.provider_id, sell_in_egp: t.sell_in_egp, sell_out_egp: t.sell_out_egp }, attempts };
     } catch (err) {
       const code = err instanceof ProviderError ? err.code || "upstream_error" : "unexpected";
       const status = err instanceof ProviderError ? err.status : 502;
@@ -420,7 +420,7 @@ async function withinSalePrice(env, model, targets) {
   if (!targets.length) return targets;
   const { costMap, targetAboveSalePrice } = await import("../lib/models.js");
   const costs = await costMap(env);
-  const safe = targets.filter((t) => !targetAboveSalePrice(model, costs[`${t.provider_id}|${t.upstream}`]));
+  const safe = targets.filter((t) => !targetAboveSalePrice(model, costs[`${t.provider_id}|${t.upstream}`], t));
   return safe.length ? safe : targets;
 }
 

@@ -2,7 +2,7 @@
 import { one, run, newId, nowIso } from "./db.js";
 import { cairoDay, egpRate } from "./money.js";
 import { apiLimits, estimateTokens } from "./ratelimit.js";
-import { costMicros, isPriced, getCost, chargeMicros, providerCostMicros } from "./models.js";
+import { costMicros, isPriced, getCost, chargeForTarget, modelChargePrices, providerCostMicros } from "./models.js";
 import { getIdentity, withIdentity, modelDisplayName } from "./identity.js";
 import { callModel, ProviderError } from "../providers/index.js";
 
@@ -14,12 +14,12 @@ export async function userTodaySpend(env, userId) {
   return row?.spend || 0;
 }
 
-export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetCost = 0, attempts = "" }) {
+export async function recordRequest(env, { userId, keyId = null, model, promptTokens, completionTokens, cost, status, latency, targetLabel = "", targetId = null, targetCost = 0, attempts = "" }) {
   await run(
     env,
-    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_cost_micros, attempts)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, Number(targetCost) || 0, attempts]
+    `INSERT INTO requests (id, user_id, key_id, day, model, prompt_tokens, completion_tokens, cost_micros, status, latency_ms, created_at, target_label, target_id, target_cost_micros, attempts)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId("req_"), userId, keyId, cairoDay(), model, promptTokens, completionTokens, cost, status, latency, nowIso(), targetLabel, targetId || null, Number(targetCost) || 0, attempts]
   );
 }
 
@@ -39,8 +39,10 @@ export async function completeForUser(env, user, model, messages, { keyId = null
   try {
     promptTokens = estimateTokens(JSON.stringify(messages || []));
   } catch {}
-  const priceIn = Number(model.price_in_egp) || 0;
-  const priceOut = Number(model.price_out_egp) || 0;
+  // نفس أسعار الخصم اللي هتتحسب بعد الرد: سعر الهدف اللي بيرد، بسقف سعر الموديل المنشور.
+  const chargePrices = await modelChargePrices(env, model);
+  const priceIn = Number(chargePrices.in) || 0;
+  const priceOut = Number(chargePrices.out) || 0;
   const budget = Math.max(0, Number(user.balance_micros) || 0);
   const inCost = Math.ceil((promptTokens * priceIn) / rate);
   if (inCost >= budget) {
@@ -68,7 +70,7 @@ export async function completeForUser(env, user, model, messages, { keyId = null
   }
   const latency = Date.now() - started;
   const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
-  const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
+  const cost = chargeForTarget(model, out.target || null, costRow, out.prompt_tokens, out.completion_tokens) || 0;
   const targetCost = providerCostMicros(costRow, out.prompt_tokens, out.completion_tokens);
   // خصم ذرّي: الجملة دي هي اللي بتقرر الرصيد، مش لقطة قديمة من الذاكرة —
   // فطلبات متوازية ما بتخصمش من نفس الرصيد، والرصيد ما ينزلش تحت الصفر.
@@ -90,6 +92,7 @@ export async function completeForUser(env, user, model, messages, { keyId = null
     status: 200,
     latency,
     targetLabel: out.target?.label || "",
+    targetId: out.target?.id || null,
     targetCost,
     attempts: JSON.stringify(out.attempts || []),
   });
