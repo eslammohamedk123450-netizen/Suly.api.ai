@@ -69,6 +69,13 @@ p{margin:0 0 10px}
 .chart .col .fill{width:100%;background:linear-gradient(180deg,var(--accent),rgba(124,92,255,.45));border-radius:8px 8px 3px 3px;min-height:4px}
 .stat .value{font-size:22px;font-weight:800;letter-spacing:-.4px;font-variant-numeric:tabular-nums;direction:ltr;text-align:right;white-space:nowrap}
 .stat .hint{color:var(--muted);font-size:12.5px;margin-top:2px}
+.stats4{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(min-width:900px){.stats4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.stats4>.card{margin-top:0}
+.stats4 .stat{flex-direction:column;align-items:stretch;gap:0}
+.stats4 .stat .label{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats4 .stat .value{font-size:20px}
+.stats4 .stat .hint{font-size:11.5px;line-height:1.45}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:9px 16px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.03);color:var(--text);font:inherit;font-size:15px;font-weight:600;cursor:pointer;transition:.15s}
 .btn:hover{background:rgba(255,255,255,.07)}
 .btn-primary{background:linear-gradient(135deg,#7C5CFF,#5B7CFF);border-color:transparent;color:#fff;font-weight:700;box-shadow:0 6px 18px rgba(124,92,255,.25)}

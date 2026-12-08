@@ -384,16 +384,12 @@ export function usagePage({ user, totals, todaySpend, recent, byModel, flash = "
   const body = `
   ${flash}
   <h1>الاستخدام</h1>
-  <div class="grid c3">
+  <div class="stats4">
     <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${totals.count}</div></div>
     <div class="card stat"><div class="label">إجمالي التوكنز</div><div class="value">${fmtTokens(totals.tokens)}</div></div>
     <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">${fmtEgpAuto(totals.spend)}</div></div>
-  </div>
-  <div class="grid c2" style="margin-top:18px">
-    <div class="card"><h2>النهارده</h2><div class="value" style="font-size:26px;font-weight:800">${fmtEgpAuto(todaySpend)}</div>
-      <p class="small muted" style="margin-top:6px">${user.daily_cap_micros > 0 ? `الحد اليومي ${fmtEgpAuto(user.daily_cap_micros)}` : "مفيش حد يومي مفعّل"}</p></div>
-    <div class="card"><h2>الرصيد</h2><div class="value" style="font-size:26px;font-weight:800">${fmtEgpAuto(user.balance_micros)}</div>
-      <p class="small muted" style="margin-top:6px">لو وصل صفر، الطلبات بتترفض لحد ما الإدارة تضيف رصيد.</p></div>
+    <div class="card stat"><div class="label">النهارده</div><div class="value">${fmtEgpAuto(todaySpend)}</div>
+      <div class="hint">${user.daily_cap_micros > 0 ? `الحد اليومي ${fmtEgpAuto(user.daily_cap_micros)}` : "مفيش حد يومي مفعّل"}</div></div>
   </div>
   <div class="card" style="margin-top:18px">
     <h2>حسب الموديل</h2>
