@@ -9,7 +9,7 @@ const STYLE = `<style>
 .pg-keyrow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end}
 .pg-keyfield{display:flex;gap:8px;align-items:center}
 .pg-keyfield input{flex:1 1 auto;min-width:0;direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:13.5px}
-.pg-keystate{flex:1 1 210px;font-size:12.5px;color:var(--muted);line-height:1.9}
+.pg-keystate{flex:1 1 210px;font-size:13.5px;color:var(--muted);line-height:1.9}
 .pg-keystate.ok{color:var(--ok)}
 .pg-keystate.bad{color:#FCA5A5}
 .pg-keystate.warn{color:var(--warn)}
@@ -21,8 +21,8 @@ const STYLE = `<style>
 .pg-mrow:hover{border-color:var(--accent-line);background:var(--panel2)}
 .pg-mrow.on{border-color:var(--accent);background:var(--accent-soft)}
 .pg-mrow b{font-size:13.5px;color:var(--text);font-weight:700}
-.pg-mrow small{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--muted)}
-.pg-mrow span{font-size:11px;color:var(--muted)}
+.pg-mrow small{direction:ltr;text-align:left;font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--muted)}
+.pg-mrow span{font-size:12px;color:var(--muted)}
 .pg-chat{padding:0;overflow:hidden}
 .pg-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line)}
 .pg-head h2{margin:0;font-size:17px}
@@ -45,10 +45,10 @@ const STYLE = `<style>
 .pg-composer{display:flex;gap:10px;align-items:flex-end;padding:14px 20px;border-top:1px solid var(--line);background:rgba(7,11,22,.45)}
 .pg-composer textarea{min-height:54px;max-height:160px;resize:vertical;line-height:1.6}
 .pg-composer .btn{flex:0 0 auto;height:44px}
-.pg-note{padding:0 20px 14px;font-size:12.5px;color:var(--muted)}
+.pg-note{padding:0 20px 14px;font-size:13.5px;color:var(--muted)}
 .pg-side h2{font-size:15px;margin:0 0 10px}
 .pg-tabs{display:flex;gap:6px}
-.pg-tabs button{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer}
+.pg-tabs button{height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:var(--bg2);color:var(--muted);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
 .pg-tabs button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 .pg-code{margin:10px 0;padding:12px;border-radius:11px;border:1px solid var(--line);background:#0B1020;color:#D7E0FF;
   font-family:ui-monospace,Menlo,monospace;font-size:12px;line-height:1.7;overflow-x:auto;white-space:pre;text-align:left;direction:ltr}

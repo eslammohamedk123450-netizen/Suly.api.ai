@@ -99,7 +99,7 @@ function wrap({ title, intro, code, note, footer, cta }) {
         </tr>
 
         <tr>
-          <td align="center" dir="rtl" style="padding:16px 8px 0;font-family:'Tajawal','Segoe UI',Tahoma,Arial,sans-serif;font-size:11px;line-height:1.8;color:#8A93A5">
+          <td align="center" dir="rtl" style="padding:16px 8px 0;font-family:'Tajawal','Segoe UI',Tahoma,Arial,sans-serif;font-size:12px;line-height:1.8;color:#8A93A5">
             <a href="${SITE}" target="_blank" style="color:#8A93A5;text-decoration:none">suly.cloud</a>
           </td>
         </tr>

@@ -17,9 +17,9 @@ const ADMIN_CSS = `<style>
 .rejbox>summary::-webkit-details-marker{display:none}
 .rejbox>summary::marker{content:""}
 .rejform{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;min-width:210px}
-.rejform input{min-width:170px;height:32px;font-size:12.5px}
+.rejform input{min-width:170px;height:32px;font-size:13.5px}
 .mfilters{display:grid;grid-template-columns:minmax(0,1fr) 150px 150px;gap:8px;margin:12px 0 4px}
-.mfilters input,.mfilters select{height:36px;font-size:12.5px}
+.mfilters input,.mfilters select{height:36px;font-size:13.5px}
 .mlist{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .mrow{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .mrow[open]{border-color:var(--accent-line)}
@@ -34,14 +34,14 @@ const ADMIN_CSS = `<style>
   background:var(--accent-soft);border:1px solid var(--accent-line);color:var(--accent)}
 .mrow .mico24 svg{width:14px;height:14px;max-width:14px;max-height:14px}
 .mrow .mname{display:flex;flex-direction:column;gap:1px;min-width:0}
-.mrow .mname b{font-size:12.5px;color:var(--text);line-height:1.25;font-weight:700}
-.mrow .mname i{font-style:normal;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;
+.mrow .mname b{font-size:13.5px;color:var(--text);line-height:1.25;font-weight:700}
+.mrow .mname i{font-style:normal;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
   color:var(--muted);direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
-.mrow .mprice2{font-size:11.5px;font-weight:700;color:var(--text);direction:ltr;unicode-bidi:isolate;white-space:nowrap}
-.mrow .mprice2.na{color:var(--warn);direction:rtl;font-weight:600;font-size:11.5px}
+.mrow .mprice2{font-size:12.5px;font-weight:700;color:var(--text);direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.mrow .mprice2.na{color:var(--warn);direction:rtl;font-weight:600;font-size:12.5px}
 .mrow .macts{display:flex;align-items:center;gap:6px;justify-self:end;flex-wrap:wrap}
 .mrow .mact{height:26px;width:26px;padding:0;border-radius:7px;border:1px solid var(--line2);background:var(--bg2);
-  color:var(--muted);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;display:inline-flex;
+  color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer;display:inline-flex;
   align-items:center;justify-content:center;white-space:nowrap}
 .mrow .mact svg{width:14px;height:14px;max-width:14px;max-height:14px}
 .mrow .mact:hover{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
@@ -63,7 +63,7 @@ const ADMIN_CSS = `<style>
 .famcard>summary .fchev{margin-inline-start:auto;color:var(--muted);transition:transform .15s ease;display:inline-flex}
 .famcard[open]>summary .fchev{transform:rotate(180deg)}
 .famcard>summary b{font-size:14px;color:var(--text)}
-.famcard>summary .fcount{font-size:11px;color:var(--muted)}
+.famcard>summary .fcount{font-size:12px;color:var(--muted)}
 .famcard .fbody{padding:0 13px 12px}
 .mtabs{background:var(--panel);border-radius:12px}
 .mtabbar{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:0 0 8px;margin-bottom:12px}
@@ -84,15 +84,15 @@ const ADMIN_CSS = `<style>
 .addrow:last-child{border-bottom:none}
 .addrow:hover{background:var(--panel2)}
 .addrow input{width:15px;height:15px;flex:0 0 15px;margin:0}
-.addrow .mono{font-size:11.5px;color:var(--text);overflow-wrap:anywhere}
+.addrow .mono{font-size:12.5px;color:var(--text);overflow-wrap:anywhere}
 @media(max-width:820px){
   .mfilters{grid-template-columns:1fr 1fr}
   .mfilters input{grid-column:1/-1}
   .mrow>summary{grid-template-columns:24px minmax(0,1fr) auto;row-gap:6px;column-gap:8px;
     grid-template-areas:"ico name lvl" "state price acts"}
-  .mrow .c-price{justify-self:start;font-size:11px}
+  .mrow .c-price{justify-self:start;font-size:12px}
   .mrow .macts{justify-self:end}
-  .mtab{padding:5px 9px;font-size:11.5px}
+  .mtab{padding:5px 9px;font-size:12.5px}
   .mtabbar{gap:4px}
   .msticky{padding:8px 0 0}
 }
@@ -107,7 +107,7 @@ const IC = {
 
 function capBoxes(model) {
   return CAPABILITIES.map(
-    (c) => `<label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 0 12px;font-size:12.5px">
+    (c) => `<label style="display:inline-flex;align-items:center;gap:6px;margin:0 0 0 12px;font-size:13.5px">
       <input type="checkbox" name="caps" value="${c.key}" ${model.capabilities.includes(c.key) ? "checked" : ""} style="width:16px;height:16px"> ${c.label}
     </label>`
   ).join("");
@@ -130,7 +130,7 @@ function discoveryBlock(provider, list) {
   const status = list && list.status === "error" ? `<div class="flash err" style="margin:8px 0 0">${escapeHtml(list.error || "فشل الجلب.")}</div>` : "";
   const chips = models.length
     ? `<div style="max-height:170px;overflow:auto;margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
-         ${models.slice(0, 80).map((id) => `<span class="badge mono" style="font-size:11px">${escapeHtml(id)}</span>`).join("")}
+         ${models.slice(0, 80).map((id) => `<span class="badge mono" style="font-size:12px">${escapeHtml(id)}</span>`).join("")}
          ${models.length > 80 ? `<span class="badge">+${models.length - 80}</span>` : ""}
        </div>`
     : "";
@@ -936,7 +936,7 @@ export function adminPage({
             <b style="font-size:15px">${escapeHtml(notifPreview.title)}</b>
           </div>
           ${notifPreview.body ? `<div style="font-size:13px;color:var(--muted);margin-top:6px;line-height:1.7">${escapeHtml(notifPreview.body)}</div>` : ""}
-          ${notifPreview.link ? `<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:var(--accent);direction:ltr;unicode-bidi:isolate;text-align:right">${escapeHtml(notifPreview.link)}</div>` : ""}
+          ${notifPreview.link ? `<div style="margin-top:8px;font-size:13.5px;font-weight:700;color:var(--accent);direction:ltr;unicode-bidi:isolate;text-align:right">${escapeHtml(notifPreview.link)}</div>` : ""}
         </div>
         <form method="post" action="/admin/notifications/send" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           <input type="hidden" name="target" value="${escapeHtml(notifPreview.target)}">

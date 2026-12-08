@@ -173,10 +173,10 @@ const WIDGET_CSS = `
 .help-ava{width:40px;height:40px;flex:0 0 40px;border-radius:999px;display:block;box-shadow:0 0 0 1px rgba(27,35,52,.06)}
 .help-who{display:flex;align-items:center;gap:10px;min-width:0}
 .help-who strong{display:block;font-size:14px;font-weight:800;color:#0E1729;line-height:1.2}
-.help-who small{display:block;font-size:11px;color:#7C889B;line-height:1.4;margin-top:2px}
+.help-who small{display:block;font-size:12px;color:#7C889B;line-height:1.4;margin-top:2px}
 .help-dot{width:8px;height:8px;border-radius:999px;background:#12B76A;flex:0 0 auto;box-shadow:0 0 0 3px rgba(18,183,106,.16)}
 .help-head-btns{display:flex;align-items:center;gap:6px}
-.help-clear{padding:4px 9px;border-radius:8px;border:1px solid #E2E8F4;background:#fff;color:#6B7789;font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+.help-clear{padding:4px 9px;border-radius:8px;border:1px solid #E2E8F4;background:#fff;color:#6B7789;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .help-clear:hover{background:#F3F6FE;color:#1B2436}
 .help-x{background:none;border:none;color:#7C889B;font-size:14px;line-height:1;cursor:pointer;padding:5px 7px;border-radius:8px;font-family:inherit}
 .help-x:hover{background:#F1F5FD;color:#1B2436}
@@ -187,12 +187,12 @@ const WIDGET_CSS = `
 .help-msg.err{background:#FFF5F5;border-color:#FBD5D5;color:#B42318}
 .help-txt{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word;min-width:0}
 .help-msg .cd.blk{display:block;width:100%;margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.help-msg .cd{display:inline-block;direction:ltr;unicode-bidi:isolate;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;background:#EEF2FB;border:1px solid #DCE4F2;border-radius:7px;padding:2px 7px;margin:2px 0;color:#23324A}
+.help-msg .cd{display:inline-block;direction:ltr;unicode-bidi:isolate;text-align:left;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;line-height:1.5;background:#EEF2FB;border:1px solid #DCE4F2;border-radius:7px;padding:2px 7px;margin:2px 0;color:#23324A}
 .help-act{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .help-goto{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;background:#EEF2FF;border:1px solid #C9D6FF;color:#22399C;font-size:12px;font-weight:800;text-decoration:none}
 .help-goto:hover{background:#E3E9FF;text-decoration:none}
 .help-chips{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 0}
-.help-chip{padding:6px 10px;border-radius:999px;border:1px solid #DFE6F2;background:#fff;color:#3E4B60;font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+.help-chip{padding:6px 10px;border-radius:999px;border:1px solid #DFE6F2;background:#fff;color:#3E4B60;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .help-chip:hover{background:#F4F7FE;border-color:#CBD6EA;color:#0E1729}
 .help-chip.help-chip-link{display:inline-flex;align-items:center;gap:5px;text-decoration:none;border-style:dashed}
 .help-typing{display:inline-flex;gap:4px;align-items:center;height:12px}
@@ -204,9 +204,9 @@ const WIDGET_CSS = `
 .help-compose input{flex:1 1 auto;min-width:0;padding:10px 12px;border-radius:11px;font-size:13px;background:#fff;border:1px solid #DFE6F2;color:#0E1729;font-family:inherit;outline:none}
 .help-compose input::placeholder{color:#98A2B3}
 .help-compose input:focus{border-color:#4D6BFE;box-shadow:0 0 0 3px rgba(77,107,254,.14)}
-.help-compose button{padding:0 15px;border-radius:11px;border:none;background:linear-gradient(135deg,#4D6BFE,#6E8BFF);color:#fff;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+.help-compose button{padding:0 15px;border-radius:11px;border:none;background:linear-gradient(135deg,#4D6BFE,#6E8BFF);color:#fff;font:inherit;font-size:13.5px;font-weight:800;cursor:pointer}
 .help-compose button:disabled{opacity:.5;cursor:default}
-.help-foot{display:flex;gap:14px;align-items:center;justify-content:center;padding:9px 12px;border-top:1px solid #EEF2F9;font-size:11.5px;color:#7C889B;background:#FCFDFF}
+.help-foot{display:flex;gap:14px;align-items:center;justify-content:center;padding:9px 12px;border-top:1px solid #EEF2F9;font-size:12.5px;color:#7C889B;background:#FCFDFF}
 .help-foot a{color:#7C889B;font-weight:600}
 .help-foot a:hover{color:#3B5BF5;text-decoration:none}
 @media(max-width:640px){

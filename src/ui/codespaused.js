@@ -35,7 +35,7 @@ export function codesPausedPage() {
   .wrap{width:100%;max-width:430px;margin:0 auto;flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;min-height:0}
   .brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px}
   .brand img{width:44px;height:44px;border-radius:12px;display:block;box-shadow:0 8px 20px -10px rgba(27,35,52,.45)}
-  .brand span{font-size:12.5px;font-weight:800;letter-spacing:.2px;color:#1B2334}
+  .brand span{font-size:13.5px;font-weight:800;letter-spacing:.2px;color:#1B2334}
   .card{
     background:var(--panel);border:1px solid var(--line);border-radius:20px;
     padding:30px 22px 26px;box-shadow:0 26px 60px -34px rgba(16,32,64,.45);
@@ -49,11 +49,11 @@ export function codesPausedPage() {
   }
   .ico svg{width:28px;height:28px}
   h1{margin:0 0 10px;font-size:22px;line-height:1.4;letter-spacing:-.3px}
-  .sub{margin:0;font-size:12.5px;line-height:1.9;color:var(--muted)}
+  .sub{margin:0;font-size:13.5px;line-height:1.9;color:var(--muted)}
   .note{
     margin:16px 0 0;padding:12px 14px;border-radius:13px;
     background:#F6F8FB;border:1px solid var(--line);
-    font-size:12.5px;line-height:1.8;color:#3E4B60;
+    font-size:13.5px;line-height:1.8;color:#3E4B60;
   }
   .foot{width:100%;max-width:430px;margin:26px auto 0;display:flex;gap:10px;justify-content:center;flex-wrap:nowrap;flex:0 0 auto}
   .foot a{

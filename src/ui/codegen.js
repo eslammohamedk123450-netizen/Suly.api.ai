@@ -35,19 +35,19 @@ export function codegenPage() {
   .wrap{width:100%;max-width:430px;margin:0 auto;flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;min-height:0}
   .brand{display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:22px}
   .brand img{width:44px;height:44px;border-radius:12px;display:block;box-shadow:0 8px 20px -10px rgba(27,35,52,.45)}
-  .brand span{font-size:12.5px;font-weight:800;letter-spacing:.2px;color:#1B2334}
+  .brand span{font-size:13.5px;font-weight:800;letter-spacing:.2px;color:#1B2334}
   .card{
     background:var(--panel);border:1px solid var(--line);border-radius:20px;
     padding:26px 22px 22px;box-shadow:0 26px 60px -34px rgba(16,32,64,.45);
   }
   h1{margin:0 0 10px;font-size:24px;line-height:1.35;letter-spacing:-.3px;text-align:center}
-  .sub{margin:0 0 20px;font-size:12.5px;line-height:1.85;color:var(--muted);text-align:center}
+  .sub{margin:0 0 20px;font-size:13.5px;line-height:1.85;color:var(--muted);text-align:center}
   button{font-family:inherit}
   /* الخانة وبوكس الكود في نفس المكان بالظبط: مساحة ثابتة، فالصفحة ما بتنطّش. */
   .slot{position:relative;display:flex;flex-direction:column;justify-content:center;min-height:110px}
   .entry{position:relative}
   .entry[hidden]{display:none}
-  .lab{display:block;margin:0 2px 8px;font-size:12.5px;font-weight:700;color:#3E4B60}
+  .lab{display:block;margin:0 2px 8px;font-size:13.5px;font-weight:700;color:#3E4B60}
   .inp{
     width:100%;height:50px;border-radius:13px;border:1px solid #DCE3EF;background:#FBFCFE;
     padding:0 14px;font-family:inherit;font-size:15px;color:var(--text);
@@ -56,7 +56,7 @@ export function codegenPage() {
   .inp::placeholder{color:#9AA6B8}
   .inp:focus{outline:0;border-color:#B9C8FF;background:#fff;box-shadow:0 0 0 4px rgba(77,107,254,.12)}
   .inp.bad{border-color:#F1B7B2;background:#FFF9F8}
-  .hint{position:absolute;bottom:-19px;right:2px;left:2px;margin:0;font-size:11.5px;line-height:1.5;color:#B42318}
+  .hint{position:absolute;bottom:-19px;right:2px;left:2px;margin:0;font-size:12.5px;line-height:1.5;color:#B42318}
   .hint[hidden]{display:none}
   .gen{
     width:100%;height:52px;margin-top:10px;border:0;border-radius:13px;cursor:pointer;
@@ -84,7 +84,7 @@ export function codegenPage() {
   .assist:hover{transform:translateY(-1px);filter:brightness(1.03);box-shadow:0 18px 30px -14px rgba(77,107,254,.85), inset 0 1px 0 rgba(255,255,255,.45)}
   .assist:active{transform:translateY(0)}
   .result[hidden]{display:none}
-  .okline{margin:0 0 8px;font-size:12.5px;font-weight:700;color:#0E7B4F;text-align:center}
+  .okline{margin:0 0 8px;font-size:13.5px;font-weight:700;color:#0E7B4F;text-align:center}
   .codebox{
     display:flex;align-items:center;gap:10px;
     background:#F6F8FB;border:1px solid var(--line);border-radius:14px;
@@ -99,14 +99,14 @@ export function codegenPage() {
   }
   .copy{
     flex:0 0 auto;height:38px;padding:0 14px;border-radius:10px;cursor:pointer;
-    border:1px solid #C9D6FF;background:#fff;color:#22399C;font-size:12.5px;font-weight:800;
+    border:1px solid #C9D6FF;background:#fff;color:#22399C;font-size:13.5px;font-weight:800;
   }
   .copy:hover{background:#EEF3FF}
   .copy.done{color:#0E7B4F;border-color:#BFE9D2;background:#F1FCF6}
-  .tiny{margin:8px 0 0;font-size:11px;line-height:1.6;color:var(--muted);text-align:center}
-  .limit{margin:10px 0 0;font-size:11.5px;line-height:1.6;color:#B42318;text-align:center}
+  .tiny{margin:8px 0 0;font-size:12px;line-height:1.6;color:var(--muted);text-align:center}
+  .limit{margin:10px 0 0;font-size:12.5px;line-height:1.6;color:#B42318;text-align:center}
   .limit[hidden]{display:none}
-  .err{margin:12px 0 0;font-size:12.5px;line-height:1.7;color:#B42318;text-align:center}
+  .err{margin:12px 0 0;font-size:13.5px;line-height:1.7;color:#B42318;text-align:center}
   .err[hidden]{display:none}
   .foot{width:100%;max-width:430px;margin:26px auto 0;display:flex;gap:10px;justify-content:center;flex-wrap:nowrap;flex:0 0 auto}
   .foot a{
