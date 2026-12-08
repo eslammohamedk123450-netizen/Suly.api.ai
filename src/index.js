@@ -167,23 +167,23 @@ export default {
         if (url.pathname === "/robots.txt") {
           return harden(new Response(robotsTxt(), { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...cacheLong } }));
         }
-        if (url.pathname === "/sitemap.xml") {
-          return harden(new Response(sitemapXml(), { status: 200, headers: { "content-type": "application/xml; charset=utf-8", ...cacheLong } }));
-        }
-        if (/^\/google[A-Za-z0-9_-]+\.html$/.test(url.pathname)) {
-          const body = await googleVerifyFile(env, url.pathname);
-          if (body) return harden(new Response(body + "\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60" } }));
-          return harden(new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
-        }
-        if (url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
+        if (url.pathname === "/sitemap.xml" || url.pathname === "/llms.txt" || url.pathname === "/llms-full.txt") {
           let models = [];
           try {
             models = (await listModels(env)).map((m) => ({ ...m, freeNow: isFreeNow(m), freeLabel: freeUntilLabel(m) }));
           } catch {
             models = [];
           }
+          if (url.pathname === "/sitemap.xml") {
+            return harden(new Response(sitemapXml(models), { status: 200, headers: { "content-type": "application/xml; charset=utf-8", ...cacheLong } }));
+          }
           const body = url.pathname === "/llms.txt" ? llmsTxt(models) : llmsFullTxt(models);
           return harden(new Response(body, { status: 200, headers: { "content-type": "text/plain; charset=utf-8", ...cacheLong } }));
+        }
+        if (/^\/google[A-Za-z0-9_-]+\.html$/.test(url.pathname)) {
+          const body = await googleVerifyFile(env, url.pathname);
+          if (body) return harden(new Response(body + "\n", { status: 200, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=60" } }));
+          return harden(new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
         }
       }
       // توليد كود البوت: same-origin، السيرفر هو اللي بيكلّم جوجل.

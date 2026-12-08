@@ -98,7 +98,7 @@ export function robotsTxt() {
     "Disallow: /account",
     "Disallow: /notifications",
     "Disallow: /playground",
-    "Disallow: /models",
+    "Disallow: /models$",
     "Disallow: /assistant/",
     "Disallow: /v1/",
     "Disallow: /v1beta/",
@@ -119,8 +119,19 @@ function xmlEscape(s) {
   return String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-export function sitemapXml() {
+export function sitemapXml(models = []) {
   const today = new Date().toISOString().slice(0, 10);
+  const modelUrls = models
+    .filter((m) => m && m.name)
+    .map(
+      (m) => `  <url>
+    <loc>${xmlEscape(`${SITE}/models/${encodeURIComponent(m.name)}`)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>`
+    )
+    .join("\n");
   const urls = publicPages()
     .map(
       (p) => `  <url>
@@ -134,6 +145,7 @@ export function sitemapXml() {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls}
+${modelUrls}
 </urlset>`;
 }
 

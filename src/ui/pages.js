@@ -1671,8 +1671,21 @@ console.log(r.choices[0].message.content);`;
     @media(max-width:820px){.mtop{flex-wrap:wrap}}
   </style>`;
 
+  const anon = !user;
+  const allModelsHref = anon ? "/#prices" : "/models";
+  const allModelsLabel = anon ? "→ الموديلات والأسعار" : "→ كل الموديلات";
+  const tryHref = anon ? "/signup" : `/playground?model=${encodeURIComponent(model.name)}`;
+  const tryLabel = anon ? "اعمل حساب وجرّب" : "افتح التجربة";
+  const priceLine = (() => {
+    const i = Number(model.price_in_egp);
+    const o = Number(model.price_out_egp);
+    if (!Number.isFinite(i) || i <= 0) return "السعر لسه بيتحدد.";
+    const f = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return `السعر بالجنيه المصري لكل مليون توكن: ${f(i)} إدخال و${f(o)} إخراج.`;
+  })();
+  const metaDescription = `${model.label} (${model.name}) على بوابة Suly AI: ${String(model.description || "").trim()} ${priceLine} متوافق مع OpenAI.`;
   const body = `${MODEL_CSS}${extra}
-  <a class="small muted" href="/models">→ كل الموديلات</a>
+  <a class="small muted" href="${allModelsHref}">${allModelsLabel}</a>
   <div class="sec-title" style="margin-top:10px"><h1 style="margin:0">${escapeHtml(model.label)}</h1></div>
   <p class="small muted">${escapeHtml(model.description || "")}</p>
 
@@ -1723,7 +1736,7 @@ console.log(r.choices[0].message.content);`;
   </div>
 
   <div class="card">
-    <div class="sec-title"><h2>جرّب قبل ما تبني</h2><a class="mgradient" href="/playground?model=${encodeURIComponent(model.name)}">افتح التجربة</a></div>
+    <div class="sec-title"><h2>جرّب قبل ما تبني</h2><a class="mgradient" href="${tryHref}">${tryLabel}</a></div>
     <p class="small muted">اكتب رسالة وشوف الرد والتكلفة بالجنيه قبل ما تكتب سطر كود.</p>
   </div>
 
@@ -1732,11 +1745,19 @@ console.log(r.choices[0].message.content);`;
     <div class="grid c2">${similar}</div>
   </div>
 
-  <a class="blogstrip" href="/models">
-    <span class="small">اقرأ أيضًا من المدونة: مقارنات أفضل نماذج الذكاء الاصطناعي لدينا</span>
+  <a class="blogstrip" href="${allModelsHref}">
+    <span class="small">اقرأ أيضًا: مقارنات أفضل نماذج الذكاء الاصطناعي لدينا وأسعارها بالجنيه</span>
     <span class="btn btn-sm">اقرأ</span>
   </a>`;
-  return shell({ title: model.label, user, active: "models", body });
+  return shell({
+    title: `${model.label} — سعر الموديل وطريقة الاستخدام`,
+    user,
+    active: "models",
+    body,
+    path: `/models/${encodeURIComponent(model.name)}`,
+    description: metaDescription,
+    seo: { descEn: `${model.label} on the Suly AI gateway: price in EGP per 1M tokens and usage examples.`, jsonLd: modelsLd([model]) },
+  });
 }
 
 export function playgroundPage({ user, models }) {

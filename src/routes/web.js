@@ -385,8 +385,8 @@ export async function handleWeb(request, env, url) {
 
   const modelPage = path.match(/^\/models\/([^/]+)$/);
   if (modelPage && method === "GET") {
-    const { user, response } = await requireUser(env, request);
-    if (response) return response;
+    // صفحة الموديل عامة: الزائر بيشوف نفس المحتوى العام، والمسجل بيشوف واجهة التطبيق.
+    const user = await currentUser(env, request);
     const all = await listModels(env);
     const wanted = dec(modelPage[1]);
     const model = all.find((m) => m.name === wanted) || (await getModel(env, wanted));
