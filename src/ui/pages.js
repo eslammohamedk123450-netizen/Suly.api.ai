@@ -1973,7 +1973,7 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .paynum .pval{grid-column:1;font-size:19px;font-weight:800;letter-spacing:1px;direction:ltr;text-align:left;unicode-bidi:isolate}
   .paynum .copybtn{grid-column:2;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px}
   .paynum .copybtn svg{width:15px;height:15px;flex:0 0 15px}
-  @media(max-width:420px){.paynum .pval{font-size:17px}.paynum .copybtn{height:34px;padding:0 10px}}
+  @media(max-width:420px){.paynum .pval{font-size:17px;order:0;flex:0 1 auto;width:auto}.paynum .copybtn{height:34px;padding:0 10px;order:0}}
   .filebox{display:flex;align-items:center;gap:10px;border:1px dashed var(--line2);border-radius:12px;padding:12px;cursor:pointer;background:var(--bg2)}
   .filebox input{position:absolute;opacity:0;width:1px;height:1px}
   .filebox span{font-size:13.5px;color:var(--muted)}
