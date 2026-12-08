@@ -19,7 +19,7 @@ import { NOTIF_TARGETS, safePath } from "../lib/notif.js";
 import { playgroundPage } from "../ui/playground.js";
 import { runChatCompletion, streamThrough } from "./api.js";
 import { signupOpen, setSignupOpen, ensureUserInvite } from "../lib/invites.js";
-import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest, requestFor, attachProof, proofFor, methodLabel } from "../lib/topups.js";
+import { pendingFor, historyFor, createRequest, cancelRequest, decideRequest, requestFor, attachProof, proofFor, validateProof, methodLabel } from "../lib/topups.js";
 import { getPayInfo, savePayInfo } from "../lib/payinfo.js";
 import { getIdentity, saveIdentity, withIdentity } from "../lib/identity.js";
 import { mailerStatus, sendMail } from "../lib/mailer.js";
@@ -321,6 +321,17 @@ export async function handleWeb(request, env, url) {
   const authResponse = await handleAuth(request, env, url);
   if (authResponse) return authResponse;
 
+  // ---------- صفحات الحساب محتاجة بريد متأكد ----------
+  // قبل كده كان في /v1 و/playground بس اللي بيتأكدوا، فحساب بإيميل مش بتاع صاحبه يقدر يفتح
+  // الداشبورد والمفاتيح والشحن ويبعت طلب شحن. دلوقتي كلهم بيروحوا لصفحة التأكيد الأول.
+  const VERIFIED_ONLY = ["/dashboard", "/keys", "/billing", "/usage", "/account", "/notifications", "/playground"];
+  if (VERIFIED_ONLY.some((p) => path === p || path.startsWith(p + "/"))) {
+    const user = await currentUser(env, request);
+    if (user && !isVerified(user)) {
+      return redirect("/verify?err=" + encodeURIComponent("أكد بريدك الأول — كود التأكيد بيوصلك على الإيميل اللي سجلت بيه."));
+    }
+  }
+
   // ---------- الصفحات القانونية (عامة، من غير تسجيل دخول) ----------
   if (method === "GET") {
     const legalKey = { "/terms": "terms", "/privacy": "privacy", "/refunds": "refunds", "/acceptable-use": "acceptable-use", "/security": "security" }[path];
@@ -433,7 +444,14 @@ export async function handleWeb(request, env, url) {
     const label = String(form.get("label") || "").trim().slice(0, 40);
     if (!label)
       return inDialog ? json({ ok: false, message: "اكتب اسم للمفتاح الأول." }, 400) : redirect("/keys?err=" + encodeURIComponent("اكتب اسم للمفتاح الأول."));
-    const capMicros = Math.max(0, egpToMicros(form.get("cap_egp") || ""));
+    const capRaw = String(form.get("cap_egp") || "").trim();
+    const capNum = capRaw === "" ? 0 : Number(capRaw.replace(/,/g, ""));
+    // سقف سالب أو مش رقم بيترفض برسالة واضحة — مايتحوّلش لـ"بدون سقف" بالسكوت.
+    if (!Number.isFinite(capNum) || capNum < 0) {
+      const msg = "سقف المفتاح لازم يكون رقم صفر أو أكبر (اتركه فاضي = بدون سقف).";
+      return inDialog ? json({ ok: false, message: msg }, 400) : redirect("/keys?err=" + encodeURIComponent(msg));
+    }
+    const capMicros = Math.max(0, egpToMicros(String(capNum)));
     const expiresAt = expiryFromValidity(form.get("validity"), form.get("custom_date"), null);
     const { plain, prefix, last4 } = generateApiKey();
     await run(
@@ -454,7 +472,11 @@ export async function handleWeb(request, env, url) {
     const target = await one(env, "SELECT * FROM api_keys WHERE id = ? AND user_id = ?", [id, user.id]);
     if (!target) return redirect("/keys?err=" + encodeURIComponent("المفتاح مش موجود على حسابك."));
     const capRaw = String(form.get("cap_egp") || "").trim();
-    const capMicros = capRaw === "" ? 0 : Math.max(0, egpToMicros(capRaw));
+    const capNum = capRaw === "" ? 0 : Number(capRaw.replace(/,/g, ""));
+    if (!Number.isFinite(capNum) || capNum < 0) {
+      return redirect("/keys?err=" + encodeURIComponent("سقف المفتاح لازم يكون رقم صفر أو أكبر (اتركه فاضي = بدون سقف)."));
+    }
+    const capMicros = Math.max(0, egpToMicros(String(capNum)));
     const expiresAt = expiryFromValidity(form.get("validity"), form.get("custom_date"), target.expires_at || null);
     await run(env, "UPDATE api_keys SET cap_micros = ?, expires_at = ? WHERE id = ? AND user_id = ?", [
       capMicros,
@@ -622,6 +644,9 @@ export async function handleWeb(request, env, url) {
     if (!raw || !raw.startsWith("data:image/")) {
       return redirect("/billing?err=" + encodeURIComponent("صورة التحويل إجبارية — اختار صورة الأول."));
     }
+    // الإيصال بيتفحص (حجم + نوع من البايتات) قبل إنشاء الطلب: طلب فاشل ما بيسيبش طلب شحن معلّق.
+    const proofCheck = validateProof(raw);
+    if (!proofCheck.ok) return redirect("/billing?err=" + encodeURIComponent(proofCheck.error));
     const result = await createRequest(env, user, {
       egp: form.get("amount"),
       method: form.get("method") || "wallet",
@@ -629,8 +654,7 @@ export async function handleWeb(request, env, url) {
       note: form.get("note"),
     });
     if (!result.ok) return redirect("/billing?err=" + encodeURIComponent(result.error));
-    const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
-    const out = await attachProof(env, user.id, result.id, { mime, data: raw });
+    const out = await attachProof(env, user.id, result.id, { data: raw });
     if (!out.ok) return redirect("/billing?err=" + encodeURIComponent(out.error));
     return redirect("/billing?ok=" + encodeURIComponent("وصل طلبك وصورة التحويل، والرصيد بيتضاف بعد المراجعة."));
   }
@@ -672,8 +696,7 @@ export async function handleWeb(request, env, url) {
     const id = dec(proofUpload[1]);
     const form = await readForm(request);
     const raw = String(form.get("proof") || "");
-    const mime = (raw.match(/^data:([^;]+);base64,/) || [])[1] || "image/jpeg";
-    const out = await attachProof(env, user.id, id, { mime, data: raw });
+    const out = await attachProof(env, user.id, id, { data: raw });
     return redirect(
       `/billing/topup/${encodeURIComponent(id)}?` +
         (out.ok ? "ok=" + encodeURIComponent("وصل الإيصال. الطلب جاري المراجعة.") : "err=" + encodeURIComponent(out.error))
@@ -684,7 +707,7 @@ export async function handleWeb(request, env, url) {
     const { user, response } = await requireUser(env, request);
     if (response) return response;
     const form = await readForm(request);
-    const done = await cancelRequest(env, user.id, String(form.get("id") || ""));
+    const done = await cancelRequest(env, user.id, String(form.get("ref") || form.get("id") || ""));
     return redirect(
       done
         ? "/billing?ok=" + encodeURIComponent("تم إلغاء طلب الشحن.")
@@ -1702,7 +1725,7 @@ export async function handleWeb(request, env, url) {
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     return new Response(bytes, {
-      headers: { "content-type": proof.mime || "image/jpeg", "cache-control": "no-store" },
+      headers: { "content-type": proof.mime || "image/jpeg", "cache-control": "no-store", "x-content-type-options": "nosniff" },
     });
   }
 

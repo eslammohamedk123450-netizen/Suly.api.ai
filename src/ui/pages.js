@@ -1984,6 +1984,10 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
           <div class="htop"><b>طلب شحن مفتوح</b><span class="badge warn">${pending.status === "review" ? "جاري المراجعة" : "بانتظار التحويل"}</span></div>
           <div class="hsub">${fmtEgpRaw(pending.amount_egp)} ج.م · ${escapeHtml(pending.code || pending.id.slice(-6))}</div>
           <div class="hsub" style="margin-top:8px">${pending.status === "review" ? "الإيصال وصل — الرصيد بيتضاف أول ما الطلب يتراجع." : "لسه محتاج تحوّل المبلغ وترفع الإيصال."}</div>
+          <form method="post" action="/billing/topup/cancel" style="margin-top:10px">
+            <input type="hidden" name="ref" value="${escapeHtml(pending.code || pending.id)}">
+            <button class="btn btn-sm btn-danger" type="submit">إلغاء الطلب</button>
+          </form>
         </div>
       </div>`
     : "";

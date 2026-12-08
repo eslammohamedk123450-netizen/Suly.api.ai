@@ -259,6 +259,23 @@ function estimatePromptTokens(messages) {
   }
 }
 
+/**
+ * توكنز الباراميترز اللي بتتبعت للمزوّد جنب الرسائل (تعريفات الأدوات وأي حقل كبير).
+ * من غيرها الطلب بحجم ١٠٠ كيلوبايت في tools بيتحسب كأنه رسالة قصيرة،
+ * فالميزانية المتوقعة تطلع صغيرة والتكلفة الحقيقية على الشركة.
+ */
+function estimateExtraTokens(opts) {
+  let extra = "";
+  try {
+    if (opts && opts.tools) extra += JSON.stringify(opts.tools);
+    if (opts && opts.tool_choice && typeof opts.tool_choice === "object") extra += JSON.stringify(opts.tool_choice);
+    if (opts && opts.response_format) extra += JSON.stringify(opts.response_format);
+  } catch {
+    return 0;
+  }
+  return extra ? estimateTokens(extra) : 0;
+}
+
 function usageFields(cost, balance) {
   return {
     cost_egp: Number(usdMicrosToEgp(cost).toFixed(4)),
@@ -609,8 +626,9 @@ export async function runChatCompletion(env, user, keyId, body) {
   const caps = capabilitiesOf(model);
   const messages = withIdentity(body.messages, { identity, modelName: displayName, capabilities: caps, hasTools });
 
-  // طول الطلب: بنرفض قبل ما نكلم المزوّد، مش بعده.
-  const promptTokens = estimatePromptTokens(messages);
+  // طول الطلب: بنرفض قبل ما نكلم المزوّد، مش بعده. تعريفات الأدوات بتتحسب جوّه الطلب
+  // لأنها بتتبعت للمزوّد وبتتكلف توكنز داخلة زي الرسائل بالظبط.
+  const promptTokens = estimatePromptTokens(messages) + estimateExtraTokens(opts);
   if (promptTokens > lim.promptTokenCap) {
     return errorBody(
       400,
@@ -653,6 +671,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
 
   // سقف المخرجات = أقل ميزانية من الرصيد والحد اليومي وسقف المفتاح.
+  // budgetLeft بيفضل متاح بعد البلوك عشان إعادة المحاولة (رد فاضي) ما تتجاوزش نفس الميزانية.
+  let budgetLeft = null;
   {
     const rate = egpRate();
     let budget = freeNow ? Number.MAX_SAFE_INTEGER : Number(user.balance_micros) || 0;
@@ -660,6 +680,7 @@ export async function runChatCompletion(env, user, keyId, body) {
     if (keyBudget !== null) budget = Math.min(budget, keyBudget);
     const inCost = Math.ceil((promptTokens * (Number(model.price_in_egp) || 0)) / rate);
     const left = budget - inCost;
+    budgetLeft = left;
     if (left <= 0) {
       return errorBody(402, "الرصيد مش كافي للطلب ده. اشحن رصيدك أو اختصر الطلب.", "insufficient_quota", "insufficient_balance");
     }
@@ -750,14 +771,23 @@ export async function runChatCompletion(env, user, keyId, body) {
   // موديلات التفكير: لو max_tokens صغير خلص كله على التفكير، المحتوى بيرجع فاضي.
   // بنعيد المحاولة مرة واحدة بحد أكبر بدل ما نرجع للمستخدم رد فاضي أو خطأ.
   if (!String(out.text || "").trim() && !out.tool_calls && out.finish_reason === "length" && !opts.__retriedEmpty) {
-    const bumped = Math.max(1024, Math.ceil((Number(opts.max_tokens ?? opts.max_completion_tokens) || 0) * 4));
-    try {
-      const retryOpts = { ...opts, max_tokens: bumped, __retriedEmpty: true };
-      delete retryOpts.max_completion_tokens;
-      out = await callModel(env, model, messages, retryOpts);
-      console.log("empty-retry", JSON.stringify({ model: model.name, bumped }));
-    } catch (e) {
-      console.log("empty-retry-failed", String(e?.message || e).slice(0, 160));
+    // السقف نفسه بتاع أي طلب: إعادة المحاولة مش بتفتح باب لعدد توكنز أكبر من المسموح.
+    const ceiling = apiLimits(env).maxOutputTokens;
+    const bumped = Math.min(ceiling, Math.max(1024, Math.ceil((Number(opts.max_tokens ?? opts.max_completion_tokens) || 0) * 4)));
+    // وميزانية الطلب بتتحسب تاني: لو الزيادة مش متغطية بالرصيد، مفيش إعادة محاولة.
+    const retryOutCost = freeNow ? 0 : Math.ceil((bumped * (Number(model.price_out_egp) || 0)) / egpRate());
+    const retryFits = freeNow || budgetLeft === null || retryOutCost <= budgetLeft;
+    if (retryFits) {
+      try {
+        const retryOpts = { ...opts, max_tokens: bumped, __retriedEmpty: true };
+        delete retryOpts.max_completion_tokens;
+        out = await callModel(env, model, messages, retryOpts);
+        console.log("empty-retry", JSON.stringify({ model: model.name, bumped }));
+      } catch (e) {
+        console.log("empty-retry-failed", String(e?.message || e).slice(0, 160));
+      }
+    } else {
+      console.log("empty-retry-skipped-budget", JSON.stringify({ model: model.name, bumped, retryOutCost, budgetLeft }));
     }
   }
 

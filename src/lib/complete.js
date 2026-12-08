@@ -1,6 +1,7 @@
 // تنفيذ طلب موديل لحساب مستخدم — بيستخدمه الـ API والـ playground.
 import { one, run, newId, nowIso } from "./db.js";
-import { cairoDay } from "./money.js";
+import { cairoDay, egpRate } from "./money.js";
+import { apiLimits, estimateTokens } from "./ratelimit.js";
 import { costMicros, isPriced, getCost, chargeMicros, providerCostMicros } from "./models.js";
 import { getIdentity, withIdentity, modelDisplayName } from "./identity.js";
 import { callModel, ProviderError } from "../providers/index.js";
@@ -29,12 +30,37 @@ export async function completeForUser(env, user, model, messages, { keyId = null
   if (user.daily_cap_micros > 0 && spentToday >= user.daily_cap_micros) {
     return { ok: false, status: 429, message: "وصلت للحد اليومي. جرّب تاني بكرة." };
   }
+
+  // سقف تكلفة الطلب الواحد قبل ما نكلم المزوّد: تقدير التوكنز الداخلة + أقصى خارج ممكن.
+  // (الرصيد بيتقص لصفر كحد أدنى، فلو الطلب أغلى من الرصيد الفرق بيتحمّله سولي.)
+  const lim = apiLimits(env);
+  const rate = egpRate() || 58;
+  let promptTokens = 1;
+  try {
+    promptTokens = estimateTokens(JSON.stringify(messages || []));
+  } catch {}
+  const priceIn = Number(model.price_in_egp) || 0;
+  const priceOut = Number(model.price_out_egp) || 0;
+  const budget = Math.max(0, Number(user.balance_micros) || 0);
+  const inCost = Math.ceil((promptTokens * priceIn) / rate);
+  if (inCost >= budget) {
+    return { ok: false, status: 402, message: "الرصيد مش كافي للطلب ده. اشحن رصيدك أو اختصر الطلب." };
+  }
+  let maxTokens = lim.maxOutputTokens;
+  if (priceOut > 0) {
+    const affordable = Math.floor(((budget - inCost) * rate) / priceOut);
+    maxTokens = Math.min(maxTokens, Math.max(0, affordable));
+    if (maxTokens < 1) {
+      return { ok: false, status: 402, message: "الرصيد مش كافي لأي رد على الطلب ده. اشحن رصيدك الأول." };
+    }
+  }
+  const opts = { max_tokens: maxTokens };
   const started = Date.now();
   let out;
   try {
     const identity = await getIdentity(env);
     const withId = withIdentity(messages, { identity, modelName: modelDisplayName(model), hasTools: false });
-    out = await callModel(env, model, withId);
+    out = await callModel(env, model, withId, opts);
   } catch (e) {
     const status = e instanceof ProviderError ? e.status : 502;
     await recordRequest(env, { userId: user.id, keyId, model: model.name, promptTokens: 0, completionTokens: 0, cost: 0, status, latency: Date.now() - started, attempts: JSON.stringify(e?.attempts || []) });
@@ -44,8 +70,15 @@ export async function completeForUser(env, user, model, messages, { keyId = null
   const costRow = await getCost(env, out.target?.provider_id, out.target?.upstream);
   const cost = chargeMicros(model, costRow, out.prompt_tokens, out.completion_tokens) || 0;
   const targetCost = providerCostMicros(costRow, out.prompt_tokens, out.completion_tokens);
-  const newBalance = Math.max(0, user.balance_micros - cost);
-  await run(env, "UPDATE users SET balance_micros = ?, updated_at = ? WHERE id = ?", [newBalance, nowIso(), user.id]);
+  // خصم ذرّي: الجملة دي هي اللي بتقرر الرصيد، مش لقطة قديمة من الذاكرة —
+  // فطلبات متوازية ما بتخصمش من نفس الرصيد، والرصيد ما ينزلش تحت الصفر.
+  await run(
+    env,
+    "UPDATE users SET balance_micros = MAX(0, balance_micros - ?), spent_micros = COALESCE(spent_micros, 0) + ?, updated_at = ? WHERE id = ?",
+    [cost, cost, nowIso(), user.id]
+  );
+  const after = await one(env, "SELECT balance_micros FROM users WHERE id = ?", [user.id]);
+  const newBalance = Number(after?.balance_micros) || 0;
   if (keyId) await run(env, "UPDATE api_keys SET last_used_at = ? WHERE id = ?", [nowIso(), keyId]);
   await recordRequest(env, {
     userId: user.id,
