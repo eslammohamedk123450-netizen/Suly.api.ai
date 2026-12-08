@@ -6,6 +6,7 @@ import { listModels, getModel, costMicros, isPriced, isFreeNow, getCost, chargeM
 import { APP_NAME } from "../config.js";
 import { callModel, callModelStream, ProviderError } from "../providers/index.js";
 import { getIdentity, withIdentity, modelDisplayName, capabilitiesOf } from "../lib/identity.js";
+import { cleanStreamChunk, stripInternalMessage } from "../lib/chunks.js";
 import {
   detectIdentityClaim,
   detectSelfFactClaim,
@@ -446,10 +447,9 @@ export function streamThrough(env, { user, keyId, model, upstream, target = null
           if (Array.isArray(delta?.tool_calls)) {
             for (const tc of delta.tool_calls) chars += String(tc?.function?.arguments || "").length;
           }
-          const keepChoice = parsed.choices?.[0];
-          const stillUseful =
-            parsed.usage || (keepChoice && (keepChoice.finish_reason || (keepChoice.delta && Object.keys(keepChoice.delta).length)));
-          if (stillUseful) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(parsed)}\n\n`));
+          // بنبعت chunk نضيف بحقول معروفة بس: أي reasoning/thinking جاي من المزوّد بيتشال هنا.
+          const clean = cleanStreamChunk(parsed, model.name);
+          if (clean) controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(clean)}\n\n`));
         }
       },
       async flush(controller) {
@@ -926,8 +926,8 @@ export async function runChatCompletion(env, user, keyId, body) {
   }
   const newBalance = charged.balance;
 
-  const message = { role: "assistant", content: out.text || (out.tool_calls ? null : "") };
-  if (out.tool_calls) message.tool_calls = out.tool_calls;
+  // نفس التنضيف في المسار غير المتدفق: content و tool_calls بس.
+  const message = stripInternalMessage({ role: "assistant", content: out.text || (out.tool_calls ? null : ""), tool_calls: out.tool_calls });
 
   return {
     status: 200,
