@@ -255,7 +255,10 @@ ${MD_JS}
   var closeBtn = document.getElementById('helpClose');
   var history = [];
   var historyTs = 0;
-  var HISTORY_MS = 5 * 60 * 1000; // ذاكرة الموديل ٥ دقايق
+  // المدة الوحيدة اللي بتتحكم في مسح محادثة سولينا: بعد آخر رسالة بدقيقتين المحادثة بتتمسح لوحدها.
+  // عايز تغيّر المدة؟ غيّر الرقم ده وبس — كل حاجة تانية بتقرأ منه.
+  var CHAT_TTL_MS = 2 * 60 * 1000;
+  var HISTORY_MS = CHAT_TTL_MS; // ذاكرة الموديل بنفس النافذة، مش أطول منها
   var busy = false;
   var started = false;
   var rendered = false;
@@ -277,10 +280,26 @@ ${MD_JS}
   function saveStore() {
     try { window.localStorage.setItem(STORE_KEY, JSON.stringify({ ts: Date.now(), msgs: stored.slice(-MAX_STORED) })); } catch (e) {}
   }
+  // مسح المحادثة: المخزّن + اللي معروض + اللي بيتبعت للموديل.
+  function clearChat() {
+    stored = []; history = []; historyTs = 0; started = false; rendered = true;
+    try { window.localStorage.removeItem(STORE_KEY); } catch (e) {}
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    list.innerHTML = '';
+    greeting();
+  }
+  // المؤقّت بيرجع من الأول مع كل رسالة، فمش بيمسح وسط كلام شغّال.
+  var idleTimer = null;
+  function armIdleTimer() {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(function () { idleTimer = null; clearChat(); }, CHAT_TTL_MS);
+  }
+
   function pushStored(role, text, link) {
     stored.push({ r: role, t: String(text == null ? '' : text), l: link && link.path ? { path: link.path, label: link.label || '' } : null });
     stored = stored.slice(-MAX_STORED);
     saveStore();
+    armIdleTimer();
   }
 
   function esc(s) {
@@ -439,6 +458,12 @@ ${MD_JS}
   function restore() {
     var saved = loadStore();
     if (!saved) { greeting(); return; }
+    // محادثة أقدم من النافذة بتتمسح من غير ما تتعرض أصلًا.
+    if (Date.now() - (saved.ts || 0) > CHAT_TTL_MS) {
+      try { window.localStorage.removeItem(STORE_KEY); } catch (e) {}
+      greeting();
+      return;
+    }
     stored = saved.msgs.slice();
     for (var i = 0; i < stored.length; i++) {
       var m = stored[i];
@@ -451,6 +476,7 @@ ${MD_JS}
       history = tail.map(function (x) { return { role: x.r === 'me' ? 'user' : 'assistant', content: x.t.slice(0, 600) }; });
       historyTs = saved.ts || 0;
     }
+    armIdleTimer();
     scrollDown();
   }
 
@@ -472,10 +498,7 @@ ${MD_JS}
   if (closeBtn) closeBtn.addEventListener('click', close);
   var clearBtn = document.getElementById('helpClear');
   if (clearBtn) clearBtn.addEventListener('click', function () {
-    stored = []; history = []; historyTs = 0; started = false; rendered = true;
-    try { window.localStorage.removeItem(STORE_KEY); } catch (e) {}
-    list.innerHTML = '';
-    greeting();
+    clearChat();
     if (input) input.focus();
   });
   if (form) form.addEventListener('submit', function (e) {

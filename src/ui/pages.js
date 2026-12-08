@@ -2071,10 +2071,56 @@ export function billingPage({ user, todaySpend = 0, packages = [], pending = nul
   .tprev{margin-top:10px;width:100%;max-height:190px;object-fit:cover;border-radius:12px;border:1px solid var(--line)}
   .tbox .btn-send{width:100%;margin-top:16px}
   .tbox .tn {color:#fff;background:var(--accent);border-color:var(--accent)}
+  /* الموبايل: كل حاجة مقاس متوسط — عناوين ومسافات وأزرار ومدخلات أصغر عشان الصفحة تبقى مقروءة بدل ما تبقى ضخمة. */
   @media(max-width:640px){
-    .bill .bhead h1{font-size:22px}
-    .bill .btiles{grid-template-columns:1fr}
-    .tbox{padding:14px;border-radius:16px}
+    .bill .bhead{margin-bottom:10px}
+    .bill .bhead h1{font-size:19px;margin:0 0 8px}
+    .bill .bhead .btn{min-height:38px;padding:0 16px;font-size:13.5px;border-radius:10px;box-shadow:none}
+    .bill .btiles{grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+    .bill .btile{padding:10px 12px;border-radius:12px}
+    .bill .btile .btop{gap:6px;margin-bottom:4px}
+    .bill .btile .bi{width:22px;height:22px;flex:0 0 22px;border-radius:7px}
+    .bill .btile .bi svg{width:13px;height:13px}
+    .bill .btile .bl{font-size:11px}
+    .bill .btile .bv{font-size:17px}
+    .bill .btile .bh{font-size:11px;margin-top:2px}
+    .bill .bcard{padding:10px 12px;border-radius:12px;gap:9px;margin-bottom:10px}
+    .bill .hicon{width:28px;height:28px;flex:0 0 28px;border-radius:8px}
+    .bill .hicon svg{width:14px;height:14px}
+    .bill .htop{font-size:13px;gap:6px}
+    .bill .hsub{font-size:11.5px;margin-top:3px}
+    .bill .hlist .hrow{padding:9px 0;gap:9px}
+    .bill .sec-title h2{font-size:15px}
+    .tmodal{padding:8px}
+    .tbox{padding:12px;border-radius:14px;max-height:94vh}
+    .tbox .thead{margin-bottom:4px}
+    .tbox .thead h2{font-size:16px}
+    .tbox .thead button{width:28px;height:28px;border-radius:8px;font-size:13px}
+    .tbox .tsub{font-size:11.5px;line-height:1.55;margin:0}
+    .tstep{font-size:11.5px;margin:10px 0 5px}
+    .tbox input{height:40px;font-size:14px;padding:0 10px;border-radius:10px}
+    .tbox textarea{min-height:48px;font-size:13px;padding:8px 10px;border-radius:10px}
+    .amt-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+    .amt-grid .amt{height:40px;border-radius:10px}
+    .amt-grid .amt b{font-size:12.5px}
+    .amt-grid .amt small{font-size:10px}
+    .amt-grid .amt-custom input{height:40px;font-size:13.5px}
+    .tbox .qchips{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+    .tbox .qchips .amt{height:34px}
+    .tbox .qchips .amt b{font-size:12px}
+    .paypick{padding:8px 10px;border-radius:10px;gap:8px}
+    .paypick .pico{width:24px;height:24px;flex:0 0 24px;border-radius:7px}
+    .paypick .pico svg{width:14px;height:14px}
+    .paypick b{font-size:12.5px}
+    .paypick small{font-size:11px;margin-top:1px}
+    .paynum{padding:8px 10px;border-radius:10px;margin-top:8px;gap:2px 8px}
+    .paynum .plab{font-size:11px}
+    .paynum .pval{font-size:16px}
+    .paynum .copybtn{height:30px;padding:0 10px;font-size:12px}
+    .filebox{padding:9px 10px;border-radius:10px}
+    .filebox span{font-size:12px}
+    .tbox .btn-send{margin-top:12px;min-height:40px;font-size:13.5px}
+    .tbox .small{font-size:11.5px}
   }
   </style>
   ${flash}
