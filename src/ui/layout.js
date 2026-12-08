@@ -185,7 +185,7 @@ svg{max-width:100%;height:auto}
 .snav .sec{font-size:11.5px;font-weight:800;color:var(--muted);letter-spacing:.3px;padding:13px 12px 5px}
 .snav .sec:first-child{padding-top:2px}
 .snav .sep{height:1px;background:var(--line);margin:9px 5px}
-.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding:11px 2px 10px;font-size:13px;color:var(--muted)}
+.sidebar-foot{margin-top:10px;border-top:1px solid var(--line);padding:11px 2px 2px;font-size:12.5px;color:var(--muted)}
 .sidebar-foot svg{width:15px;height:15px;flex:0 0 15px;opacity:.8}
 .sidebar-foot .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right;margin-bottom:7px}
 .sidebar-foot a{display:flex;align-items:center;gap:7px;color:var(--muted)}
@@ -194,9 +194,6 @@ svg{max-width:100%;height:auto}
 .sbal .sbv{display:block;font-size:18px;font-weight:900;letter-spacing:-.3px;color:var(--text);direction:ltr;text-align:right;margin-bottom:9px}
 .sidebar .sbal a{display:flex;align-items:center;justify-content:center;height:38px;border-radius:11px;background:linear-gradient(90deg,#3B56D9,#4358E0);color:#fff;font-size:14px;font-weight:800;text-decoration:none;box-shadow:0 10px 22px -14px rgba(77,107,254,.85)}
 .sidebar .sbal a:hover{filter:brightness(1.06);color:#fff}
-.sfoot{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.sfoot a{font-size:13px;color:var(--muted);display:inline-flex;align-items:center;gap:6px}
-.sfoot a:hover{color:var(--text)}
 .app-main{margin-right:264px;min-height:100vh;display:flex;flex-direction:column}
 .app-main main{padding:24px 0 24px;flex:1 0 auto;width:100%}
 .mobilebar{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:22}
@@ -368,6 +365,7 @@ const NAV_SECTIONS = [
     ["/usage", "الاستخدام", "usage", "usage"],
     ["/notifications", "الإشعارات", "notifications", "bell"],
     ["/account", "الحساب", "account", "account"],
+    ["/support", "الدعم", "support", "help"],
   ]],
 ];
 
@@ -426,10 +424,6 @@ ${brand ? brandHead() : ""}
       <span class="sbl">رصيدك الحالي</span>
       <b class="sbv">${fmtEgpAuto(user.balance_micros)}</b>
       <a href="/billing">اشحن رصيدك</a>
-    </div>
-    <div class="sfoot">
-      <a href="/support">${ICONS.help}<span>الدعم</span></a>
-      <a href="/logout">${ICONS.logout}<span>خروج</span></a>
     </div>
   </div>
 </aside>
