@@ -82,8 +82,8 @@ export function landing({ models }) {
   <section style="margin-top:26px">
     <div class="sec-title"><h2>الأسعار لكل مليون توكن</h2><a href="/billing" class="small">الشحن والرصيد</a></div>
     <div class="card">
-      <table>
-        <thead><tr><th>الموديل</th><th>إدخال / إخراج (ج.م لكل مليون توكن)</th></tr></thead>
+      <table style="min-width:0">
+        <thead><tr><th>الموديل</th><th>السعر (ج.م / 1M توكن)</th></tr></thead>
         <tbody>${models.map(priceRow).join("")}</tbody>
       </table>
       <p class="small muted" style="margin:12px 0 0">السعر بالجنيه المصري لكل مليون توكن، بيتخصم من الرصيد بعد كل طلب ناجح. الموديلات اللي مش متسعّرة مش بتشتغل لحد ما يتحدد سعرها.</p>
