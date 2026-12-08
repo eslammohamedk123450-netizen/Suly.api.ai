@@ -375,6 +375,7 @@ function levelCard(m, providers, providerModels = {}, targets = [], keys = [], a
 }
 
 export function adminPage({
+  graceDays = 30,
   admin,
   freeCap = 300,
   googleVerify = "",
@@ -408,6 +409,9 @@ export function adminPage({
   target = null,
   moneyToken = "",
   targetRequests = [],
+  targetTopModels = [],
+  targetSpend = [],
+  targetLastRequest = null,
   targetKeys = 0,
   targetKeyList = [],
   filterUser = "",
@@ -512,7 +516,9 @@ export function adminPage({
         .map(
           (u) => `<tr>
           <td><a href="/admin/users/${escapeHtml(u.id)}" style="color:inherit"><div>${escapeHtml(u.name || "—")} ${u.role === "admin" ? '<span class="badge warn">أدمن</span>' : ""}</div><div class="small muted mono">${escapeHtml(u.email)}</div></a></td>
-          <td>${u.status === "active" ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">موقوف</span>'}</td>
+          <td>${u.status === "deleted"
+            ? `<span class="badge bad">محذوف</span><div class="small muted">${u.purge_after ? "مسح نهائي " + escapeHtml(String(u.purge_after).slice(0, 10)) : ""}</div>`
+            : u.status === "active" ? '<span class="badge ok">شغال</span>' : '<span class="badge bad">موقوف</span>'}</td>
           <td class="num">${fmtEgpAuto(u.balance_micros)}</td>
           <td class="num">${fmtEgpAuto(u.today_spend || 0)}</td>
           <td class="num">${u.daily_cap_micros > 0 ? fmtEgpAuto(u.daily_cap_micros) : "—"}</td>
@@ -527,10 +533,18 @@ export function adminPage({
                 <input name="cap" placeholder="0" dir="ltr">
                 <button type="submit">حد</button>
               </form>
-              ${u.role === "admin" ? "" : `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/status">
-                <input type="hidden" name="status" value="${u.status === "active" ? "disabled" : "active"}">
-                <button class="${u.status === "active" ? "btn-danger" : "btn-ok"}" type="submit">${u.status === "active" ? "إيقاف" : "تشغيل"}</button>
-              </form>`}
+              ${u.role === "admin" ? "" : u.status === "deleted"
+                ? `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/restore">
+                <button class="btn-ok" type="submit">استرجاع</button>
+              </form>`
+                : `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/restrict">
+                <input name="reason" placeholder="سبب التقييد" style="width:110px">
+                <button class="btn-danger" type="submit">تقييد</button>
+              </form>
+              <form class="inline-form" method="post" action="/admin/users/${escapeHtml(u.id)}/unrestrict">
+                <button class="btn-ok" type="submit">فك التقييد</button>
+              </form>
+              <a class="btn btn-sm" href="/admin/users/${escapeHtml(u.id)}/delete" style="background:#b42318;color:#fff">حذف</a>`}
             </div>
           </td>
         </tr>`
@@ -867,9 +881,45 @@ export function adminPage({
     <div class="sec-title"><h2>مفاتيح الـ API</h2><span class="small muted">${targetKeyList.length} مفتاح · الإيقاف المؤقت بيسيب المفتاح وسجله زي ما هما</span></div>
     <div style="overflow-x:auto"><table><thead><tr><th>الاسم</th><th>المفتاح</th><th>الحالة</th><th class="num">الطلبات</th><th class="num">الاستهلاك</th><th>اتعمل</th><th></th></tr></thead><tbody>${keyRows}</tbody></table></div>
   </div>`;
+  const recMax = Math.max(1, ...(targetSpend || []).map((d) => Number(d.spend) || 0));
+  const recDays = [...(targetSpend || [])].reverse();
+  const recordCard = target
+    ? `<div class="card" style="margin-bottom:14px">
+        <div class="sec-title"><h2>سجل المستخدم</h2><span class="small muted">كل حاجة عن الحساب في مكان واحد</span></div>
+        <div class="grid c4">
+          <div class="card stat"><div class="label">اتسجل</div><div class="value">${escapeHtml(fmtDay(target.created_at))}</div></div>
+          <div class="card stat"><div class="label">آخر طلب</div><div class="value">${targetLastRequest ? escapeHtml(fmtWhen(targetLastRequest.created_at)) : "مفيش"}</div></div>
+          <div class="card stat"><div class="label">إجمالي الطلبات</div><div class="value">${Number(target.request_count || 0)}</div></div>
+          <div class="card stat"><div class="label">إجمالي الاستهلاك</div><div class="value">${fmtEgpAuto(target.total_spend || 0)}</div></div>
+        </div>
+        <p class="small muted" style="margin:6px 0 0">
+          ${target.email_verified_at ? '<span class="badge ok">البريد موثّق</span>' : '<span class="badge warn">البريد مش موثّق</span>'}
+          ${target.google_id ? '<span class="badge ok">جوجل مربوط</span>' : ""}
+          ${target.invite_code ? `· كود الدعوة <span class="mono" dir="ltr">${escapeHtml(target.invite_code)}</span>` : ""}
+          ${target.restricted_at ? `· اتقيّد ${escapeHtml(fmtWhen(target.restricted_at))}` : ""}
+          ${target.deleted_at ? `· اتحذف ${escapeHtml(fmtWhen(target.deleted_at))} · مسح نهائي ${escapeHtml(String(target.purge_after || "").slice(0, 10) || "—")}` : ""}
+        </p>
+        <div class="sec-title" style="margin-top:14px"><h2>أكتر موديلات بيستخدمها</h2><span class="small muted">${(targetTopModels || []).length} موديل</span></div>
+        <div style="overflow-x:auto"><table><thead><tr><th>الموديل</th><th class="num">الطلبات</th><th class="num">التوكنات</th><th class="num">الاستهلاك</th></tr></thead><tbody>${
+          (targetTopModels || []).length
+            ? targetTopModels
+                .map(
+                  (m) => `<tr><td><span class="badge">${escapeHtml(m.model)}</span></td><td class="num">${Number(m.n || 0)}</td><td class="num">${fmtTokens(m.tokens)}</td><td class="num">${fmtEgpAuto(m.spend || 0)}</td></tr>`
+                )
+                .join("")
+            : '<tr><td colspan="4" class="muted center">مفيش استخدام لسه.</td></tr>'
+        }</tbody></table></div>
+        <div class="sec-title" style="margin-top:14px"><h2>الاستهلاك على الوقت</h2><span class="small muted">آخر ${recDays.length} يوم فيه استخدام</span></div>
+        <div class="chart">${recDays
+          .map(
+            (d) => `<div class="col"><div class="fill" style="height:${Math.max(4, Math.round(((Number(d.spend) || 0) / recMax) * 100))}%"></div><span class="small muted">${escapeHtml(String(d.day || "").slice(5))}</span></div>`
+          )
+          .join("")}</div>
+      </div>`
+    : "";
   const targetCard = target
     ? `<div class="card" style="margin-bottom:14px">
-        <div class="sec-title"><h2>${escapeHtml(target.email)}</h2><span class="badge ${target.status === "active" ? "ok" : "bad"}">${target.status === "active" ? "شغال" : "موقوف"}</span></div>
+        <div class="sec-title"><h2>${escapeHtml(target.email)}</h2><span class="badge ${target.status === "active" ? "ok" : "bad"}">${target.status === "active" ? "شغال" : target.status === "deleted" ? "محذوف — في فترة السماح" : "موقوف"}</span></div>
         <div class="grid c4">
           <div class="card stat"><div class="label">الرصيد</div><div class="value">${fmtEgpAuto(target.balance_micros)}</div></div>
           <div class="card stat"><div class="label">استهلاك النهارده</div><div class="value">${fmtEgpAuto(target.today_spend || 0)}</div></div>
@@ -885,12 +935,32 @@ export function adminPage({
           <form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/cap">
             <input name="cap" placeholder="0" dir="ltr"><button type="submit">تغيير الحد</button>
           </form>
-          ${target.role === "admin" ? "" : `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/status">
-            <input type="hidden" name="status" value="${target.status === "active" ? "disabled" : "active"}">
-            <button class="${target.status === "active" ? "btn-danger" : "btn-ok"}" type="submit">${target.status === "active" ? "إيقاف" : "تشغيل"}</button>
+          ${target.role === "admin" ? "" : target.status === "deleted"
+            ? `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/restore">
+            <button class="btn-ok" type="submit">استرجاع الحساب</button>
+          </form>`
+            : `<form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/restrict">
+            <input name="reason" placeholder="سبب التقييد (اختياري)">
+            <button class="btn-danger" type="submit">تقييد الحساب</button>
+          </form>
+          <form class="inline-form" method="post" action="/admin/users/${escapeHtml(target.id)}/unrestrict">
+            <button class="btn-ok" type="submit">فك التقييد</button>
           </form>`}
         </div>
+        ${target.status === "disabled" && target.restrict_reason ? `<p class="small muted" style="margin:8px 0 0">سبب التقييد: ${escapeHtml(target.restrict_reason)}${target.restricted_at ? " · " + escapeHtml(fmtWhen(target.restricted_at)) : ""}</p>` : ""}
       </div>
+      ${target.role === "admin" ? "" : `<div class="card" style="border-color:#f0b4ae">
+        <div class="sec-title"><h2>حذف الحساب</h2><span class="badge bad">حذف مؤجل · ${escapeHtml(String(graceDays))} يوم</span></div>
+        ${target.status === "deleted"
+          ? `<p class="small">الحساب ده مقفول ومحذوف من القايمة، وبيتمسح نهائي في <b>${escapeHtml(String(target.purge_after || "").slice(0, 10) || "—")}</b>. لحد التاريخ ده تقدر ترجّعه بالزرار اللي فوق.</p>`
+          : `<p class="small">الحساب بيتقفل فورًا (مش هيقدر يدخل ولا يستخدم مفاتيحه)، وبيتشال من القايمة، وبيتمسح نهائي بعد <b>${escapeHtml(String(graceDays))}</b> يوم. تقدر ترجّعه في أي وقت قبل كده.</p>
+        ${Number(target.balance_micros) > 0 ? `<div class="flash err" style="margin:8px 0">الحساب فيه رصيد <b>${escapeHtml(fmtEgpAuto(target.balance_micros))}</b> — لو اتشال نهائي الرصيد ده بيضيع ومش بيرجع.</div>` : ""}
+        <form method="post" action="/admin/users/${escapeHtml(target.id)}/delete" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+          <input name="confirm" placeholder="اكتب ${escapeHtml(target.email)} للتأكيد" dir="ltr" required style="min-width:260px">
+          <button class="btn-danger" type="submit">احذف الحساب (${escapeHtml(String(graceDays))} يوم سماح)</button>
+        </form>`}
+      </div>`}
+      ${recordCard}
       ${keysCard}
       <div class="card">
         <div class="sec-title"><h2>آخر طلباته</h2></div>
@@ -982,6 +1052,13 @@ export function adminPage({
   const freeCapCard = `<div class="card" style="margin-bottom:14px">
     <div class="sec-title"><h2>سقف الموديل المجاني</h2><span class="badge">${freeCap} طلب / يوم</span></div>
     <p class="small">أقصى عدد طلبات في اليوم لكل مستخدم على أي موديل مجاني. لما يخلص، الرد بيبقى 429 برسالة إنه وصل للسقف اليومي.</p>
+    <form method="post" action="/admin/settings/grace-days" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px">
+      <label style="flex:1;min-width:220px">فترة السماح قبل الحذف النهائي
+        <input name="days" value="${escapeHtml(String(graceDays))}" inputmode="numeric" dir="ltr" style="width:90px">
+        <span class="small muted">يوم — الحساب بيتقفل فورًا وبيتمسح بعد المدة دي، وتقدر ترجّعه في أي وقت.</span>
+      </label>
+      <button type="submit">حفظ المدة</button>
+    </form>
     <form method="post" action="/admin/settings/freecap" class="row" style="gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div><label>طلبات في اليوم لكل مستخدم</label><input name="cap" value="${freeCap}" inputmode="numeric" style="width:160px"></div>
       <button class="btn btn-primary" type="submit">حفظ السقف</button>

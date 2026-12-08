@@ -136,6 +136,14 @@ export default {
       ctx.waitUntil(warmCodes());
       return;
     }
+    // الحذف المؤجل: أي حساب خلصت فترة سماحه بيتمسح نهائي في الكرون اليومي.
+    try {
+      const { purgeDueAccounts } = await import("./lib/account.js");
+      const purged = await purgeDueAccounts(env);
+      if (purged) console.log("purged-accounts", purged);
+    } catch (err) {
+      console.error("purge-failed", err && err.stack ? err.stack : err);
+    }
     try {
       const made = await createBackup(env, { reason: "cron" });
       console.log("backup-ok", made.id, made.bytes, "pruned", made.pruned);

@@ -10,6 +10,7 @@ import { listProviders, listProviderKeys, addProvider, addProviderKey, setProvid
 import { discoverProviderModels, getProviderModelLists } from "../lib/discovery.js";
 import { checkAllProviders, checkProviderHealth, providerHealthMap } from "../lib/health.js";
 import { applySchema } from "../lib/schema.js";
+import { graceDays as accountGraceDays } from "../lib/account.js";
 import * as pages from "../ui/pages.js";
 import * as adminUi from "../ui/admin.js";
 import { flashFromUrl } from "../ui/layout.js";
@@ -958,6 +959,7 @@ export async function handleWeb(request, env, url) {
 
     let familyList = [], modelList = [], providerList = [], providerKeys = {}, providerHealth = {}, invites = [], topups = [], log = [];
     let openSignup = false, series = [], target = null, targetRequests = [], targetKeys = 0, targetKeyList = [];
+    let targetTopModels = [], targetSpend = [], targetLastRequest = null;
     const filterUser = url.searchParams.get("user") || "";
     const filterModel = url.searchParams.get("model") || "";
 
@@ -1088,6 +1090,20 @@ export async function handleWeb(request, env, url) {
           ORDER BY (k.status = 'active') DESC, k.created_at DESC`,
         [id]
       );
+      targetTopModels = await all(
+        env,
+        `SELECT model, COUNT(*) AS n, COALESCE(SUM(cost_micros), 0) AS spend,
+                COALESCE(SUM(COALESCE(prompt_tokens,0) + COALESCE(completion_tokens,0)), 0) AS tokens
+           FROM requests WHERE user_id = ? GROUP BY model ORDER BY n DESC LIMIT 6`,
+        [id]
+      );
+      targetSpend = await all(
+        env,
+        `SELECT day, COUNT(*) AS n, COALESCE(SUM(cost_micros), 0) AS spend
+           FROM requests WHERE user_id = ? AND day IS NOT NULL GROUP BY day ORDER BY day DESC LIMIT 14`,
+        [id]
+      );
+      targetLastRequest = await one(env, "SELECT created_at FROM requests WHERE user_id = ? ORDER BY created_at DESC LIMIT 1", [id]);
     }
 
     return html(
@@ -1095,10 +1111,10 @@ export async function handleWeb(request, env, url) {
         admin, section, users, invites, totals, flash, newInvite, open: openSignup,
         families: familyList, models: modelList, providers: providerList, providerKeys, topups, log,
         payInfo: await getPayInfo(env),
-        series, target, targetRequests, targetKeys, targetKeyList, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
+        series, target, targetRequests, targetKeys, targetKeyList, targetTopModels, targetSpend, targetLastRequest, filterUser, filterModel, providerModels: providerModelLists, providerHealth,
         mailer: mailerStatus(env), backups: backupList, lastBackup, keepBackups: BACKUP_KEEP,
         assistant, identity, identityBlocks, freeCap, googleVerify, targets: targetMap, keys: keyChoices, costs: costList,
-        moneyToken,
+        moneyToken, graceDays: await accountGraceDays(env),
         addKey: url.searchParams.get("addkey") || "", addModel: url.searchParams.get("model") || "",
         notifList,
       })
@@ -1159,6 +1175,18 @@ export async function handleWeb(request, env, url) {
     const { response } = await requireAdmin(env, request);
     if (response) return response;
     return redirect("/admin/settings?ok=" + encodeURIComponent("سلسلة سولينا ثابتة في كود المساعد: موديلات مجانية ثم Nova."));
+  }
+
+  if (path === "/admin/settings/grace-days" && method === "POST") {
+    const { response } = await requireAdmin(env, request);
+    if (response) return response;
+    const form = await readForm(request);
+    const n = Number(String(form.get("days") || "").replace(/[^0-9]/g, ""));
+    if (!Number.isFinite(n) || n < 1 || n > 365) {
+      return redirect("/admin/settings?err=" + encodeURIComponent("فترة السماح لازم تكون رقم بين ١ و٣٦٥ يوم."));
+    }
+    await run(env, "INSERT INTO settings (key, value) VALUES ('delete_grace_days', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", [String(n)]);
+    return redirect("/admin/settings?ok=" + encodeURIComponent(`اتحفظت فترة السماح قبل الحذف النهائي: ${n} يوم`));
   }
 
   if (path === "/admin/settings/freecap" && method === "POST") {
@@ -1531,7 +1559,7 @@ export async function handleWeb(request, env, url) {
     );
   }
 
-  const adminAction = path.match(/^\/admin\/(users|invites)\/([^/]+)\/(balance|cap|status|revoke)$/);
+  const adminAction = path.match(/^\/admin\/(users|invites)\/([^/]+)\/(balance|cap|status|revoke|restrict|unrestrict|delete|restore)$/);
   if (adminAction && method === "POST") {
     const { user: admin, response } = await requireAdmin(env, request);
     if (response) return response;
@@ -1576,6 +1604,50 @@ export async function handleWeb(request, env, url) {
           newId("log_"), admin.id, "status", target.id, status, now,
         ]);
         return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(status === "disabled" ? "تم إيقاف المستخدم" : "تم تشغيل المستخدم"));
+      }
+      // تقييد: بيوقف الدخول فورًا (الحالة + قطع الجلسات + إيقاف المفاتيح) وبيسجّل السبب.
+      if (action === "restrict" || action === "unrestrict") {
+        if (target.role === "admin") return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("مينفعش تقيّد حساب أدمن"));
+        if (action === "restrict") {
+          const reason = String(form.get("reason") || "").trim().slice(0, 200);
+          await run(env, "UPDATE users SET status = 'disabled', restricted_at = ?, restrict_reason = ?, updated_at = ? WHERE id = ?", [now, reason, now, target.id]);
+          await bumpSessionEpoch(env, target.id);
+          try { await run(env, "UPDATE api_keys SET status = 'disabled' WHERE user_id = ? AND status = 'active'", [target.id]); } catch {}
+          await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+            newId("log_"), admin.id, "restrict", target.id, reason || "بدون سبب", now,
+          ]);
+          return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم تقييد ${target.email} — مش هيقدر يدخل ولا يستخدم مفاتيحه`));
+        }
+        await run(env, "UPDATE users SET status = 'active', restricted_at = NULL, restrict_reason = NULL, updated_at = ? WHERE id = ?", [now, target.id]);
+        await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+          newId("log_"), admin.id, "unrestrict", target.id, "", now,
+        ]);
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم فك تقييد ${target.email}`));
+      }
+      // حذف مؤجل: لازم الأدمن يكتب بريد الحساب بنفسه، والحساب بيقفل فورًا وبيتمسح بعد فترة السماح.
+      if (action === "delete") {
+        if (target.role === "admin") return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("مينفعش تحذف حساب أدمن"));
+        const typed = String(form.get("confirm") || "").trim().toLowerCase();
+        if (!typed || typed !== String(target.email).trim().toLowerCase()) {
+          return redirect(`/admin/users/${target.id}?err=` + encodeURIComponent("التأكيد مش مطابق. اكتب بريد الحساب بالظبط عشان الحذف يتم."));
+        }
+        const days = await accountGraceDays(env);
+        const purgeAfter = new Date(Date.now() + days * 86400000).toISOString();
+        await run(env, "UPDATE users SET status = 'deleted', deleted_at = ?, purge_after = ?, updated_at = ? WHERE id = ?", [now, purgeAfter, now, target.id]);
+        await bumpSessionEpoch(env, target.id);
+        try { await run(env, "UPDATE api_keys SET status = 'disabled' WHERE user_id = ? AND status = 'active'", [target.id]); } catch {}
+        await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+          newId("log_"), admin.id, "soft-delete", target.id,
+          `رصيد وقت الحذف ${(Number(target.balance_micros) / 1e6).toFixed(4)} USD · مسح نهائي ${purgeAfter.slice(0, 10)}`, now,
+        ]);
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم قفل حساب ${target.email}. المسح النهائي بعد ${days} يوم — تقدر ترجّعه قبل كده.`));
+      }
+      if (action === "restore") {
+        await run(env, "UPDATE users SET status = 'active', deleted_at = NULL, purge_after = NULL, updated_at = ? WHERE id = ?", [now, target.id]);
+        await run(env, "INSERT INTO admin_log (id, actor_id, action, target_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)", [
+          newId("log_"), admin.id, "restore", target.id, "", now,
+        ]);
+        return redirect(`/admin/users/${target.id}?ok=` + encodeURIComponent(`تم استرجاع ${target.email}`));
       }
     }
 
